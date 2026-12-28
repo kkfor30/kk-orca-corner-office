@@ -34,9 +34,22 @@ export function townPicker(kit, office) {
   const clock = surfaces(kit.tower)
   // A flat portrait becomes a sculpt after the first frame. Refit both
   // levels of the picker without changing the objects used for hit tests.
-  kit.refreshMarks = () => {
+  kit.refreshMarks = (index, front) => {
+    if (front) {
+      const home = kit.homes[index], body = home.surfaces
+      for (let i = body.length - 1; i >= 0; i--) {
+        if (!body[i].object.userData.front) continue
+        targets.delete(body[i].object)
+        body.splice(i, 1)
+      }
+      for (const part of surfaces(front)) {
+        part.object.userData.front = true
+        targets.set(part.object, home)
+        body.push(part)
+      }
+    }
     for (const [i, home] of kit.homes.entries()) {
-      if (!home.form) continue
+      if (!home.form || (front && i !== index)) continue
       const { body, bounds } = candidates[i]
       bounds.makeEmpty()
       for (const { box, object } of body) {

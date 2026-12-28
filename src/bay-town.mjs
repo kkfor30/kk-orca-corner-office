@@ -1250,7 +1250,7 @@ export function buildTown(room, plan, theme, people, addresses, redraw, heads=ne
     return lots
   }
   const residents = byLot(people)
-  const style = list => list.map(p=>[p?.model?.id, p?.model?.file, p?.model?.color, p?.host, p?.house?.form, p?.house?.useBadge, p?.house?.streetName].join('@')).join('|')
+  const style = list => list.map(p=>[p?.id, p?.computer, p?.host, p?.house?.form, p?.house?.useBadge, p?.house?.streetName].join('@')).join('|')
   const identity = style(residents)
   const p = group(room.still, 0, W),
     surface = group(room.station.water, 0, W)
@@ -1269,6 +1269,7 @@ export function buildTown(room, plan, theme, people, addresses, redraw, heads=ne
     n: plan.narrow,
     addresses,
     residents,
+    fronts: new Map(),
     lots: lotsFor(residents), heads, homeStyle: holidayStyle(theme.festival) ?? theme.homeStyle,
     count: addresses.size,
     fest:theme.festival,
@@ -1301,7 +1302,34 @@ export function buildTown(room, plan, theme, people, addresses, redraw, heads=ne
   const residencesState = residences(kit, room, redraw)
   const { sync, setWindow } = residencesState
   const walks = footpaths(kit)
+  for (const { front } of kit.fronts.values())
+    front.traverse(o => { if (o.isMesh) o.userData.front = true })
   const pick = townPicker(kit,room.shorelineMask)
+  // Retain the picker originals in world space. Only the small door/sign
+  // batch changes when a resident changes outfits, never the port or sky.
+  for (const { front } of kit.fronts.values()) {
+    front.removeFromParent()
+    front.matrixAutoUpdate = false
+    front.matrix.copy(front.matrixWorld)
+  }
+  let details
+  kit.packFronts = () => {
+    const next = group(room.still)
+    next.updateWorldMatrix(true, false)
+    const inverse = next.matrixWorld.clone().invert()
+    for (const { front } of kit.fronts.values()) {
+      const copy = front.clone()
+      copy.matrix.premultiply(inverse)
+      next.add(copy)
+    }
+    batch(next)
+    if (details) {
+      details.removeFromParent()
+      for (const o of details.children) o.geometry.dispose()
+    }
+    details = next
+  }
+  kit.packFronts()
   // townPicker measures the real roofs before their GPU buffers are released.
   if (kit.hill) {
     const dragon = group(p.parent, 0, W, kit.back)
@@ -1321,6 +1349,7 @@ export function buildTown(room, plan, theme, people, addresses, redraw, heads=ne
     pick,
     select: residencesState.select,
     changed: list => style(byLot(list)) !== identity,
+    outfits: (list, crew) => kit.updateSigns?.(list, crew),
     setWindow,
     walks,
     clock: kit.clock,

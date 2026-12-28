@@ -1222,7 +1222,9 @@ export function stage(
         if (closed || lost || room !== house) return
       }
       reserveHomes()
-      house.town = buildTown(house, plan, theme, everyone, addresses,()=>{
+      house.town = buildTown(house, plan, theme, everyone, addresses,(marks)=>{
+        if (room !== house || closed) return
+        if (marks) layers.sort(house.still)
         layers.spoil(true)
         dirty=true
         schedule()
@@ -1348,7 +1350,8 @@ export function stage(
       activity()
     }
     seatSignature=placement
-    const next = JSON.stringify([scope,theme.id,visiting,placement,list.map(p=>[p.id,p.host,p.model.id,p.model.personal?p.model.file:'',p.lead,!!p.busy,!!p.asks])])
+    let outfits = false
+    const next = JSON.stringify([scope,theme.id,visiting,placement,list.map(p=>[p.id,p.host,p.lead,!!p.busy,!!p.asks])])
     for (const [id, a] of crew) {
       const p = list.find((q) => q.id === id)
       if(a.leaving){
@@ -1366,6 +1369,7 @@ export function stage(
         if(a.demonstrating&&(p.model.id!==a.p.model.id||p.roleKey!==a.p.roleKey||p.name!==a.p.name))calls.cancel()
         if(p.model.id!==a.p.model.id||p.model.personal&&p.model.file!==a.p.model.file){
           calls.finish(a)
+          outfits = true
           a.dress(p.model)
         }
         continue
@@ -1409,11 +1413,12 @@ export function stage(
     if (signature !== next) {
       signature = next
       if (w && h) arrange()
-    }
+    } else if (outfits && plan) customize()
     if (room?.station) {
       reserveHomes()
       if(room.town && (room.town.homes.length<addresses.size || room.town.changed(everyone)))rebuild()
       if(room.town?.sync(everyone))layers.spoil(true)
+      room.town?.outfits(everyone, crew)
       visit.sync(room.town)
       trips.sync(everyone,crew,reconciling||switching)
     }
@@ -1444,6 +1449,13 @@ export function stage(
       renderer.shadowMap.needsUpdate = true
       ready()
       schedule()
+    }, async body => {
+      // Keep the old body on its anchor while the GPU prepares the new one.
+      layers.prepare(body)
+      await renderer.compileAsync(body, camera, scene)
+      if (!closed && !lost) body.traverse(o => {
+        if (o.isMesh && o.material.map) renderer.initTexture(o.material.map)
+      })
     })
     a.arrival = p.justStarted===true
     delete p.justStarted

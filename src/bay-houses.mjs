@@ -132,7 +132,6 @@ function facade(g, w, h, f, c) {
   if (c.material === 'wood') for (const y of [0.32, 0.58, 0.84]) panel(0, y, 0.009, 0.96 * w, 0.028, c.beam)
   const door = -w * 0.25
   trim(g, door, 0.459, f + 0.019, 0.515, 0.918, 0.09, c.base, 0.02)
-  panel(door, 0.437, 0.071, 0.393, 0.874, c.door)
   trim(g, door, 0.051, f + 0.163, 0.62, 0.102, 0.29, c.base, 0.022)
   plank(g, door - 0.115, 0.411, f + 0.109, 0.068, 0.078, 0.065, metal(gold))
   const x = w * 0.205
@@ -491,7 +490,15 @@ export function buildHome(g, lot, kit) {
   const roof = group(g, 0, h, 0)
   builders[lot.form](roof, finish, f)
   const chimney = roof.localToWorld(new T.Vector3(...flue[lot.form])).toArray()
-  const badgeTip = lot.person ? crest(g, lot, w, h, f, kit) : null
+  // Keep the two outfit-dependent details out of the baked hillside.
+  const front = group(g)
+  function decorate() {
+    const paint = homeFinish(lot, kit).door
+    mesh(front, new T.PlaneGeometry(0.393, 0.874), paint, -w * 0.25, 0.437, f + 0.071)
+    return lot.person ? crest(front, lot, w, h, f, kit) : null
+  }
+  const badgeTip = decorate()
+  kit.fronts.set(lot, { front, decorate })
   return { w, h, f, windows, badgeTip, chimney, lightTint: new T.Color(finish.light) }
 }
 export function courtyard(g, i, kit) {

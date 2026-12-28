@@ -1,7 +1,7 @@
 import {portraitURL} from './personal.mjs'
 import * as T from '../assets/vendor/three.mjs'
 import { group, box, mesh, cylinder } from './geometry.mjs'
-import { faceSize } from './bay-bust.mjs'
+import { faceSize, prepareHomes } from './bay-bust.mjs'
 import { called } from './house.mjs'
 import { badgeOf } from './bay-addresses.mjs'
 const plank = (p, x, y, z, w, h, d, c) => box(p, x, y, z, w, h, d, c, 0)
@@ -15,14 +15,14 @@ export function localSigns(kit, own, redraw) {
     if (lot) {
       const p = lot.person
       tiles.set(lot.streetName, null)
-      if (!badgeOf(p)) {
-        const head = kit.heads.get(p.id ?? p.model?.file)
-        tiles.set(head || p, head || p)
-      }
+      // Even a sculpted emblem may be swapped for a portrait later.
+      const head = kit.heads.get(p.id ?? p.model?.file) || { person: p }
+      kit.heads.set(p.id ?? p.model?.file, head)
+      tiles.set(head, head)
     }
   if (!tiles.size) return
   const sheet = document.createElement('canvas'),
-    cell = [...tiles.keys()].some((key) => key.pixels || key.finish) ? faceSize : 160,
+    cell = faceSize,
     side = Math.ceil(Math.sqrt(tiles.size))
   sheet.width = sheet.height = cell * side
   const ink = sheet.getContext('2d'),
@@ -30,15 +30,15 @@ export function localSigns(kit, own, redraw) {
   map.colorSpace = T.SRGBColorSpace
   const mat = new T.MeshBasicMaterial({ map })
   own.push(mat)
-  const images = [],
-    signs = []
+  const images = new Set(),
+    signs = new Map()
   let closed = false,
     observer
   map.addEventListener('dispose', () => {
     closed = true
     observer?.disconnect()
     removeEventListener('tide:language', relabel)
-    images.forEach((im) => (im.onload = null))
+    images.forEach((im) => (im.onload = im.onerror = null))
   })
   const entries = [...tiles.keys()]
   function draw(key, i) {
@@ -65,11 +65,13 @@ export function localSigns(kit, own, redraw) {
     const label = key === local ? called('local') : key
     ink.fillText(owner ? Array.from(owner.name)[0] : label, 80, 85, 142)
     ink.restore()
-    if (owner?.model?.id) {
+    if (owner?.model?.id && !badgeOf(owner)) {
       const im = new Image()
-      images.push(im)
+      images.add(im)
+      im.onerror = () => images.delete(im)
       im.onload = () => {
-        if (key.pixels) return
+        images.delete(im)
+        if (key.pixels || entries[i] !== key || closed) return
         ink.save()
         ink.beginPath()
         ink.arc(x + cell / 2, y + cell / 2, cell * 0.49, 0, Math.PI * 2)
@@ -113,6 +115,7 @@ export function localSigns(kit, own, redraw) {
         globalThis.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 100 }) : setTimeout(resolve, 16),
       )
       if (closed) return
+      if (!entries.includes(key)) continue
       const bust = await key.finish()
       if (closed) return
       delete key.finish
@@ -120,26 +123,19 @@ export function localSigns(kit, own, redraw) {
     }
     if (!ready.length) return
     for (const [key, bust] of ready) {
+      if (!entries.includes(key)) continue
       Object.assign(key, bust)
       draw(key, entries.indexOf(key))
     }
-    const batch = kit.p.children.find((o) => o.material === mat)
-    const base = kit.p.matrixWorld.clone().invert()
-    const parts = signs.map(({ key, object }) => {
-      if (key.geometry) {
-        object.geometry = tileFor(key)
-        object.userData.bust = true
-      }
-      const geo = object.geometry
-      return (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(
-        new T.Matrix4().multiplyMatrices(base, object.matrixWorld),
-      )
-    })
-    batch.geometry.dispose()
-    batch.geometry = T.mergeGeometries(parts)
+    for (const [key, object] of signs) {
+      if (!key.geometry) continue
+      object.geometry = tileFor(key)
+      object.userData.bust = true
+    }
+    kit.packFronts()
     kit.refreshMarks()
     map.needsUpdate = true
-    redraw()
+    redraw(true)
   }
   if (entries.some((key) => key.finish)) {
     const main = document.querySelector('main.loading')
@@ -153,12 +149,69 @@ export function localSigns(kit, own, redraw) {
       observer.observe(main, { attributes: true, attributeFilter: ['class'] })
     } else start()
   }
+  // Use the same atlas slot and address across changes. Defer carving until
+  // the new actor is installed, and discard any superseded work.
+  const outfit = p => [p.model?.id, p.model?.file, p.model?.color].join('@')
+  const pending = new Map()
+  async function replace(lot, index, person, crew, request) {
+    const actor = crew.get(person.id)
+    await actor?.load
+    const current = () => !closed && pending.get(lot) === request
+    if (!current()) return
+    if (actor && person.model?.file && actor.mesh?.file !== person.model.file &&
+        actor.mesh?.file !== person.model.alternate) {
+      pending.delete(lot)
+      return
+    }
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await new Promise(resolve => globalThis.requestIdleCallback
+      ? requestIdleCallback(resolve, { timeout: 500 }) : setTimeout(resolve, 32))
+    if (!current()) return
+    const next = (await prepareHomes([person], crew)).get(person.id) || { person }
+    if (next.finish) {
+      const bust = await next.finish(true)
+      if (bust) Object.assign(next, bust)
+      delete next.finish
+    }
+    if (!current()) return
+    const prev = kit.heads.get(person.id), i = entries.indexOf(prev)
+    signs.delete(prev)
+    tiles.delete(prev)
+    entries[i] = next
+    kit.heads.set(person.id, next)
+    lot.person = person
+    const { front, decorate } = kit.fronts.get(lot)
+    front.clear()
+    if (!badgeOf(person)) draw(next, i)
+    kit.homes[index].badgeTip = decorate()
+    kit.refreshMarks(index, front)
+    kit.packFronts()
+    map.needsUpdate = true
+    redraw(true)
+    pending.delete(lot)
+  }
+  kit.updateSigns = (list, crew) => {
+    for (const p of list) {
+      if (p.kind !== 'bot') continue
+      const index = kit.addresses.get(p.id), lot = kit.lots[index]
+      if (!lot) continue
+      const style = outfit(p)
+      if (style === outfit(lot.person)) { pending.delete(lot); continue }
+      if (pending.get(lot)?.style === style) continue
+      const request = { style }
+      pending.set(lot, request)
+      replace(lot, index, p, crew, request).catch(() => {
+        if (pending.get(lot) === request) pending.delete(lot)
+        console.warn('Could not update the house sign')
+      })
+    }
+  }
   return (g, key, w = 1.02, h = 1.02) => {
     const tile = tileFor(key, w, h)
     const bust = key.geometry || key.finish
     if (!bust) plank(g, 0, 0, 0, w + 0.115, h + 0.115, 0.132, '#ad7543')
     const object = mesh(g, tile, mat, 0, bust ? 0.105 : 0, bust ? 0 : 0.072)
-    signs.push({ object, key })
+    if (typeof key === 'object') signs.set(key, object)
     return object
   }
 }

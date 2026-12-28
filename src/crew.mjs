@@ -15,7 +15,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const mix = (a, b, k) => a + (b - a) * k
 const sits = (s) => s.kind === 'desk' || s.kind === 'table' || s.kind === 'sofa'
 
-export function person(scene, manifest, p, done) {
+export function person(scene, manifest, p, done, prepare) {
   const anchor = group(scene)
   anchor.rotation.order = 'YXZ'
   const blob = shadow(anchor, 0, 0.012, 0, 1.6, 1.3, 0.5)
@@ -64,11 +64,20 @@ export function person(scene, manifest, p, done) {
   let outfit=0
   a.dress=spec=>{
     const ticket=++outfit
-    a.load=model(spec,manifest).then(mesh=>{
+    a.load=model(spec,manifest).then(async mesh=>{
       if(a.dead||ticket!==outfit)return mesh.dispose()
-      a.mesh?.dispose()
-      a.mesh=mesh
+      // A failed download can still supply the first figure, but should never
+      // replace an already dressed member with a generic placeholder.
+      if (a.mesh?.file && spec.file && !mesh.file) return mesh.dispose()
+      if (a.mesh && prepare) {
+        try { await prepare(mesh.body) }
+        catch { return mesh.dispose() }
+        if (a.dead || ticket !== outfit) return mesh.dispose()
+      }
+      const previous = a.mesh
       anchor.add(mesh.body)
+      a.mesh = mesh
+      previous?.dispose()
       done(a)
     })
   }

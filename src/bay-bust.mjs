@@ -10,7 +10,10 @@ const busts = new WeakMap()
 // A depth buffer keeps the eyes, their highlights, muzzle and eyebrows in front.
 export const faceSize = 224
 const linear = Float32Array.from({ length: 256 }, (_, i) => new T.Color().setRGB(i / 255, 0, 0, T.SRGBColorSpace).r)
-function faceTile(xyz, rgb, normal, faces, coats, coords) {
+// The wardrobe is interactive. Let the renderer present between expensive
+// steps when baking a new portrait while the office is already on screen.
+const breathe = () => new Promise(resolve => setTimeout(resolve, 0))
+async function faceTile(xyz, rgb, normal, faces, coats, coords, live) {
   const size = faceSize,
     last = size - 1,
     pixels = new ImageData(size, size)
@@ -25,7 +28,12 @@ function faceTile(xyz, rgb, normal, faces, coats, coords) {
     v[i] = ((box.max.y - xyz[i * 3 + 1]) / span.y) * last
   }
   const srgb = (x) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)
+  let slice = performance.now()
   for (let k = 0; k < faces.length; k += 3) {
+    if (live && !(k % 384) && performance.now() - slice > 6) {
+      await breathe()
+      slice = performance.now()
+    }
     const a = faces[k],
       b = faces[k + 1],
       c = faces[k + 2]
@@ -98,7 +106,7 @@ function faceTile(xyz, rgb, normal, faces, coats, coords) {
 }
 // A dressed person's material can differ from the shared rest mesh. Detail
 // levels keep the same positions; match those, not the animated pose or props.
-function carve(root, worn) {
+async function carve(root, worn, live) {
   const finishes = new Map()
   worn?.traverse((o) => {
     if (o.isMesh) finishes.set(o.geometry.attributes.position, o)
@@ -151,6 +159,7 @@ function carve(root, worn) {
     }
     parts.push({ vertices, chosen, color, g, m, ink: uv && headPaint(m.map) })
   })
+  if (live) await breathe()
   const whole = !hasHead && root.getObjectByName('Hull')
   const coats = [],
     coords = []
@@ -198,7 +207,9 @@ function carve(root, worn) {
   const xyz = Float32Array.from(pos),
     rgb = Float32Array.from(tint),
     full = Uint32Array.from(faces)
-  const { pixels, u, v, locked } = faceTile(xyz, rgb, shading, full, coats, coords)
+  if (live) await breathe()
+  const { pixels, u, v, locked } = await faceTile(xyz, rgb, shading, full, coats, coords, live)
+  if (live) await breathe()
   const budget = 455 * 3
   let result = full
   if (full.length > budget) {
@@ -245,10 +256,10 @@ export async function prepareHomes(people, crew) {
     if (p.kind !== 'bot' || badgeOf(p) || !p.model?.file) continue
     const { file, alternate } = p.model
     const key = p.id ?? file
-    const finish = async () => {
+    const finish = async (live = false) => {
       await T.MeshoptSimplifier.ready
       const actor = crew?.get(p.id)?.mesh
-      const read = (name) => readSculpt(name, (root) => carve(root, actor?.file === name ? actor.body : null))
+      const read = (name) => readSculpt(name, (root) => carve(root, actor?.file === name ? actor.body : null, live))
       return (await read(file)) ?? (await read(alternate))
     }
     // The catalogue has no opening screen. In the office the town can be
