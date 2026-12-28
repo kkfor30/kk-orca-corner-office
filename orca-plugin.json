@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 2,
+  "id": "kk-corner-office",
+  "name": "Corner Office",
+  "icon": "assets/store/icon.webp",
+  "version": "1.22.0",
+  "license": "MIT",
+  "description": "把 Orca 里的 Bot 和它们派出的助手放进一间海边 3D 办公室：谁在忙、谁在等你，一眼看到。A 3D seaside office for the bots and helpers in Orca.",
+  "author": {
+    "name": "kkfor30"
+  },
+  "engines": {
+    "orca": ">=1.4.315"
+  },
+  "cover": {
+    "path": "assets/store/cover.webp",
+    "alt": "A two-storey seaside office in warm wood and deep teal, animals working at their desks"
+  },
+  "screenshots": [
+    {
+      "path": "assets/store/night.webp",
+      "alt": "The seaside office at night with the lighthouse and harbour lights",
+      "caption": "The seaside office at night with the lighthouse and harbour lights"
+    },
+    {
+      "path": "assets/store/figures.webp",
+      "alt": "Animal figures and their helpers in the wardrobe",
+      "caption": "Animal figures and their helpers in the wardrobe"
+    },
+    {
+      "path": "assets/store/simple.webp",
+      "alt": "The lightweight team view when 3D is unavailable",
+      "caption": "The lightweight team view when 3D is unavailable"
+    }
+  ],
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "local/plugin.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "entry": "src/index.html",
+        "ui": "html",
+        "icon": {
+          "mode": "fill",
+          "path": "M5.5 2H18.5A3.5 3.5 0 0 1 22 5.5V18.5A3.5 3.5 0 0 1 18.5 22H5.5A3.5 3.5 0 0 1 2 18.5V5.5A3.5 3.5 0 0 1 5.5 2ZM4.5 14.6C5.6 14.6 6.3 14 7.4 14 8 10.2 10.6 6.9 16 5.8 14.6 8.6 14.6 11.4 16 14.1 17.4 14.1 18.2 14.6 19.5 14.6V5.6A1.1 1.1 0 0 0 18.4 4.5H5.6A1.1 1.1 0 0 0 4.5 5.6Z"
+        },
+        "id": "kk-corner-office",
+        "title": "Corner Office",
+        "whenHidden": "close"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "kk-corner-office-wide",
+        "title": "Corner Office · Wide",
+        "extensions": [
+          ".kkcorneroffice"
+        ],
+        "entry": "src/wide.html",
+        "frame": "isolated",
+        "priority": "default"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    }
+  ]
+}

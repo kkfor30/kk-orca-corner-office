@@ -1,0 +1,342 @@
+{
+  "format": 1,
+  "id": "roles",
+  "name": {
+    "zh": "通用岗位",
+    "en": "Specialists"
+  },
+  "author": "kkfor30",
+  "license": "MIT",
+  "origin": "derived",
+  "credit": "Animal designs and portraits by kkfor30. Armature adapted from oil-oil/oil-orca-office, Copyright (c) 2026 oil-oil (MIT). See LICENSE and NOTICE.md.",
+  "shelf": "general",
+  "figures": [],
+  "extras": [
+    {
+      "id": "butler",
+      "name": {
+        "zh": "礼宾",
+        "en": "Concierge"
+      },
+      "file": "models/butler.gltf",
+      "portrait": "portraits/butler.webp",
+      "height": 2.548,
+      "color": "#919fb9",
+      "rig": "walker",
+      "gear": "marshal",
+      "shape": 0,
+      "signature": "elephant",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "studio",
+      "name": {
+        "zh": "录制",
+        "en": "Studio"
+      },
+      "file": "models/studio.gltf",
+      "portrait": "portraits/studio.webp",
+      "height": 2.548,
+      "color": "#fdf1d1",
+      "rig": "walker",
+      "gear": "audio",
+      "shape": 2,
+      "signature": "dog",
+      "desk": "camera",
+      "seat": "lounge"
+    },
+    {
+      "id": "builder",
+      "name": {
+        "zh": "工程",
+        "en": "Engineering"
+      },
+      "file": "models/builder.gltf",
+      "portrait": "portraits/builder.webp",
+      "height": 2.548,
+      "color": "#715047",
+      "rig": "walker",
+      "gear": "press",
+      "shape": 3,
+      "signature": "mole",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "social",
+      "name": {
+        "zh": "社交",
+        "en": "Social"
+      },
+      "file": "models/social.gltf",
+      "portrait": "portraits/social.webp",
+      "height": 2.548,
+      "color": "#fcafb6",
+      "rig": "walker",
+      "gear": "signal",
+      "shape": 4,
+      "signature": "axolotl",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "growth",
+      "name": {
+        "zh": "增长",
+        "en": "Growth"
+      },
+      "file": "models/growth.gltf",
+      "portrait": "portraits/growth.webp",
+      "height": 2.548,
+      "color": "#9fce68",
+      "rig": "walker",
+      "gear": "wing",
+      "shape": 5,
+      "signature": "turtle",
+      "desk": "bars",
+      "seat": "lounge"
+    },
+    {
+      "id": "search",
+      "name": {
+        "zh": "检索",
+        "en": "Search"
+      },
+      "file": "models/search.gltf",
+      "portrait": "portraits/search.webp",
+      "height": 2.548,
+      "color": "#d88940",
+      "rig": "walker",
+      "gear": "optic",
+      "shape": 6,
+      "signature": "tawny",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "ops",
+      "name": {
+        "zh": "运维",
+        "en": "tender"
+      },
+      "file": "models/ops.gltf",
+      "portrait": "portraits/ops.webp",
+      "height": 2.548,
+      "color": "#8f9bae",
+      "rig": "walker",
+      "gear": "pack",
+      "shape": 7,
+      "signature": "raccoon",
+      "desk": "server",
+      "seat": "lounge"
+    },
+    {
+      "id": "image",
+      "name": {
+        "zh": "插画",
+        "en": "Illustration"
+      },
+      "file": "models/image.gltf",
+      "portrait": "portraits/image.webp",
+      "height": 2.548,
+      "color": "#fff0d8",
+      "rig": "walker",
+      "gear": "paint",
+      "shape": 8,
+      "signature": "calico",
+      "desk": "brushes",
+      "seat": "lounge"
+    },
+    {
+      "id": "painter",
+      "name": {
+        "zh": "设计",
+        "en": "Design"
+      },
+      "file": "models/painter.gltf",
+      "portrait": "portraits/painter.webp",
+      "height": 2.548,
+      "color": "#ffe1c4",
+      "rig": "walker",
+      "gear": "paint",
+      "shape": 0,
+      "signature": "sheep",
+      "desk": "brushes",
+      "seat": "lounge"
+    },
+    {
+      "id": "reader",
+      "name": {
+        "zh": "内容",
+        "en": "Editorial"
+      },
+      "file": "models/reader.gltf",
+      "portrait": "portraits/reader.webp",
+      "height": 2.548,
+      "color": "#fdeed6",
+      "rig": "walker",
+      "gear": "book",
+      "shape": 2,
+      "signature": "panda",
+      "desk": "books",
+      "seat": "lounge"
+    },
+    {
+      "id": "planner",
+      "name": {
+        "zh": "产品",
+        "en": "Planning"
+      },
+      "file": "models/planner.gltf",
+      "portrait": "portraits/planner.webp",
+      "height": 2.548,
+      "color": "#efa346",
+      "rig": "walker",
+      "gear": "command",
+      "shape": 3,
+      "signature": "corgi",
+      "aliases": [
+        "speaker"
+      ],
+      "desk": "books",
+      "seat": "lounge"
+    },
+    {
+      "id": "debug",
+      "name": {
+        "zh": "调试",
+        "en": "Debugger"
+      },
+      "file": "models/debug.gltf",
+      "portrait": "portraits/debug.webp",
+      "height": 2.548,
+      "color": "#ffcb49",
+      "rig": "walker",
+      "gear": "coil",
+      "shape": 5,
+      "signature": "chick",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "oncall",
+      "name": {
+        "zh": "值守",
+        "en": "Night watch"
+      },
+      "file": "models/oncall.gltf",
+      "portrait": "portraits/oncall.webp",
+      "height": 2.548,
+      "color": "#a07a58",
+      "rig": "walker",
+      "gear": "guard",
+      "shape": 8,
+      "signature": "sloth",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "support",
+      "name": {
+        "zh": "客服",
+        "en": "Support"
+      },
+      "file": "models/support.gltf",
+      "portrait": "portraits/support.webp",
+      "height": 2.548,
+      "color": "#adb6c6",
+      "rig": "walker",
+      "gear": "audio",
+      "shape": 1,
+      "signature": "koala",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "backend",
+      "name": {
+        "zh": "后端",
+        "en": "Backend"
+      },
+      "file": "models/backend.gltf",
+      "portrait": "portraits/backend.webp",
+      "height": 2.548,
+      "color": "#e9bf92",
+      "rig": "walker",
+      "gear": "tank",
+      "shape": 2,
+      "signature": "hedgehog",
+      "desk": "server",
+      "seat": "lounge"
+    },
+    {
+      "id": "architect",
+      "name": {
+        "zh": "架构",
+        "en": "Architecture"
+      },
+      "file": "models/architect.gltf",
+      "portrait": "portraits/architect.webp",
+      "height": 2.548,
+      "color": "#af6641",
+      "rig": "walker",
+      "gear": "orbit",
+      "shape": 4,
+      "signature": "moose",
+      "desk": "globe",
+      "seat": "lounge"
+    },
+    {
+      "id": "finance",
+      "name": {
+        "zh": "财务",
+        "en": "Finance"
+      },
+      "file": "models/finance.gltf",
+      "portrait": "portraits/finance.webp",
+      "height": 2.548,
+      "color": "#f8b2a0",
+      "rig": "walker",
+      "gear": "marshal",
+      "shape": 6,
+      "signature": "pig",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "qa",
+      "name": {
+        "zh": "测试",
+        "en": "QA"
+      },
+      "file": "models/qa.gltf",
+      "portrait": "portraits/qa.webp",
+      "height": 2.548,
+      "color": "#fff5de",
+      "rig": "walker",
+      "gear": "pack",
+      "shape": 0,
+      "signature": "dalmatian",
+      "desk": "arm",
+      "seat": "lounge"
+    },
+    {
+      "id": "data",
+      "name": {
+        "zh": "数据",
+        "en": "Data"
+      },
+      "file": "models/data.gltf",
+      "portrait": "portraits/data.webp",
+      "height": 2.688,
+      "color": "#f7c469",
+      "rig": "walker",
+      "gear": "signal",
+      "shape": 1,
+      "signature": "giraffe",
+      "desk": "bars",
+      "seat": "lounge"
+    }
+  ]
+}

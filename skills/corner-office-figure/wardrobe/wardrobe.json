@@ -1,0 +1,92 @@
+{
+ "beret": {
+  "anchor": "crown",
+  "main": "#2f7d62",
+  "accent": "#24604c",
+  "grip": 0.74
+ },
+ "straw": {
+  "anchor": "crown",
+  "main": "#efcd83",
+  "accent": "#d9684f",
+  "grip": 0.8
+ },
+ "beanie": {
+  "anchor": "crown",
+  "main": "#d8604f",
+  "accent": "#f6ead6",
+  "grip": 0.82
+ },
+ "party": {
+  "anchor": "crown",
+  "main": "#4aa3c7",
+  "accent": "#ffd166",
+  "grip": 0.5
+ },
+ "crown": {
+  "anchor": "crown",
+  "main": "#f0bd4e",
+  "accent": "#e2553f",
+  "grip": 0.62
+ },
+ "phones": {
+  "anchor": "crown",
+  "main": "#35b5ae",
+  "accent": "#f5e6c8",
+  "grip": 0.9
+ },
+ "cap": {
+  "anchor": "crown",
+  "main": "#3f6fb0",
+  "accent": "#2c4f86",
+  "grip": 0.88
+ },
+ "flower": {
+  "anchor": "pin",
+  "main": "#ff9aa8",
+  "accent": "#ffd166",
+  "grip": 0
+ },
+ "bow": {
+  "anchor": "pin",
+  "main": "#e8607a",
+  "accent": "#c94863",
+  "grip": 0
+ },
+ "badge": {
+  "anchor": "pin",
+  "main": "#f0bd4e",
+  "accent": "#e2553f",
+  "grip": 0
+ },
+ "bell": {
+  "anchor": "neck",
+  "main": "#d9483f",
+  "accent": "#f2c14e",
+  "grip": 0
+ },
+ "scarf": {
+  "anchor": "neck",
+  "main": "#d9684f",
+  "accent": "#f6ead6",
+  "grip": 0
+ },
+ "bowtie": {
+  "anchor": "neck",
+  "main": "#d9483f",
+  "accent": "#a83330",
+  "grip": 0
+ },
+ "glasses": {
+  "anchor": "eyes",
+  "main": "#7a4a2a",
+  "accent": "#f0bd4e",
+  "grip": 0
+ },
+ "shades": {
+  "anchor": "eyes",
+  "main": "#2a2433",
+  "accent": "#1b2440",
+  "grip": 0
+ }
+}

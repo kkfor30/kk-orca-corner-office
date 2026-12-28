@@ -1,0 +1,1 @@
+Legacy GLB files use the JS decoder in assets/vendor/draco/. Copyright The Draco Authors. Apache License 2.0, see LICENSE.txt.

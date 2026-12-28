@@ -1,0 +1,20 @@
+{
+  "base": "wild-breeze",
+  "id": "look-dusk",
+  "name": {"zh": "晚安", "en": "Dusk"},
+  "paint": {"A": "#8d95c9", "eyes": "#f0c95a"},
+  "shape": {"Ear": [1.1, 0.5, 1.1], "Tail": 0.8},
+  "pattern": [
+    {"kind": "spots", "color": "#ffe9a8", "on": ["2", "Ear", "Paw"], "size": 0.026, "count": 30},
+    {"kind": "mask", "color": "#f1ecff", "on": "1", "size": 2.1}
+  ],
+  "wear": [{"item": "scarf", "color": "#f2b84b", "accent": "#fff6e0"}],
+  "helper": {
+    "id": "look-nap",
+    "name": {"zh": "打盹云", "en": "Nap"},
+    "paint": {"A": "#a9b0de", "3": "#f1ecff"},
+    "hide": ["8"],
+    "wear": [{"item": "party", "color": "#5c659f", "accent": "#ffe9a8", "size": 0.8}]
+  },
+  "skill": {"name": {"zh": "放一朵睡前云", "en": "Bedtime cloud"}}
+}

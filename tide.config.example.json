@@ -1,0 +1,10 @@
+{
+  "title": "",
+  "wall": "ORCA",
+  "language": "auto",
+  "casts": ["wild", "makers", "buddies", "roles"],
+  "computers": [{ "env": "local", "name": "local" }],
+  "privateMembers": [],
+  "members": [{ "bot": "My first bot", "figure": "wild-orca" }],
+  "messageHeaders": false
+}

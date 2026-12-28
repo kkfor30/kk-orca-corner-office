@@ -1,0 +1,10 @@
+html,
+body {
+  overscroll-behavior: none;
+}
+body {
+  -webkit-user-select: none;
+}
+#search {
+  -webkit-user-select: text;
+}

@@ -1,0 +1,259 @@
+{
+  "format": 1,
+  "id": "makers",
+  "name": {
+    "zh": "手捏伙伴",
+    "en": "Makers"
+  },
+  "author": "kkfor30",
+  "license": "MIT",
+  "origin": "original",
+  "figures": [
+    {
+      "lead": {
+        "id": "maker-drizzle",
+        "name": {
+          "zh": "小雨",
+          "en": "Drizzle"
+        },
+        "file": "models/maker-drizzle.gltf",
+        "portrait": "portraits/maker-drizzle.webp",
+        "height": 2.12,
+        "color": "#8ea9cb",
+        "rig": "animal",
+        "gait": "walk",
+        "emitter": "Spout"
+      },
+      "helper": {
+        "id": "call-sprout",
+        "name": {
+          "zh": "豆苗",
+          "en": "Sprout"
+        },
+        "file": "models/call-sprout.gltf",
+        "portrait": "portraits/call-sprout.webp",
+        "height": 1.02,
+        "color": "#a5cf62",
+        "rig": "helper",
+        "gait": "bounce"
+      },
+      "skill": {
+        "motion": "ink",
+        "name": {
+          "zh": "一滴发芽",
+          "en": "Just add water"
+        },
+        "steps": {
+          "zh": [
+            "吸一口水",
+            "滴下一滴",
+            "破土发芽",
+            "缩回种子",
+            "等下一场雨"
+          ],
+          "en": [
+            "Take a sip",
+            "Let one drop fall",
+            "Up comes a sprout",
+            "Back to a seed",
+            "Wait for rain"
+          ]
+        }
+      },
+      "photo": "photos/maker-drizzle.webp",
+      "desk": "books",
+      "seat": "lily",
+      "stage": {
+        "ink": "#2c4a63",
+        "rim": "#f4c04a",
+        "floor": "#dfeae6",
+        "paper": "#83a9bd",
+        "glow": "#fff6d8"
+      }
+    },
+    {
+      "lead": {
+        "id": "maker-dawdle",
+        "name": {
+          "zh": "慢慢",
+          "en": "Dawdle"
+        },
+        "file": "models/maker-dawdle.gltf",
+        "portrait": "portraits/maker-dawdle.webp",
+        "height": 2.28,
+        "color": "#cf4a5f",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-dash",
+        "name": {
+          "zh": "飞毛腿",
+          "en": "Dash"
+        },
+        "file": "models/call-dash.gltf",
+        "portrait": "portraits/call-dash.webp",
+        "height": 0.98,
+        "color": "#fff0d2",
+        "rig": "helper",
+        "gait": "bounce"
+      },
+      "skill": {
+        "motion": "paper",
+        "name": {
+          "zh": "慢递快跑",
+          "en": "Snail mail express"
+        },
+        "steps": {
+          "zh": [
+            "盖上邮戳",
+            "投出一封信",
+            "撒腿就跑",
+            "折好回信",
+            "升起小旗"
+          ],
+          "en": [
+            "Stamp it",
+            "Post a letter",
+            "Off it runs",
+            "Fold the reply",
+            "Flag up"
+          ]
+        }
+      },
+      "photo": "photos/maker-dawdle.webp",
+      "desk": "parcel",
+      "seat": "lily",
+      "stage": {
+        "ink": "#5a2740",
+        "rim": "#f3b95a",
+        "floor": "#f3e6dc",
+        "paper": "#c98a96",
+        "glow": "#fff2dc"
+      }
+    },
+    {
+      "lead": {
+        "id": "ali-squirrel",
+        "name": {
+          "zh": "阿栗",
+          "en": "Ali"
+        },
+        "file": "models/ali-squirrel.gltf",
+        "portrait": "portraits/ali-squirrel.webp",
+        "height": 2.18,
+        "color": "#9a5528",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "ali-acorn",
+        "name": {
+          "zh": "小橡果",
+          "en": "Acorn"
+        },
+        "file": "models/ali-acorn.gltf",
+        "portrait": "portraits/ali-acorn.webp",
+        "height": 0.98,
+        "color": "#1b8b7f",
+        "rig": "helper",
+        "gait": "bounce"
+      },
+      "skill": {
+        "motion": "drum",
+        "name": {
+          "zh": "橡果归档",
+          "en": "Acorn sort"
+        },
+        "steps": {
+          "zh": [
+            "抱起散落",
+            "弹跳落地",
+            "贴好标签",
+            "滚回书架",
+            "码得整齐"
+          ],
+          "en": [
+            "Gather loose",
+            "Bounce down",
+            "Label each",
+            "Roll back",
+            "All filed"
+          ]
+        }
+      },
+      "photo": "photos/ali-squirrel.webp",
+      "desk": "books",
+      "seat": "ring",
+      "stage": {
+        "ink": "#4a2512",
+        "rim": "#f2be42",
+        "floor": "#efe4d6",
+        "paper": "#b89070",
+        "glow": "#fff6e2"
+      }
+    },
+    {
+      "lead": {
+        "id": "maker-nightwatch",
+        "name": {
+          "zh": "守夜",
+          "en": "Nightwatch"
+        },
+        "file": "models/maker-nightwatch.gltf",
+        "portrait": "portraits/maker-nightwatch.webp",
+        "height": 2.43,
+        "color": "#22647c",
+        "rig": "animal",
+        "gait": "walk",
+        "emitter": "Beacon"
+      },
+      "helper": {
+        "id": "call-wake-bell",
+        "name": {
+          "zh": "响叮当",
+          "en": "Ting"
+        },
+        "file": "models/call-wake-bell.gltf",
+        "portrait": "portraits/call-wake-bell.webp",
+        "height": 1.02,
+        "color": "#ffa428",
+        "rig": "helper",
+        "gait": "bounce"
+      },
+      "skill": {
+        "motion": "sonar",
+        "name": {
+          "zh": "摇灯唤醒",
+          "en": "Wake-up call"
+        },
+        "steps": {
+          "zh": [
+            "抬头探灯",
+            "灯下飞出铃",
+            "振铃叫醒",
+            "循光飞回",
+            "继续值夜"
+          ],
+          "en": [
+            "Lift the light",
+            "Bell takes off",
+            "Ring the alarm",
+            "Follow the light",
+            "Back on watch"
+          ]
+        }
+      },
+      "photo": "photos/maker-nightwatch.webp",
+      "desk": "server",
+      "seat": "lily",
+      "stage": {
+        "ink": "#15354e",
+        "rim": "#ffb234",
+        "floor": "#c5e4e5",
+        "paper": "#428998",
+        "glow": "#fff0b4"
+      }
+    }
+  ]
+}

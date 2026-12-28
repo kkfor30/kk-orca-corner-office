@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 196" width="1200" height="196" role="img" aria-labelledby="title desc">
+  <title id="title">Corner Office</title>
+  <desc id="desc">A fin breaks the water between the lighthouse and the houses on the bay.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#a6d8db"/>
+      <stop offset=".73" stop-color="#fff0cc"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1200" height="196" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1200V196H0Z"/>
+    <g fill="#fff7d0">
+      <circle cx="1013" cy="69" r="57" opacity=".32"/>
+      <circle cx="1013" cy="69" r="42" opacity=".52"/>
+      <circle cx="1013" cy="69" r="31"/>
+    </g>
+    <path fill="#8ec9c8" d="M0 80L64 105 149 82 216 116 268 107 357 132 465 145H745L853 126 915 106 962 121 1057 83 1108 102 1200 66V152H0Z"/>
+    <path fill="#428d91" d="M0 116L86 125 146 105 210 122 282 147H861L970 126 1053 116 1140 125 1200 104V155H0Z"/>
+    <!-- The loading screen's lighthouse, waterfront and dorsal fin. -->
+    <g transform="translate(49 -54)" fill="#103749">
+      <path d="M84 200L91 122H107L114 200ZM88 115H110V123H88ZM90 102L99 92 108 102Z"/>
+      <path fill="#fffbdb" d="M91 103H107V114H91ZM87.6 162H110.4L111.8 177H86.2Z"/>
+      <path fill="#f07c60" d="M89.7 136H108.3L109.7 151H88.3Z"/>
+    </g>
+    <g transform="translate(679 -83) scale(1.15)" fill="#164955">
+      <path d="M293 182L306 170 319 182V200H293ZM321 169L337 157 353 169V200H321ZM355 178L368 166 381 178V200H355Z"/>
+      <path fill="#ffefbd" d="M301 188h5v7h-5ZM309 188h5v7h-5ZM330 177h5v7h-5ZM339 177h5v7h-5ZM363 185h5v7h-5ZM371 185h5v7h-5Z"/>
+    </g>
+    <path fill="#164955" d="M0 132L134 124 230 140 324 148H865L958 143 1045 137 1150 136 1200 126V167H0Z"/>
+    <text x="600" y="103" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="86" font-weight="700" text-anchor="middle" letter-spacing="-3" fill="#103749">Corner Office</text>
+    <path fill="#278795" d="M0 146H1200V196H0Z"/>
+    <g transform="translate(292 157) scale(.82)" fill="#103749">
+      <path d="M-50 6C-34 -6 -16 -10 2 -10 24 -10 40 -4 52 6Z"/>
+      <path d="M17 -7C11 -27 1 -43 -13 -52Q-19 -55 -17 -49C-10 -33 -11 -19 -18 -6Z"/>
+    </g>
+    <g stroke-linecap="round" fill="none">
+      <path stroke="#b1e7e1" stroke-width="4" d="M28 163h98m37 0h174m81 0h65m28 0h199m61 0h50m32 0h72m172 0h85"/>
+      <path stroke="#83cfcb" stroke-width="4" d="M79 181h104m52 0h35m67 0h191m84 0h58m32 0h130m36 0h22m199 0h46"/>
+      <path stroke="#ffefbd" stroke-width="4" d="M956 154h111m-74 11h58m-83 11h61m-24 10h22"/>
+    </g>
+  </g>
+</svg>

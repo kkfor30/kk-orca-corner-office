@@ -1,0 +1,804 @@
+{
+  "format": 1,
+  "id": "wild",
+  "name": {
+    "zh": "海湾动物",
+    "en": "Bay animals"
+  },
+  "author": "kkfor30",
+  "license": "MIT",
+  "origin": "original",
+  "shelf": "wild",
+  "figures": [
+    {
+      "lead": {
+        "id": "wild-polar",
+        "name": {
+          "zh": "北辰",
+          "en": "Polaris"
+        },
+        "file": "models/wild-polar.gltf",
+        "portrait": "portraits/wild-polar.webp",
+        "height": 2.18,
+        "color": "#e4c797",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-polar",
+        "name": {
+          "zh": "巡航帆",
+          "en": "Sail"
+        },
+        "file": "models/call-polar.gltf",
+        "portrait": "portraits/call-polar.webp",
+        "height": 1.08,
+        "color": "#f0b947",
+        "rig": "helper",
+        "gait": "sail"
+      },
+      "skill": {
+        "motion": "sail",
+        "name": {
+          "zh": "扬帆起航",
+          "en": "Set sail"
+        },
+        "steps": {
+          "zh": [
+            "托起罗盘",
+            "升帆",
+            "巡航",
+            "驶回",
+            "落帆"
+          ],
+          "en": [
+            "Check the compass",
+            "Raise the sail",
+            "Cruise",
+            "Head home",
+            "Furl"
+          ]
+        }
+      },
+      "photo": "photos/wild-polar.webp",
+      "desk": "books",
+      "seat": "captain",
+      "stage": {
+        "ink": "#1f3864",
+        "rim": "#ff7060",
+        "floor": "#e3ecef",
+        "paper": "#6e8eb6",
+        "glow": "#fff5df"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-breeze",
+        "name": {
+          "zh": "云朵",
+          "en": "Breeze"
+        },
+        "file": "models/wild-breeze.gltf",
+        "portrait": "portraits/wild-breeze.webp",
+        "height": 2.37,
+        "color": "#fef5e4",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-breeze",
+        "name": {
+          "zh": "信使云",
+          "en": "Cloud"
+        },
+        "file": "models/call-breeze.gltf",
+        "portrait": "portraits/call-breeze.webp",
+        "height": 1,
+        "color": "#beeaff",
+        "rig": "helper",
+        "gait": "cloud"
+      },
+      "skill": {
+        "motion": "cloud",
+        "name": {
+          "zh": "云端信使",
+          "en": "Cloud post"
+        },
+        "steps": {
+          "zh": [
+            "招手",
+            "云朵聚拢",
+            "传信",
+            "穿云返回",
+            "散开"
+          ],
+          "en": [
+            "Wave",
+            "Gather the cloud",
+            "Deliver",
+            "Fly back",
+            "Drift apart"
+          ]
+        }
+      },
+      "photo": "photos/wild-breeze.webp",
+      "desk": "books",
+      "seat": "captain",
+      "stage": {
+        "ink": "#334e68",
+        "rim": "#efa75d",
+        "floor": "#e5e7ef",
+        "paper": "#86aace",
+        "glow": "#fff1d5"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-spark",
+        "name": {
+          "zh": "雷鸣",
+          "en": "Thunder"
+        },
+        "file": "models/wild-spark.gltf",
+        "portrait": "portraits/wild-spark.webp",
+        "height": 2.17,
+        "color": "#df8240",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-beat",
+        "name": {
+          "zh": "小鼓手",
+          "en": "Drummer"
+        },
+        "file": "models/call-beat.gltf",
+        "portrait": "portraits/call-beat.webp",
+        "height": 0.99,
+        "color": "#ffaa40",
+        "rig": "helper",
+        "gait": "drum"
+      },
+      "skill": {
+        "motion": "drum",
+        "name": {
+          "zh": "小鼓开场",
+          "en": "Drum roll"
+        },
+        "steps": {
+          "zh": [
+            "抬爪",
+            "两次弹跳",
+            "踏拍",
+            "翻滚回弹",
+            "收鼓"
+          ],
+          "en": [
+            "Lift a paw",
+            "Two bounces",
+            "Keep the beat",
+            "Roll back",
+            "Rest"
+          ]
+        }
+      },
+      "desk": "server",
+      "seat": "workshop",
+      "stage": {
+        "ink": "#49334c",
+        "rim": "#ffc268",
+        "floor": "#efe2d3",
+        "paper": "#d69b76",
+        "glow": "#fff0c6"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-surf",
+        "name": {
+          "zh": "电波",
+          "en": "Wave"
+        },
+        "file": "models/wild-surf.gltf",
+        "portrait": "portraits/wild-surf.webp",
+        "height": 2.07,
+        "color": "#195d81",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-surf",
+        "name": {
+          "zh": "声呐鳐",
+          "en": "Sonar ray"
+        },
+        "file": "models/call-surf.gltf",
+        "portrait": "portraits/call-surf.webp",
+        "height": 0.8,
+        "color": "#487ac1",
+        "rig": "helper",
+        "gait": "ray"
+      },
+      "skill": {
+        "motion": "sonar",
+        "name": {
+          "zh": "回响探测",
+          "en": "Echo sounding"
+        },
+        "steps": {
+          "zh": [
+            "抬鳍",
+            "破浪",
+            "展翼探测",
+            "滑翔折返",
+            "收声"
+          ],
+          "en": [
+            "Raise a fin",
+            "Break the wave",
+            "Sweep the bay",
+            "Glide back",
+            "Go quiet"
+          ]
+        }
+      },
+      "photo": "photos/wild-surf.webp",
+      "desk": "server",
+      "seat": "workshop",
+      "stage": {
+        "ink": "#154655",
+        "rim": "#58e2f9",
+        "floor": "#d7eaec",
+        "paper": "#5e9eb6",
+        "glow": "#e9fbf0"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-kiln",
+        "name": {
+          "zh": "炉火",
+          "en": "Kiln"
+        },
+        "file": "models/wild-kiln.gltf",
+        "portrait": "portraits/wild-kiln.webp",
+        "height": 2.22,
+        "color": "#ac6036",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-kiln",
+        "name": {
+          "zh": "炉心火",
+          "en": "Cinder"
+        },
+        "file": "models/call-kiln.gltf",
+        "portrait": "portraits/call-kiln.webp",
+        "height": 1.17,
+        "color": "#ff7846",
+        "rig": "helper",
+        "gait": "flame"
+      },
+      "skill": {
+        "motion": "ember",
+        "name": {
+          "zh": "炉心点火",
+          "en": "Light the kiln"
+        },
+        "steps": {
+          "zh": [
+            "蓄能",
+            "点亮炉芯",
+            "随焰呼吸",
+            "聚成火种",
+            "收进炉膛"
+          ],
+          "en": [
+            "Warm up",
+            "Strike a flame",
+            "Burn steady",
+            "Shrink to an ember",
+            "Bank the fire"
+          ]
+        }
+      },
+      "photo": "photos/wild-kiln.webp",
+      "desk": "arm",
+      "seat": "workshop",
+      "stage": {
+        "ink": "#632838",
+        "rim": "#ffb651",
+        "floor": "#f5e2c8",
+        "paper": "#bb7974",
+        "glow": "#fff1cf"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-rudder",
+        "name": {
+          "zh": "桨轮",
+          "en": "Paddle"
+        },
+        "file": "models/wild-rudder.gltf",
+        "portrait": "portraits/wild-rudder.webp",
+        "height": 2.15,
+        "color": "#955738",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-rudder",
+        "name": {
+          "zh": "扳手蟹",
+          "en": "Rivet crab"
+        },
+        "file": "models/call-rudder.gltf",
+        "portrait": "portraits/call-rudder.webp",
+        "height": 0.92,
+        "color": "#e56747",
+        "rig": "helper",
+        "gait": "crab"
+      },
+      "skill": {
+        "motion": "claw",
+        "name": {
+          "zh": "巧手机修",
+          "en": "Quick repair"
+        },
+        "steps": {
+          "zh": [
+            "转动齿轮",
+            "打开钳臂",
+            "横移检修",
+            "归拢钳臂",
+            "关机"
+          ],
+          "en": [
+            "Turn the gear",
+            "Open the claws",
+            "Inspect sideways",
+            "Fold the claws",
+            "Power down"
+          ]
+        }
+      },
+      "photo": "photos/wild-rudder.webp",
+      "desk": "arm",
+      "seat": "workshop",
+      "stage": {
+        "ink": "#48342a",
+        "rim": "#fcab42",
+        "floor": "#ebe4d4",
+        "paper": "#bc947d",
+        "glow": "#ffedc6"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-map",
+        "name": {
+          "zh": "星罗",
+          "en": "Orrery"
+        },
+        "file": "models/wild-map.gltf",
+        "portrait": "portraits/wild-map.webp",
+        "height": 2.22,
+        "color": "#523d82",
+        "rig": "animal",
+        "gait": "wings"
+      },
+      "helper": {
+        "id": "call-star",
+        "name": {
+          "zh": "环星",
+          "en": "Ringed star"
+        },
+        "file": "models/call-star.gltf",
+        "portrait": "portraits/call-star.webp",
+        "height": 1.02,
+        "color": "#f8cf72",
+        "rig": "helper",
+        "gait": "orbit"
+      },
+      "skill": {
+        "motion": "orbit",
+        "name": {
+          "zh": "点亮星图",
+          "en": "Chart the stars"
+        },
+        "steps": {
+          "zh": [
+            "展翼",
+            "星环展开",
+            "校准星位",
+            "合环",
+            "收回胸前"
+          ],
+          "en": [
+            "Spread the wings",
+            "Open the ring",
+            "Align the stars",
+            "Close the ring",
+            "Tuck it away"
+          ]
+        }
+      },
+      "desk": "globe",
+      "seat": "captain",
+      "stage": {
+        "ink": "#173654",
+        "rim": "#f4c368",
+        "floor": "#d1dfea",
+        "paper": "#749ab3",
+        "glow": "#efeefa"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-focus",
+        "name": {
+          "zh": "快门",
+          "en": "Snap"
+        },
+        "file": "models/wild-focus.gltf",
+        "portrait": "portraits/wild-focus.webp",
+        "height": 1.55,
+        "color": "#445687",
+        "rig": "animal",
+        "gait": "crawl"
+      },
+      "helper": {
+        "id": "call-focus",
+        "name": {
+          "zh": "小胶卷",
+          "en": "Roll"
+        },
+        "file": "models/call-focus.gltf",
+        "portrait": "portraits/call-focus.webp",
+        "height": 1.2,
+        "color": "#f6b52e",
+        "rig": "helper",
+        "gait": "bounce"
+      },
+      "skill": {
+        "motion": "thread",
+        "name": {
+          "zh": "蛛丝快门",
+          "en": "Silk shutter"
+        },
+        "steps": {
+          "zh": [
+            "抬腿",
+            "弹射",
+            "蹲下取景",
+            "收线",
+            "归位"
+          ],
+          "en": [
+            "Lift a leg",
+            "Cast the thread",
+            "Crouch and frame",
+            "Reel in",
+            "Settle"
+          ]
+        }
+      },
+      "desk": "camera",
+      "seat": "studio",
+      "stage": {
+        "ink": "#194056",
+        "rim": "#ee684c",
+        "floor": "#dbeae8",
+        "paper": "#69a2b0",
+        "glow": "#fff1e3"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-orca",
+        "name": {
+          "zh": "浪花",
+          "en": "Skipper"
+        },
+        "file": "models/wild-orca.gltf",
+        "portrait": "portraits/wild-orca.webp",
+        "height": 1.69,
+        "color": "#18476a",
+        "rig": "animal",
+        "gait": "swim"
+      },
+      "helper": {
+        "id": "call-orca",
+        "name": {
+          "zh": "泡泡水母",
+          "en": "Bubbles"
+        },
+        "file": "models/call-orca.gltf",
+        "portrait": "portraits/call-orca.webp",
+        "height": 1.18,
+        "color": "#57cccc",
+        "rig": "helper",
+        "gait": "jelly"
+      },
+      "skill": {
+        "motion": "bubble",
+        "name": {
+          "zh": "吹出气泡",
+          "en": "Blow a bubble"
+        },
+        "steps": {
+          "zh": [
+            "换气",
+            "吹出气泡",
+            "脉动巡游",
+            "沉入水滴",
+            "浮出水面"
+          ],
+          "en": [
+            "Take a breath",
+            "Blow a bubble",
+            "Drift and pulse",
+            "Sink into a drop",
+            "Surface"
+          ]
+        }
+      },
+      "photo": "photos/wild-orca.webp",
+      "desk": "globe",
+      "seat": "ring",
+      "stage": {
+        "ink": "#153953",
+        "rim": "#60e2db",
+        "floor": "#d7ebef",
+        "paper": "#68a5b4",
+        "glow": "#eefdfa"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-ink",
+        "name": {
+          "zh": "蘸墨",
+          "en": "Sorrel"
+        },
+        "file": "models/wild-ink.gltf",
+        "portrait": "portraits/wild-ink.webp",
+        "height": 2.21,
+        "color": "#ea8542",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-ink",
+        "name": {
+          "zh": "墨斗章鱼",
+          "en": "Inkling"
+        },
+        "file": "models/call-ink.gltf",
+        "portrait": "portraits/call-ink.webp",
+        "height": 0.97,
+        "color": "#7e5caa",
+        "rig": "helper",
+        "gait": "tentacles"
+      },
+      "skill": {
+        "motion": "ink",
+        "name": {
+          "zh": "墨影分身",
+          "en": "Ink double"
+        },
+        "steps": {
+          "zh": [
+            "拈墨",
+            "墨滴成形",
+            "调色",
+            "潜入墨池",
+            "归拢"
+          ],
+          "en": [
+            "Dip the brush",
+            "A drop takes shape",
+            "Mix colours",
+            "Dive into the ink",
+            "Wash up"
+          ]
+        }
+      },
+      "photo": "photos/wild-ink.webp",
+      "desk": "brushes",
+      "seat": "studio",
+      "stage": {
+        "ink": "#174631",
+        "rim": "#ecc054",
+        "floor": "#cee6df",
+        "paper": "#65a488",
+        "glow": "#fff9c9"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-pond",
+        "name": {
+          "zh": "荷声",
+          "en": "Ripple"
+        },
+        "file": "models/wild-pond.gltf",
+        "portrait": "portraits/wild-pond.webp",
+        "height": 1.87,
+        "color": "#86b74f",
+        "rig": "animal",
+        "gait": "hop"
+      },
+      "helper": {
+        "id": "call-pond",
+        "name": {
+          "zh": "纸鹤",
+          "en": "Paper crane"
+        },
+        "file": "models/call-pond.gltf",
+        "portrait": "portraits/call-pond.webp",
+        "height": 1.02,
+        "color": "#fff0c9",
+        "rig": "helper",
+        "gait": "paper"
+      },
+      "skill": {
+        "motion": "paper",
+        "name": {
+          "zh": "折纸分镜",
+          "en": "Paper crane"
+        },
+        "steps": {
+          "zh": [
+            "托起纸张",
+            "折出双翼",
+            "落在荷叶",
+            "收起双翼",
+            "回到掌心"
+          ],
+          "en": [
+            "Hold up the sheet",
+            "Fold the wings",
+            "Land on the lily pad",
+            "Tuck the wings",
+            "Back in hand"
+          ]
+        }
+      },
+      "photo": "photos/wild-pond.webp",
+      "desk": "microphone",
+      "seat": "lily",
+      "stage": {
+        "ink": "#284a30",
+        "rim": "#ffb888",
+        "floor": "#e2ebd8",
+        "paper": "#88ac82",
+        "glow": "#fffada"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-flare",
+        "name": {
+          "zh": "追光",
+          "en": "Flare"
+        },
+        "file": "models/wild-flare.gltf",
+        "portrait": "portraits/wild-flare.webp",
+        "height": 2.13,
+        "color": "#50475b",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-flare",
+        "name": {
+          "zh": "回声蝠",
+          "en": "Echo"
+        },
+        "file": "models/call-flare.gltf",
+        "portrait": "portraits/call-flare.webp",
+        "height": 0.955,
+        "color": "#534d76",
+        "rig": "helper",
+        "gait": "bat"
+      },
+      "skill": {
+        "motion": "echo",
+        "name": {
+          "zh": "回声侦听",
+          "en": "Listen in"
+        },
+        "steps": {
+          "zh": [
+            "竖起耳朵",
+            "展翼",
+            "倒挂偷听",
+            "翻身掠过",
+            "捂嘴偷笑"
+          ],
+          "en": [
+            "Prick up the ears",
+            "Spread the wings",
+            "Hang and listen",
+            "Flip past",
+            "Giggle"
+          ]
+        }
+      },
+      "photo": "photos/wild-flare.webp",
+      "desk": "bars",
+      "seat": "studio",
+      "stage": {
+        "ink": "#552532",
+        "rim": "#f45d4f",
+        "floor": "#e8dce0",
+        "paper": "#ad7889",
+        "glow": "#ffedda"
+      }
+    },
+    {
+      "lead": {
+        "id": "wild-cargo",
+        "name": {
+          "zh": "山丘",
+          "en": "Cargo"
+        },
+        "file": "models/wild-cargo.gltf",
+        "portrait": "portraits/wild-cargo.webp",
+        "height": 2.13,
+        "color": "#479e85",
+        "rig": "animal",
+        "gait": "walk"
+      },
+      "helper": {
+        "id": "call-cargo",
+        "name": {
+          "zh": "快递箱",
+          "en": "Parcel"
+        },
+        "file": "models/call-cargo.gltf",
+        "portrait": "portraits/call-cargo.webp",
+        "height": 1.06,
+        "color": "#d59159",
+        "rig": "helper",
+        "gait": "tracks"
+      },
+      "skill": {
+        "motion": "freight",
+        "name": {
+          "zh": "稳稳装运",
+          "en": "Special delivery"
+        },
+        "steps": {
+          "zh": [
+            "抬手",
+            "放下包裹",
+            "搬运",
+            "倒车归位",
+            "收工"
+          ],
+          "en": [
+            "Raise a claw",
+            "Set down the parcel",
+            "Carry",
+            "Back into place",
+            "Done"
+          ]
+        }
+      },
+      "photo": "photos/wild-cargo.webp",
+      "desk": "parcel",
+      "seat": "lounge",
+      "stage": {
+        "ink": "#28442f",
+        "rim": "#eebb66",
+        "floor": "#e4ecce",
+        "paper": "#6ea183",
+        "glow": "#fff7d7"
+      }
+    }
+  ]
+}
