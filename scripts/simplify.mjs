@@ -23,8 +23,26 @@ function reduce(indices, xyz, target, attributes, width, weights, locked) {
     lon[e] = length * (1 + 24 * detail)
     edges[count++] = e
   }
-  edges.subarray(0,count).sort((a,b) => lon[a]-lon[b])
   const out = new Uint32Array(indices.length)
+  // Squared edge costs are nonnegative, so their float bits have the same
+  // order as their values. Stable byte passes keep ties in triangle order
+  // without a JS comparison for every sort step. Reuse the output workspace.
+  const bits = new Uint32Array(lon.buffer), bins = new Uint32Array(256)
+  for (let shift = 0; shift < 32; shift += 8) {
+    const from = shift & 8 ? out : edges, to = shift & 8 ? edges : out
+    bins.fill(0)
+    for (let i = 0; i < count; i++) bins[bits[from[i]] >>> shift & 255]++
+    let offset = 0
+    for (let i = 0; i < bins.length; i++) {
+      const size = bins[i]
+      bins[i] = offset
+      offset += size
+    }
+    for (let i = 0; i < count; i++) {
+      const e = from[i]
+      to[bins[bits[e] >>> shift & 255]++] = e
+    }
+  }
   const size = new Uint32Array(n).fill(1)
   let cursor = 0, remaining = indices.length
   // Most collapses remove two triangles. Recount for open boundaries and

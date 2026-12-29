@@ -4,7 +4,7 @@ No Blender. You write one JSON file; the script repaints the animal under its ow
 
 ## 1. Choose the animal and see its parts
 
-Look at `casts/wild/portraits/` and pick the body that already has the right outline. Then:
+Run `node skills/corner-office-figure/scripts/figure.mjs bases` to list every lead and helper ID. Look in its pack's `portraits/` folder to pick an outline. Then:
 
 ```
 node skills/corner-office-figure/scripts/figure.mjs parts wild-breeze
@@ -53,9 +53,23 @@ It prints and photographs every part: **letters** are colors that run over sever
 | eyes | `glasses` `shades` |
 | pinned at `"at": [x, y]`, on the chest with `"on": "body"` | `flower` `bow` `badge` |
 
-- `helper`: takes the same keys as the lead, and starts from the animal's own helper unless you give it a `base`. Restyle it along with the lead. `"helperId": "call-surf"` borrows one unchanged.
-- `skill`, `desk`, `seat`, `stage`, `height` are inherited; give your own to change them.
+- `helper` takes most of the same keys as the lead. It starts from the base figure's helper, including a borrowed one, unless you set `helper.base`. Give it a new `helper.id`.
+- `helperId` borrows an existing helper unchanged. Omit both options to keep the original partner. A standalone general role uses `call-beat` and its drum motion by default. The output pack records the actual source pack in `needs`.
+- `skill`, `desk`, `seat` and `height` inherit from the source. `stage` defaults to a palette made from the new color.
 
 One hat, one thing at the neck and one pattern is plenty. Animals whose eyes sit on top of the head, such as the frog, look better without a hat.
 
-The pack records which animal it came from and its MIT license by itself. Keep that line when you share.
+## 3. 共享前核对包级元数据
+
+首次生成的 `cast.json` 顶层 `name` 默认取包 ID，`author` 默认是 `Me`，`license` 默认是 `UNLICENSED`。换装自动填入 `credit`，记录来源形象、原作者与来源许可。
+
+```json
+{
+  "name": {"zh": "薄荷办公室", "en": "Mint Office"},
+  "author": "Example Studio",
+  "license": "UNLICENSED",
+  "credit": "Repainted from Wild Breeze (Original Studio, MIT)."
+}
+```
+
+对外共享前直接在生成的 `cast.json` 按实际填写 `name.zh`、`name.en`、`author`、`license`，保留并补齐 `credit` 的来源署名。`license` 是本包的许可，`credit` 描述上游归属。生成时也可传入 `--author`、`--license`。

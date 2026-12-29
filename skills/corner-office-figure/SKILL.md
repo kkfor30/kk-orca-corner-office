@@ -1,100 +1,90 @@
 ---
 name: corner-office-figure
-description: Make someone's own Bot figure for the Orca seaside office: a lead that sits, walks and hands out work, plus the helper it summons. Use when a person wants to design, repaint, sculpt or import an avatar, mascot or 3D character for the office. 捏 Bot 形象、换装、做助手、导入 GLB 时使用。
+description: 为 Orca Corner Office 捏主角、制作召唤搭档、换色换装、导入 GLB，或制作显示助手工作状态的桌面小 Worker Token。 Create, repaint or import a Corner Office figure, summon helper or desk token.
 ---
 
-# Corner Office figure
+# Corner Office 捏形象
 
-A figure is a **pair**: the lead is the Bot, the helper is the work it sends out. You design it, a script builds it, you look at the pictures and fix what you see. The person needs no 3D knowledge, so show pictures and talk about looks.
+## 30 秒路线图
 
-Start in a checkout of the office source (Node 22+). Check the tools, then see the existing silhouettes in the second image (`-small.png`).
+在 Corner Office 源码根目录运行。以下命令用 PowerShell。Node 22+，第一次在新仓库先执行 `npm ci`。
 
-```
-node skills/corner-office-figure/scripts/figure.mjs doctor
-npm ci  # once per fresh checkout, before building or taking pictures
-node skills/corner-office-figure/scripts/figure.mjs look --pack wild --only wild-map
+```powershell
+$f = 'skills/corner-office-figure/scripts/figure.mjs'
 ```
 
-New models are text glTF 2.0 (`.gltf`), with one embedded buffer and no sidecar files. Keep those paths in `cast.json`. The tools encode geometry with `EXT_meshopt_compression` and `KHR_mesh_quantization`. Older `.glb` packs, including Draco, still load. Do not rename binary files.
+沙盒里用 `--pack <目录>` 指定形象包，给 `parts`、`dress`、`build`、`finish` 加 `--out <目录>` 把预览也写进沙盒。
 
-All picture commands need Edge or Chrome with WebGL. They use a free loopback port by default. Add `--port 8962` to choose one. Stop any preview on that port first.
+### 换色换装 · Dress
 
-## 1. Agree on the idea
-
-Ask at most three things, and only what you cannot guess from the request:
-
-1. What does this Bot do, or who is it like? (A picture answers this too.)
-2. Is there one thing it must have: a color, an object, a temper?
-3. Will it be shared publicly?
-
-Then write the **brief** in five lines and show it with your first pictures, not before them:
-
-- **Outline**: the one shape you would still know as a black shadow. A trunk, a shell, a film strip. If you cannot name it, change the idea.
-- **Colors**: three. One for most of the body, one light, one loud color for the token.
-- **Token**: one object that tells the job.
-- **Helper**: something the lead's world would really send out, with its own body plan. An elephant waters a bean sprout; a snail posts a letter with running shoes. A smaller copy of the lead is a miss.
-- **Skill**: the moment the helper appears, as one of the 13 motions in `docs/figure-format.md`. Pick the motion that is literally how this helper would arrive, then name it and write its five steps.
-
-Make figures the person may share: their own idea, their own pet, or a model whose license allows it. When they ask for a known character, keep the temper and the job, and give it a new body.
-
-## 2. Pick the way
-
-| | Take it when | Needs | Read |
-| --- | --- | --- | --- |
-| **A dress** | They like an office animal and want it to be theirs: colors, pattern, proportions, hat, scarf, glasses | No Blender | `references/dress.md` |
-| **B sculpt** | They want a new creature from a sentence or a picture. The default when Blender is there | Blender 4.2+ | `references/sculpt.md` |
-| **C adopt** | They already have a finished model file | Blender 4.2+ | `references/adopt.md` |
-
-No Blender: pass on the download line that `doctor` prints, and offer A meanwhile. Read the reference of the way you picked before writing anything; each has an example in `examples/` to start from.
-
-## 3. Build, look, fix
-
-```
-node skills/corner-office-figure/scripts/figure.mjs dress my-look.json  --pack my-bots      # A
-node skills/corner-office-figure/scripts/figure.mjs build my-bot.py     --pack my-bots      # B
-node skills/corner-office-figure/scripts/figure.mjs adopt my-model.json --pack my-bots      # C
+```powershell
+node $f doctor --mode dress
+node $f parts buddy-open --out ./dist/my-sandbox/parts
+Copy-Item skills/corner-office-figure/examples/buddy-open.json ./dist/my-sandbox/my-look.json
+node $f dress ./dist/my-sandbox/my-look.json --pack ./dist/my-sandbox/my-mint --out ./dist/my-sandbox/previews
+node $f finish --pack ./dist/my-sandbox/my-mint --out ./dist/my-sandbox/previews
 ```
 
-Keep your recipe wherever the person keeps their files; the pack goes to `casts/my-bots/`, the pictures to `dist/corner-office-figure/my-bots/`. Sculpting wants 1.5 GB of free memory (`doctor` shows it) and takes well under a minute. Each run prints the paths of two pictures. **Open both every time**:
+第 3 步后编辑 JSON 的 `base`、新 `id`、`name`、`paint`。用 `node $f bases` 列出所有可选主角和搭档（含 14 个通用岗位）。`parts` 列出当前基础模型的调色字母、部件编号、关节；换基础角色后重跑。默认沿用原搭档，岗位默认借用 `call-beat`。进阶字段见 [换装说明](references/dress.md)。
 
-- `…-around.png`: four sides and the face. Judge the making.
-- `…-small.png`: the size people really see, next to everyone who already lives in the office, then only the shadows. Judge the design.
+### 新建桌面小 Worker · Token
 
-Go through the list on each round and fix the first "no":
-
-1. **Small**: at office size, is it clear what this is, and who?
-2. **Shadow**: does the lead's outline differ from every neighbor? Does the helper's?
-3. **Face**: are the eyes awake, level and well apart, with the light on the same side, and nothing covering them?
-4. **Helper**: would you take it for a character of its own?
-5. **Colors**: do the three colors read, and does the token stand out from the body?
-6. **Craft**: from all four sides, is anything floating, poking through, torn or lying flat on the wrong side?
-
-Expect three to five rounds. Big shapes first, details last. Two rounds without improvement mean the idea is the problem: return to the outline.
-
-## 4. Finish
-
-```
-node skills/corner-office-figure/scripts/figure.mjs finish --pack my-bots
+```powershell
+node $f doctor --mode token
+node $f token init ./my-desk-token
+node $f token render ./my-desk-token
+node $f token check ./my-desk-token
 ```
 
-Inspect portraits, photo and all three check images. Check chair clearance and reach when seated, feet when walking and the helper during dispatch. The dispatch picture freezes a demo. Some helpers hover there (even `sonar`), then settle at their destination during a live handoff. Fix every `✗`. Read `!` as advice.
+第 2 步后编辑目录内同名 `.mjs` 的形状和颜色，再改 `token.json` 里的中英文名。第 3 步在该目录生成三个 WebP 和 `./my-desk-token/my-desk-token-sizes.png`。第 4 步通过后按原始尺寸打开对照图，检查浅底和深底上的 128 / 64 / 34 / 24 px 轮廓。把款式加入可选列表时，按 [Token 注册步骤](references/token.md#注册到源码仓库) 操作。
 
-Use `--author <name>` and `--license <id>` only when agreed for the whole pack. The name will be public. Existing values are kept by default. New packs start with `Me` and `UNLICENSED`. Edit the pack’s `name` in `cast.json` once and later builds keep it.
+### 新建主角与召唤搭档 · Helper
 
-## 5. Move in
-
-Show the person the final pictures first. Only proceed when they explicitly approve the design. Run this on the computer where they use Orca, under their own account.
-
+```powershell
+node $f doctor --mode build
+node $f helper init ./my-pair.py
+node $f build ./my-pair.py --pack ./dist/my-sandbox/my-pair --out ./dist/my-sandbox/pair-previews
+node $f helper check --pack ./dist/my-sandbox/my-pair
+node $f finish --pack ./dist/my-sandbox/my-pair --out ./dist/my-sandbox/pair-previews
 ```
-node skills/corner-office-figure/scripts/figure.mjs move-in --pack my-bots
+
+第 2 步后修改两个 ID、两套轮廓和配色，再改召唤动作及字幕。第一次先用模板的 `animal/walk`、`helper/bounce`、`drum`。详见 [召唤搭档](references/helper.md) 和 [塑形 API](references/sculpt.md)。有现成 GLB 或 glTF 时读 [导入说明](references/adopt.md)，用 `adopt <配置.json> --pack <包>` 替代 `build`，随后执行相同验收。
+
+## 硬规格速查
+
+| 对象 | 路径、字段与限制 | 检查 |
+| --- | --- | --- |
+| 换装输入 | UTF-8 JSON，必填 `base` 和新 `id`。ID 用小写字母、数字、单连字符。`helper` 重做搭档，`helperId` 借用，两者二选一或都省略 | `bases`、`parts`、`dress` |
+| 形象包 | 写到 `casts/<包>/`，也可用 `--pack ./dist/<包>`。生成 `cast.json`、`models/`、`portraits/`，内联搭档另生成 `photos/`。包需 `format: 1`、`id`、`name`、`author`、`license`、`origin`、`figures`。每组含 `lead`、`helper` 或 `helperId`、`skill`、`desk`、`seat`。跨包借用写 `needs` | `helper check`、`finish` |
+| 主角与搭档模型 | 新件用内嵌 glTF 2.0、一个蒙皮。Y 向上、脸朝 +Z、脚底 y=0。主角高 1–3、≤2 MB。搭档高 0.6–1.3、≤主角高度的 0.9、≤1 MB。头像正方形 ≤1024 px、≤400 KB | `finish`、`check --static`，朝向看正面图 |
+| 形象面数 | 配方塑形建议预算为 **主角 30,000 / 搭档 15,000** 三角面。导入检查硬上限为 **主角 80,000 / 搭档 45,000** 三角面 | `build` 输出面数，`check --static` 和 `finish` 对超预算给建议、超上限报错 |
+| 配对和动作 | 模板 `Hull` 下有 `PawL`、`PawR`。单个 `skill.motion` 驱动五状态；`skill.steps.zh/en` 各五条。留空 `lead.emitter` 用默认挂点；自定义值必须命中主角关节 | `helper check`、`finish` |
+| Token | 独立目录，`token.json` 必填 `id`、`name.zh`、`name.en`；`<id>.mjs` 默认导出同步 `build(g, mini)`。Y 向上、+Z 正面，X/Z 在 ±0.72 内、居中；底部 Y 在 −0.04 到 0.08，高度 ≥0.45，顶部 Y ≤1.25。普通 ≤3,500 面，mini 含自动底座 ≤2,800 面。仅静态网格与不透明顶点色，灯圈由运行时提供 | `token check` |
+| Token 图像 | `<id>.webp` 与 `<id>-tile.webp` 为 128×128 透明 WebP。 `overview.webp` 与目录顺序一致，最后一格留给灯圈 | `token render`、`token check --registered` |
+
+## 常用参数与验收
+
+| 参数 | 用法 |
+| --- | --- |
+| `--pack <包名或目录>` | 包名定位到 `casts/<包名>/`。用 `./dist/…/<包名>` 时，`cast.json`、模型和头像写进该目录 |
+| `--out <目录>` | `parts`、`dress`、`build`、`finish` 支持。也可用于 `adopt`、`look`。省略时预览写到 `dist/corner-office-figure/<包名>/`，`parts` 写到同级的 `parts/` |
+
+```powershell
+node $f finish --pack ./dist/my-sandbox/my-mint --out ./dist/my-sandbox/previews
 ```
 
-The command validates the pack and copies its manifest and approved assets into `~/.corner-office/figures/my-bots/`. It leaves existing folders, plugin files and user settings alone. Use a new pack ID for a revision. In the installed 3D view, open the Bot's **Outfit**, find **My creations**, and select the new figure. Ask the person to pick it themselves. No rebuild or restart is needed.
+验收看 `finish` 的 `0 to fix`、`-around.png`、`-small.png` 与包内头像。坐、走和派发各出关键定格图。`helper check` 检查五阶段动作轨迹与挂点，`finish` 采样运行时骨骼，检查可见性和坐、走穿插。
 
-To share, give the person the approved pack folder with its attribution and license. On another machine use the same command with the path to that folder. The standalone source preview reads only its configured casts.
+## 最易踩坑的五项
 
-## Done means
+| 遇到的问题 | 直接修复 |
+| --- | --- |
+| 缺依赖或画面起不来 | 仓库根目录运行 `npm ci`，再跑 `node $f doctor --mode dress`。如 WebGL 失败，把 `CHROME` 指到可用的 Edge 或 Chrome |
+| 把搭档或岗位名当成基础 ID | `node $f bases` 后从 `lead` 行复制 ID。替换颜色键前跑 `node $f parts <基础ID>` |
+| 借用搭档找不到 | 只填一个 `helperId`，或只写 `helper`；修改现成包时在 `cast.json` 的 `needs` 填搭档来源包，再跑 `node $f helper check --pack <包>` |
+| 召唤点或比例错、坐姿穿模 | 删除无对应关节的 `lead.emitter`，降低 `helper.height`；椅背挡住时先试 `seat: "lily"`。重跑 `build` 或 `dress`，再跑 `finish` |
+| 把桌面 Token 做成了带骨架的搭档 | 用 `node $f token init ./my-desk-token` 生成静态模板，删掉灯圈和手做的 mini 底座，重跑 `token render`、`token check` |
 
-- `finish` ends with `0 to fix`.
-- All six questions are answered yes by looking at the last pictures, not from memory.
-- The person has seen the turntable, the photo and the sitting picture, and knows how to move it in.
+`[FAIL]` 给原因，`[FIX]` 给下一步。修改输入后重跑该步骤。建议用全新的 `my-*` 包名，保留用户已有成品。
+
+主角包得到用户明确批准后，可在其 Orca 电脑上运行 `node $f move-in --pack <包>`，由用户在「换装 → 我的创作」中选择。共享形象包前按实际来源填写作者、许可和衍生归属。桌面 Token 的扩展入口见 Token 参考。

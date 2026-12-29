@@ -35439,8 +35439,23 @@ function reduce(indices, xyz, target, attributes, width, weights, locked) {
     lon[e] = length * (1 + 24 * detail);
     edges[count++] = e;
   }
-  edges.subarray(0, count).sort((a, b) => lon[a] - lon[b]);
   const out = new Uint32Array(indices.length);
+  const bits = new Uint32Array(lon.buffer), bins = new Uint32Array(256);
+  for (let shift = 0; shift < 32; shift += 8) {
+    const from = shift & 8 ? out : edges, to = shift & 8 ? edges : out;
+    bins.fill(0);
+    for (let i = 0; i < count; i++) bins[bits[from[i]] >>> shift & 255]++;
+    let offset = 0;
+    for (let i = 0; i < bins.length; i++) {
+      const size2 = bins[i];
+      bins[i] = offset;
+      offset += size2;
+    }
+    for (let i = 0; i < count; i++) {
+      const e = from[i];
+      to[bins[bits[e] >>> shift & 255]++] = e;
+    }
+  }
   const size = new Uint32Array(n).fill(1);
   let cursor = 0, remaining = indices.length;
   while (remaining > target && cursor < count) {

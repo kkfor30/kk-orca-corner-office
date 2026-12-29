@@ -1,3 +1,5 @@
+import { catalog } from './tokens/catalog.mjs'
+import { geometry } from './tokens/models.mjs'
 // A second camera on the same WebGL context. No screen capture or sprite layers.
 import * as T from '../assets/vendor/three.mjs'
 import { model } from './models.mjs'
@@ -17,6 +19,19 @@ export function lineup(manifest){
     casts[s.key]={...s.stage,motion:'',solo:s.lead,actor:s.actor,name:s.name,title:{zh:'模型伙伴',en:'Model pet'},
       steps:{zh:['醒来','走一走','专注','打招呼','休息'],en:['Wakes up','A short walk','Focused','Says hello','Rests']}}
   }
+  const stage=Object.values(manifest.skills)[0].stage
+  function single(id,actor,name,token){
+    casts[id]={...stage,solo:id,token,actor,name,motion:'',title:name,
+      steps:{zh:['亮相','出发','工作','返回','休息'],en:['Ready','Go','Work','Return','Rest']}}
+  }
+  for(const m of manifest.models){
+    if(m.junior || casts[m.id])continue
+    const category=m.collection==='moe' ? {zh:'模型萌娘',en:'Moe'}
+      : m.personal ? {zh:'我的形象',en:'Custom'}
+      : m.pack==='roles' ? {zh:'通用岗位',en:'Role'} : null
+    if(category)single(m.id,{zh:m.name,en:m.en??m.name},category)
+  }
+  for(const [id,item] of catalog)single('token-'+id,{zh:item.name,en:item.en},{zh:'助手小人',en:'Helper figure'},id)
   return casts
 }
 const tau=Math.PI*2
@@ -115,15 +130,16 @@ function environment(source,c){
   const mark=item(new T.TorusGeometry(.061,.014,6,28),new T.MeshStandardMaterial({color:c.rim,metalness:.61,roughness:.36}),0,-.138,1.49)
   mark.rotation.x=-.28
   const cameraAt=(w,h,angle,tilt,zoom,open)=>{
-    const short=h<525
-    const pageScale=Math.min((w-(w<550?12:64))/(w<550?4.16:4.36),(h-(short?85:176))/3.21)*zoom
+    const short=h<525,wide=w>=960&&h>=680
+    const pageScale=Math.min((w-(w<550?12:64))/(w<550?4.16:4.36),(h-(short?190:330))/3.21)*zoom
     const px=Math.max(28,pageScale)
     const high=role==='ink'?1.224:role==='bubble'?.889:1.091
     const centreX=-offset*.23*(1-open)
-    const centreY=high-Math.min(.36,(short?14:w<550?18:62)/px)
+    const centreY=high-Math.min(1.14,(wide?14:short?46:108)/px)
     camera.position.set(centreX+Math.sin(angle)*Math.cos(tilt)*12,centreY+Math.sin(tilt)*12,Math.cos(angle)*Math.cos(tilt)*12)
     camera.lookAt(centreX,centreY,0)
     Object.assign(camera,{left:-w/2/px,right:w/2/px,top:h/2/px,bottom:-h/2/px})
+    if(wide){camera.left-=175/px;camera.right-=175/px}
     camera.updateProjectionMatrix()
   }
   return {scene,camera,offset,pet,cameraAt,dispose(){
@@ -135,7 +151,18 @@ function environment(source,c){
   }}
 }
 
+function tokenFigure(id){
+  const mesh=new T.Mesh(geometry(id,false),new T.MeshStandardMaterial({vertexColors:true,roughness:.32}))
+  mesh.castShadow=mesh.receiveShadow=true
+  const body=new T.Group()
+  body.add(mesh)
+  const box=new T.Box3().setFromObject(mesh)
+  mesh.position.y=-box.min.y
+  return {body,file:true,detail(){},tick(){},dispose(){mesh.geometry.dispose();mesh.material.dispose()}}
+}
+
 export function plinth(renderer,source,manifest,casts,invalidate,describe,still=()=>false){
+  let exposure=.89
   let cast=null,id=0,time=0,angle=0,tilt=.184,zoom=1,paused=false,dirty=false
   function drop(){
     if(!cast)return
@@ -155,9 +182,10 @@ export function plinth(renderer,source,manifest,casts,invalidate,describe,still=
     const skill=manifest.skills[role]
     if(!casts[role]||(!solo&&!skill))return false
     const keys=solo?[solo]:[classic?skill.classic??skill.lead:skill.lead,classic?skill.legacyHelper??skill.helper:skill.helper]
-    const specs=keys.map(key=>manifest.models.find(m=>m.id===key))
+    const token=casts[role].token
+    const specs=token?[{token}]:keys.map(key=>manifest.models.find(m=>m.id===key))
     if(specs.some(o=>!o))return false
-    const parts=await Promise.allSettled(specs.map(spec=>model(spec,manifest)))
+    const parts=await Promise.allSettled(specs.map(spec=>token?tokenFigure(token):model(spec,manifest)))
     if(ticket!==id||parts.some(p=>p.status!=='fulfilled'||!p.value?.file)){
       for(const p of parts)p.value?.dispose()
       return false
@@ -168,7 +196,7 @@ export function plinth(renderer,source,manifest,casts,invalidate,describe,still=
     for(const m of [main,helper].filter(Boolean)){m.detail(800);env.scene.add(m.body)}
     main.body.position.set(-env.offset*.68,.002,0)
     const player=helper?theatre(env.scene,casts[role].motion,helper):null
-    if(solo){env.pet.visible=false;main.body.scale.setScalar(specs[0].gait==='soar'?1.16:1.354)}
+    if(solo){env.pet.visible=false;main.body.scale.setScalar(token?1.12:specs[0].pack==='roles'?.84:specs[0].gait==='soar'?1.16:1.354)}
     cast={key:role,role:casts[role].motion,main,helper,player,env,classic}
     time=0;angle=0;tilt=.184;zoom=1;paused=false
     change();return true
@@ -247,10 +275,10 @@ export function plinth(renderer,source,manifest,casts,invalidate,describe,still=
       main.tick(time,dirty?.19:dt,{pose:phase==='work'?'type':phase==='rest'?'doze':phase==='return'?'talk':'stand',walk:d,distance:d*dt*1.3,look:.24*Math.sin(time*2.5),nod:.048*Math.cos(time*3.3)})
       env.cameraAt(w,h,angle,tilt,zoom*1.025,1)
     }
-    const exposure=renderer.toneMappingExposure
-    renderer.toneMappingExposure=.89
+    const previous=renderer.toneMappingExposure
+    renderer.toneMappingExposure=exposure
     renderer.shadowMap.needsUpdate=true
-    try{renderer.render(env.scene,env.camera)}finally{renderer.toneMappingExposure=exposure}
+    try{renderer.render(env.scene,env.camera)}finally{renderer.toneMappingExposure=previous}
     dirty=false
     describe(key,time,cast.action||beat.stage,paused)
   }
@@ -269,7 +297,7 @@ export function plinth(renderer,source,manifest,casts,invalidate,describe,still=
     env.pet.position.set(helper.body.position.x,.008,helper.body.position.z)
     env.pet.material.opacity=.32*motion.size*clamp(1-motion.rise*.94)*clamp((motion.fall??motion.travel)*1.5)
     env.pet.scale.setScalar(1+.33*motion.rise)
-    const reveal=smooth(time,.28,1.69)*(1-smooth(time,5.51,6.99))
+    const reveal=smooth(time,.28,1.69)*(1-smooth(time,duration-1.69,duration-.21))
     env.cameraAt(w,h,angle+.026*Math.sin(tau*time/duration),tilt,zoom,reveal)
   }
   function bounce(t){return Math.max(0,Math.sin((t-.71)*12))*(1-smooth(t,.84,1.36))*smooth(t,.65,.84)}
@@ -280,6 +308,7 @@ export function plinth(renderer,source,manifest,casts,invalidate,describe,still=
     pause(){paused=!paused;change()},
     spin(dx,dy){angle-=dx*.008;tilt=Math.max(.045,Math.min(.76,tilt+dy*.005));change()},
     scale(delta){zoom=Math.max(.75,Math.min(2,zoom*Math.exp(-delta*.001)));change()},
+    light(v){exposure=v;change()},
     home(){zoom=1;angle=0;tilt=.184;change()}
   }
 }

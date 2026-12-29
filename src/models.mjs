@@ -54,6 +54,7 @@ async function fetched(url) {
     else if (!--busy)
       home = setTimeout(() => {
         decoder.dispose()
+        loader.setDRACOLoader(null)
         decoder = undefined
       }, 4000)
   }
@@ -72,15 +73,32 @@ const drafts = new WeakMap(),
 let working = false
 async function lighter(geometry, keep) {
   await T.MeshoptSimplifier.ready
-  const { position, normal, uv } = geometry.attributes,
+  const { position, normal, uv, _lids } = geometry.attributes,
     n = position.count,
-    at = new Float32Array(n * 3),
+    direct = !position.isInterleavedBufferAttribute && !position.normalized &&
+      position.itemSize === 3 && position.array instanceof Float32Array,
+    at = direct ? position.array : new Float32Array(n * 3),
+    // Shortest-edge reduction can erase an entire eye before touching the head.
+    // Keep sparse anchors on the blinking surfaces within the same triangle budget.
+    locked = _lids ? new Uint8Array(n) : null,
     more = new Float32Array(n * 5)
   for (let i = 0; i < n; i++) {
-    at.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3)
-    more.set([normal.getX(i), normal.getY(i), normal.getZ(i), uv?.getX(i) ?? 0, uv?.getY(i) ?? 0], i * 5)
+    if (locked && _lids.getZ(i) > 0.5 && (keep >= 0.6 || i % 2 === 0)) locked[i] = 1
+    if (!direct) {
+      at[3*i] = position.getX(i)
+      at[3*i+1] = position.getY(i)
+      at[3*i+2] = position.getZ(i)
+    }
+    more[5*i] = normal.getX(i)
+    more[5*i+1] = normal.getY(i)
+    more[5*i+2] = normal.getZ(i)
+    if (uv) {
+      more[5*i+3] = uv.getX(i)
+      more[5*i+4] = uv.getY(i)
+    }
   }
-  const full = Uint32Array.from(geometry.index.array)
+  const raw = geometry.index.array
+  const full = raw instanceof Uint8Array ? new Uint16Array(raw) : raw
   const [index] = T.MeshoptSimplifier.simplifyWithAttributes(
     full,
     at,
@@ -88,13 +106,13 @@ async function lighter(geometry, keep) {
     more,
     5,
     [0.5, 0.5, 0.5, 1, 1],
-    null,
+    locked,
     Math.floor((full.length * keep) / 3) * 3,
     0.02,
   )
   const g = new T.BufferGeometry()
   for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a)
-  g.setIndex(new T.BufferAttribute(n > 65535 ? index : Uint16Array.from(index), 1))
+  g.setIndex(new T.BufferAttribute(n > 65535 || index instanceof Uint16Array ? index : new Uint16Array(index), 1))
   g.boundingBox = geometry.boundingBox
   g.boundingSphere = geometry.boundingSphere
   return g
@@ -125,7 +143,27 @@ function draft(full, i) {
 }
 const cache = new Map(),
   rigs = new Map(),
-  strides = new Map()
+  strides = new Map(),
+  rigid = new WeakSet()
+// Rigid pieces are often exported with four floats per vertex for a single
+// joint. Only narrow exact zero/one weights. Blended joints keep every bit.
+function compactSculpt({scene, animations}) {
+  scene.traverse(o => {
+    if (!o.isSkinnedMesh) return
+    const g = o.geometry, weights = g.attributes.skinWeight
+    if (weights?.array instanceof Float32Array && !weights.isInterleavedBufferAttribute &&
+        weights.itemSize === 4 && weights.count === g.attributes.position.count &&
+        weights.array.every((w, i) => w === (i % 4 ? 0 : 1))) {
+      rigid.add(g)
+      g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(weights.array), weights.itemSize))
+    }
+    if (g.index?.array instanceof Uint32Array && g.attributes.position.count <= 65535 &&
+        g.index.array.every(i => i < 65535)) {
+      g.setIndex(new T.BufferAttribute(new Uint16Array(g.index.array), 1))
+    }
+  })
+  return {scene, animations}
+}
 export async function registry() {
   return (await fetch(new URL('casts/manifest.json', base))).json()
 }
@@ -133,10 +171,14 @@ function asset(file) {
   const personal=/^personal:[a-f0-9]{64}$/.test(file)
   if (!personal && (!/^(casts|assets)\/[a-z0-9_./-]+\.(?:glb|gltf)$/i.test(file ?? '') || file.includes('..')))
     throw Error('Invalid model path')
-  if (!cache.has(file)) cache.set(file, fetched(personal?file:new URL(file, base).href).catch(error => {
-    cache.delete(file)
-    throw error
-  }))
+  // Do not pin the loader parser, source buffers and embedded data URLs for
+  // the entire lifetime of a resident. Only these two fields are consumed.
+  if (!cache.has(file)) cache.set(file, fetched(personal?file:new URL(file, base).href)
+    .then(compactSculpt)
+    .catch(error => {
+      cache.delete(file)
+      throw error
+    }))
   return cache.get(file)
 }
 // Sculpts looked at once, on the figure stand or on a helper long gone, take their
@@ -179,13 +221,26 @@ function borrow(file) {
 function giveBack(file) {
   const left = using.get(file) - 1
   using.set(file, left)
-  if (!left) leaving.set(file, setTimeout(forget, REST, file))
+  if (left) return
+  leaving.set(file, setTimeout(forget, REST, file))
+  // A rapid walk through the wardrobe should not leave the whole catalog
+  // resident. Borrowed models, including the current outfit, never enter here.
+  if (leaving.size > 6) {
+    const oldest = leaving.keys().next().value
+    clearTimeout(leaving.get(oldest))
+    forget(oldest)
+  }
 }
 async function forget(file) {
   leaving.delete(file)
-  const gltf = await cache.get(file)?.catch(() => null)
-  if (!gltf || using.get(file)) return
+  const load = cache.get(file)
+  const gltf = await load?.catch(() => null)
+  if (using.get(file) || cache.get(file) !== load) return
+  using.delete(file)
+  rigs.delete(file)
+  strides.delete(file)
   cache.delete(file)
+  if (!gltf) return
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return
     for (const g of drafts.get(o.geometry) ?? []) g?.dispose()
@@ -251,7 +306,7 @@ function walkFor(root, shared) {
 // The soles are the only vertices that can touch the floor during the walk.
 // Track them after skinning. Measuring a rest-pose box once leaves the figure
 // hovering on the back step, especially for short legs.
-function contact(root, bounds, articulated=false) {
+function contact(root, bounds, articulated=false, roundPaws=false) {
   const point = new T.Vector3()
   const meshes = []
   const threshold = bounds.min.y + (bounds.max.y - bounds.min.y) * 0.145
@@ -266,12 +321,14 @@ function contact(root, bounds, articulated=false) {
       // a stride. Sample them once instead of skinning entire boots each frame.
       const supports=new Set()
       for(const side of [-1,1]){
-        const minima=Array(21).fill(Infinity),at=[]
+        // Rounded paws also touch the ground mid-roll between the toe and heel.
+        const slopes=roundPaws ? [-3,-1.4,-.63,-.31,0,.31,.63,1.4,3] : [-3,-1.4,-.63,0,.63,1.4,3]
+        const minima=Array(3*slopes.length).fill(Infinity),at=[]
         for(const i of vertices){
           const v=mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld)
           if(v.x*side<0)continue
           let n=0
-          for(const x of [-.43,0,.43])for(const z of [-3,-1.4,-.63,0,.63,1.4,3]){
+          for(const x of [-.43,0,.43])for(const z of slopes){
             const q=v.x*x+v.y+v.z*z
             if(q<minima[n]){minima[n]=q;at[n]=i}
             n++
@@ -352,11 +409,20 @@ const seatedPoses = new Set([
 // the shadow it cast a moment ago. People look past anything within three units
 // towards the light: themselves. Walls and floors still shade them.
 const REACH = 3
-function withoutOwnShadow(material, finish, lid) {
+function withoutOwnShadow(material, finish, lid, oneJoint) {
   // One skinned draw per sculpt. Each vertex carries its own surface response:
   // satin enamel, brushed metal, dark rubber, skin, or optically active glass.
-  material.customProgramCacheKey = () => lid ? 'tide:fur:1' : finish ? 'tide:surface:3' : 'tide:legacy:2'
+  const program = lid ? 'tide:fur:1' : finish ? 'tide:surface:3' : 'tide:legacy:2'
+  material.customProgramCacheKey = () => oneJoint ? program + ':rigid' : program
   material.onBeforeCompile = (shader) => {
+    // These vertices have exactly [1,0,0,0] weights. Avoid twelve texture
+    // lookups per vertex while keeping the regular bind and normal transforms.
+    if (oneJoint) shader.vertexShader = shader.vertexShader.replace(
+      '#include <skinbase_vertex>',
+      `#ifdef USE_SKINNING
+        mat4 boneMatX = getBoneMatrix(skinIndex.x);
+        const mat4 boneMatY = mat4(0.0), boneMatZ = mat4(0.0), boneMatW = mat4(0.0);
+      #endif`)
     if (finish) {
       shader.vertexShader = 'attribute vec3 _finish; varying vec3 vCoat; varying vec3 vWeave;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n vCoat = _finish; vWeave = position;')
@@ -375,7 +441,7 @@ function withoutOwnShadow(material, finish, lid) {
           #include <opaque_fragment>`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = max(vCoat.x, 0.13);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = vCoat.y;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vCoat.z;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * max(vCoat.z, 0.);')
     }
     if(lid){
       shader.uniforms.figureBlink=lid
@@ -437,7 +503,7 @@ export async function model(spec, manifest) {
       const fleece=!!o.geometry.attributes._lids
       o.material=o.material.clone()
       materials.push(o.material)
-      withoutOwnShadow(o.material, !!o.geometry.attributes._finish, fleece?lid:null)
+      withoutOwnShadow(o.material, !!o.geometry.attributes._finish, fleece?lid:null, rigid.has(o.geometry))
     }
     // Retain a small colour sample for the sign, not the decoded image or actor.
     for (const map of Object.values(o.material))
@@ -465,8 +531,9 @@ export async function model(spec, manifest) {
   const jointed=!!file&&!!spec.rig&&spec.rig!=='walker'
   // A missing glTF file uses the procedural figure, which has no custom joints.
   const actor=!!file&&spec.rig==='humanoid', swimmer=!!file&&spec.pivot==='hull', frog=!!file&&!!spec.soles
-  const plant=actor||frog
-  const sole = !jointed||plant ? contact(root, bounds,plant) : null
+  const outfit=jointed&&spec.gait==='carry', quadruped=jointed&&spec.gait==='trot'
+  const plant=actor||frog||outfit||quadruped
+  const sole = !jointed||plant ? contact(root, bounds,plant,outfit||quadruped) : null
   const hips=actor||swimmer?root.getObjectByName('Hull')?.getWorldPosition(new T.Vector3()):null
   const body = new T.Group(),
     pivot = new T.Group()
@@ -635,6 +702,9 @@ export async function model(spec, manifest) {
       if(swimmer)pivot.position.z=restZ+.012*friend.seated
       if(actor)pivot.position.z=restZ+(spec.style==='heavy'?-.071:spec.style==='twin'?.009:.019)*friend.seated
       if(frog)pivot.position.z=restZ-.018*friend.seated
+      // Keep instruments and forepaws behind the front edge of the desk.
+      if(outfit||quadruped)pivot.position.z=restZ-.16*friend.seated
+      else if(jointed&&spec.gait==='levitate')pivot.position.z=restZ-.076*friend.seated
       let ground = friend ? offset : walk > 0 ? -(sole?.(body) ?? 0) * walk : live || !seated ? 0 : -0.36
       if(actor&&spec.style==='heavy'&&!seated&&walk<=.002)ground=.003-(sole?.(body)??0)
       if(plant&&walk>.002&&!seated)ground=Math.max(ground,Math.min(1,walk*5)*.007-(sole?.(body)??0))

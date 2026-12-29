@@ -59,7 +59,10 @@ export async function readFigure(file) {
         if(stream){
           const at=stream.byteOffset??0
           data=Buffer.alloc(v.byteLength)
-          MeshoptDecoder.decodeGltfBuffer(data,stream.count,stream.byteStride,bin.subarray(at,at+stream.byteLength),stream.mode,stream.filter)
+          // The decoder uses slice() for mutable scratch data. Buffer.slice()
+          // aliases the source and corrupts the next primitive sharing this view.
+          const source = new Uint8Array(bin.buffer, bin.byteOffset + at, stream.byteLength)
+          MeshoptDecoder.decodeGltfBuffer(data,stream.count,stream.byteStride,source,stream.mode,stream.filter)
         }
         const start=a.byteOffset??0
         for (let k = 0; k < a.count; k++) for (let c = 0; c < size; c++) out[k * size + c] = data[fn](start + k * stride + c * bytes) / (a.normalized ? max : 1)

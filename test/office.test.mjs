@@ -29,7 +29,7 @@ test('every module parses', () => {
 test('the public packs load without a remark', () => {
   assert.deepEqual(manifest.warnings, [])
   const available = manifest.models.filter(m=>m.auto).map(m=>m.id)
-  assert.equal(available.length, 24)
+  assert.equal(available.length, 25)
   const shelf = Object.values(skinGroups(manifest)).flat().map(m=>m.id)
   assert.deepEqual(shelf.sort(),available.sort())
   for(const m of manifest.models.filter(m=>m.junior)) assert.equal(selectedSkin(manifest.models,m.id),m)
@@ -52,7 +52,7 @@ test('sample figures have their own seats and never join the real allocation', (
   assert.equal(JSON.stringify([...memory]),before)
 })
 test('every pack passes the static figure check', () => {
-  for (const id of ['wild', 'makers', 'buddies']) execFileSync(process.execPath, [join(root, 'scripts/figure-check.mjs'), join(root, 'casts', id), '--static'], { stdio: 'pipe', windowsHide: true })
+  for (const id of ['wild', 'makers', 'buddies', 'roles', 'moe']) execFileSync(process.execPath, [join(root, 'scripts/figure-check.mjs'), join(root, 'casts', id), '--static'], { stdio: 'pipe', windowsHide: true })
   assert.ok([...packs(root).keys()].length >= 2)
 })
 test('no settings file, and a broken one, still give a working office', () => {
@@ -63,23 +63,23 @@ test('no settings file, and a broken one, still give a working office', () => {
   assert.equal(bad.computers.length, 1)
   assert.ok(bad.warnings.length >= 3)
 })
-for (const n of [0, 1, 7, 13, 20, 24]) test(`${n} bots: a figure each, storeys even`, () => {
+for (const n of [0, 1, 7, 13, 20, 24, 25, 26]) test(`${n} bots: use all available figures before sharing, storeys even`, () => {
   start()
   const people = team(n)
   arrive(people)
   const worn = figures(people)
   assert.ok(worn.every(Boolean))
-  assert.equal(new Set(worn).size, n)
+  assert.equal(new Set(worn).size, Math.min(n, 25))
   const up = people.filter((p) => p.host === '2F').length
   assert.ok(Math.abs(n - 2 * up) <= 1)
 })
 test('more bots than figures: shared evenly', () => {
   start()
-  const people = team(47)
+  const people = team(51)
   arrive(people)
   const count = {}
   for (const f of figures(people)) count[f] = (count[f] ?? 0) + 1
-  assert.equal(Object.keys(count).length, 24)
+  assert.equal(Object.keys(count).length, 25)
   assert.ok(Math.max(...Object.values(count)) <= 3)
 })
 test('somebody new, somebody gone and a restart change nobody else', () => {

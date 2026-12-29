@@ -139,7 +139,7 @@ export function review(given, dir) {
   }
   for (const [i, b] of list(pack.extras).entries()) {
     const at = 'extras[' + i + ']'
-    body(b, at, own ? Object.keys(RIGS) : ['walker'])
+    body(b, at, own ? Object.keys(RIGS) : ['walker', 'animal'])
     if (own || !mapping(b)) continue
     if (typeof b.desk !== 'string' || !Object.hasOwn(DESKS, b.desk) || typeof b.seat !== 'string' || !Object.hasOwn(SEATS, b.seat)) bad(at, 'unknown desk or seat')
     if (!Number.isInteger(b.shape) || ![b.gear, b.signature].every(v => typeof v === 'string' && WORD.test(v))) bad(at, 'invalid outfit')

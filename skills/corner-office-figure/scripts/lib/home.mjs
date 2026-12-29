@@ -15,7 +15,7 @@ export function findOffice(named) {
   for (const start of [process.cwd(), skill]) for (let d = start; ; d = dirname(d)) { if (isOffice(d)) return d; if (dirname(d) === d) break }
   throw Error('Where is the office source folder? Run this inside its folder, add --office <folder>, or set CORNER_OFFICE_DIR')
 }
-export const ready = (office) => ['three', 'playwright-core'].every((m) => existsSync(join(office, 'node_modules', m)))
+export const ready = (office) => ['three', 'playwright-core', 'meshoptimizer'].every((m) => existsSync(join(office, 'node_modules', m)))
 export const demand = (office) => { if (!ready(office)) throw Error(`The office at ${office} has no node_modules yet. Run "npm ci" in it once`) }
 
 const version = (exe) => { const r = spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 60000, windowsHide: true }); const m = /Blender (\d+)\.(\d+)/.exec(r.stdout ?? ''); return m ? [+m[1], +m[2]] : null }

@@ -1,84 +1,53 @@
-<p align="center">
-  <img src="docs/images/harbor.webp" width="100%" alt="Corner Office：面向 Orca 的 3D 海湾办公室插件（圣诞夕阳布景）">
-</p>
+# Corner Office
 
-<p align="center">简体中文 · <a href="README.en.md">English</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/figures.zh-CN.md">形象图鉴</a></p>
+简体中文 · [English](README.en.md) · [在线试玩](https://kkfor30.github.io/kk-orca-corner-office/) · [使用指南](docs/guide.zh-CN.md) · [形象图鉴](docs/figures.zh-CN.md)
 
-<p align="center">
-  <a href="https://kkfor30.github.io/kk-orca-corner-office/"><strong>▶ 在线试玩 3D 海湾办公室</strong></a><br>
-  <sub>无需安装，浏览器直接打开，内置模拟团队。</sub>
-</p>
+在 [Orca](https://github.com/stablyai/orca) 桌面版的海湾办公室里看 Bot 和助手的实时进度。点开待确认事项就能回复，配对多台电脑后，还可以让不同电脑的团队分层入座。在线试玩使用模拟团队，无需安装。
 
-**Corner Office** 是面向 [Orca](https://github.com/stablyai/orca) 桌面版（`1.4.315+`）的 3D 海湾办公室插件。同时运行多个 Bot 和它们派出的助手时，它把团队的实时工作状态、任务交接与待确认事项统一放进两层办公场景，方便随时掌握谁在忙、谁空闲、谁在等你拍板，并直接在面板里回复决策、派发任务或发消息。插件默认驻留在 Orca 右侧栏，支持 `Ctrl+Shift+X`（macOS `⌘⇧X`）展开宽屏、配对多台电脑分楼层查看，以及不依赖 3D 的简洁视图。
-
-https://github.com/user-attachments/assets/5fe251d0-7291-45c7-8a71-1627cb85b366
-
-*38 秒实机录屏（示例团队、中文界面，夕阳时段万圣布景）：展示工位忙闲与交接提示、在「待确认」面板选择方案并回传聊天，以及触发万圣幽灵船演出。上方横幅为圣诞夕阳布景，两种布景均可在「主题」中切换。*
+![夕阳下的双层办公室，港湾与山丘分层显示工作状态](assets/store/cover.webp)
 
 ## 安装
+
+使用 Orca 桌面版 `1.4.315+`。运行以下命令，按提示授权后在右侧栏打开 **Corner Office**。
 
 ```sh
 orca plugin install kkfor30/kk-orca-corner-office
 ```
 
-需要 Orca 桌面版 `1.4.315+`；首次安装按终端提示确认授权，装好后在 Orca 右侧栏打开 **Corner Office**。
+已通过 GitHub 安装的用户可运行 `orca plugin update kkfor30.kk-corner-office` 手动更新。
 
-### 手动更新（仅已从 GitHub 安装的版本）
+## 看交接，找人派活
 
-已通过上方命令安装过、日后需要升级到最新版本时再运行；新用户首次安装无需执行：
-
-```sh
-orca plugin update kkfor30.kk-corner-office
-```
-
-## 实时状态、协作流向与待确认处理
+- 在 **成员名册 → 座位与电脑** 选择分层方式。打开 **显示提问和交接**，就能沿着飞信看谁在交接。该功能只读参与方、时间和状态，不读取消息正文。
+- 用 **老板道具 → 集合** 召集空闲成员开会，查看最近完成的任务，选人 **派一句话**。也可以点 Bot 发 **漂流瓶**，跟踪排队和回信。集合本身不会发消息，点 **发出** 才会送到对应会话。
+- 点 **待确认** 查看问题，选好方案后点 **就这么定** 回传。想直接找到工位，可用 **潜望镜**。忙完后试试 **庆功**、**海鸥外卖** 和 **起浪**。
 
 <p align="center">
-  <img src="docs/images/board-workflow-zh.webp" width="100%" alt="Corner Office 核心工作流：实时状态与交接、多人围桌协作、面板内直接拍板">
+  <a href="assets/store/gather-teamwork.webp"><img src="assets/store/gather-teamwork.webp" width="32%" alt="跟着飞信看跨层交接，在大厅集合点名，派一句话"></a>
+  <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="32%" alt="从成员菜单处理待确认事项，跟踪漂流瓶排队和回信"></a>
+  <a href="assets/store/boss-perks.webp"><img src="assets/store/boss-perks.webp" width="32%" alt="打开六款老板道具，点「庆功」看鲸跃出海、金雨落下"></a>
 </p>
 
-- **实时状态与楼层分布**：楼层大屏、工位气泡和交接台实时汇总 `正在做`、`待确认` 与派出的助手数量。在 Orca 配对多台电脑后，可在 **成员名册 → 座位与电脑** 选择混坐或按电脑分楼层。
-- **协作过程可视化**：在名册里开启 **显示提问和交接** 后，场景会用飞信、连线和海图桌围坐呈现成员间的交接与讨论；该选项仅读取参与方、时间与状态，不读取消息正文。
-- **面板内直接拍板**：橙色名牌和顶部 **待确认** 标记等待确认的事项。点开可查看问题、选择方案或补充说明，并定位到对应工位；点 **就这么定** 会把结果直接回传至该 Bot 的会话。
-- **快捷操作与示例预览**：点击任意成员可打开工作区、切换外观或查看派出关系。尚未创建 Bot 时，也可先点 **看看热闹的样子** 预览 8 位示例成员（不发消息、不保存设置），更多操作见 [使用指南](docs/guide.zh-CN.md)。
+## 给团队换装
 
-## 老板道具、集合派活与漂流瓶
+**49 款主角**包括 15 款原创成员、10 款模型宠物、14 款通用岗位和 10 款模型萌娘。点 Bot → **换装**，按名字或岗位搜索。换上岗位造型后，原来的搭档和召唤动作会保留。
+
+- 点 Bot → **助手小人**，或在 **换装 → 助手小人** 里单独选一款。**主题** 里可以为全员设置默认款。10 款桌面小人用来显示助手工作状态，换小人不会更换召唤搭档。
+- 打开 **手办展台**，在四类主角、15 位召唤搭档和桌面小人之间切换。转动模型，预览技能，选定 Bot 应用造型，也可以撤销。
+- 想自己捏形象，在 **换装 → [捏一个自己的](docs/make-your-bot.md#中文)** 复制提示词。[捏形象 Skill](skills/corner-office-figure/SKILL.md) 支持换色、原创主角与搭档配对、制作桌面小人。小模型也可以从 `doctor` 开始，按模板逐步生成、预览和检查。自制桌面小人需按说明在源码中注册。
 
 <p align="center">
-  <img src="docs/images/board-perks-zh.webp" width="100%" alt="老板道具功能组图：6 项道具入口、集合名单直接派一句话、漂流瓶直达成员主聊天">
+  <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="32%" alt="搜索 49 款主角外观，给单个 Bot 选桌面助手小人"></a>
+  <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="32%" alt="在手办展台浏览六类模型，预览召唤动作，选 Bot 应用或撤销"></a>
+  <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="32%" alt="在主题里重放圣诞雪橇，挑选 10 款助手小人，或切换无 3D 简洁视图"></a>
 </p>
 
-- **集合找人派活**：点 **老板道具 → 集合** 将空闲成员召回大厅并按空闲时长排序，点 **派一句话** 即可直接给指定成员分配新任务。
-- **漂流瓶留信**：在 **漂流瓶** 中选择任意在线 Bot 向其主聊天发消息，并在面板里持续查看送达、排队与回信状态。
-- **定位与本地互动**：**潜望镜** 一键聚焦正在等你确认的成员；**海鸥外卖**、**庆功**、**起浪** 提供纯本地场景互动动画。
-- **发送边界清晰**：集合、潜望镜与互动动画都不会发送聊天消息；仅在 **派一句话** 或 **漂流瓶** 点击 **发出** 后，内容才会送到真实会话。
+## 换个时间看海湾
 
-## 43 款内置形象与自定义角色
-
-<p align="center">
-  <a href="docs/figures.zh-CN.md"><img src="docs/images/catalog.webp" width="100%" alt="43 款内置形象总览，点击查看完整形象图鉴"></a>
-</p>
-
-<p align="center">
-  <img src="docs/images/board-figures-zh.webp" width="100%" alt="换装面板与搭档预览、自制角色入驻实机效果以及带专属搭档的手办组合示例">
-</p>
-
-- **43 款内置外观**：包含 **24 款带专属搭档与召唤动作的形象**（13 只海湾动物、4 款自制示例角色、7 位向 AI 工具致意的引擎伙伴）以及 **19 款通用岗位造型**，完整目录见 [形象图鉴](docs/figures.zh-CN.md)。
-- **换装与手办展台**：点击任意成员打开 **换装** 即可随时切换外观；换上岗位造型后保留原有搭档与召唤动作，点 **演示** 可预览召唤动画（不派发任务），左下角 **手办展台** 支持 360° 浏览 24 款搭档形象。
-- **用 AI 捏自定义角色**：在 **换装 → 捏一个自己的**（[制作说明](docs/make-your-bot.md#中文)）填写外貌与性格并复制提示词发给自己的 AI，将生成的形象包放入 `~/.corner-office/figures/` 后，即可在「我的形象」里直接选用，无需重装插件。
-
-## 昼夜节日布景、助手小人与简洁视图
-
-<p align="center">
-  <img src="docs/images/board-scenes-zh.webp" width="100%" alt="主题与视图设置、圣诞极光雪橇、万圣幽灵船、日常夜景与无 3D 简洁视图">
-</p>
-
-- **昼夜光影与四套节日演出**：天色和季节默认跟随本机时间，也可在 **主题** 中手动切换 **白天 / 夕阳 / 夜晚**，或体验 **圣诞（极光雪橇）**、**万圣（幽灵船）**、**春节（龙灯表演）**、**跨年（倒数烟花）** 四套节日布景与可重放演出，随时一键 **关闭** 回到日常海湾。
-- **助手小人与界面偏好**：提供 6 款交接台助手小人（纸船、漂流瓶、小灯笼、海螺、小潜艇、浮标），支持全局默认、每人一款或按 Bot 单独设置；同时支持自动/横版/方版/竖版画面、名牌精简或全部显示、铃声开关及中英文即时切换。
-- **简洁视图回退**：在 **主题** 顶部可随时切换 **简洁视图**，或在不支持 3D 的设备上自动启用，以纯列表继续按楼层查看成员、助手和待确认事项。
+从 **主题** 切换昼夜和季节，重放圣诞极光雪橇、万圣幽灵船、春节龙灯或跨年烟花。想节省资源，点面板顶部的 **简洁视图**，无需 3D 也能查看成员、助手和待确认事项。
 
 ---
 
 改编自 [Oil Office](https://github.com/oil-oil/oil-orca-office) · [MIT 许可](LICENSE) · [署名与第三方素材](NOTICE.md)
 
-七位引擎伙伴向相应 AI 工具致意。项目与 Orca 及相关公司无关联，未获其背书。名称和商标归各自所有者。
+本项目由社区独立开发，未获 Orca 或相关公司背书。名称和商标归各自所有者。

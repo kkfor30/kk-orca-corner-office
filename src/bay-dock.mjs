@@ -1,3 +1,6 @@
+import { matchesFigure } from './registry.mjs'
+import { portraitURL } from './personal.mjs'
+import { defaultStyle } from './tokens/catalog.mjs'
 import { house } from './house.mjs'
 import { tr, spokenBy } from './language.mjs'
 import { kinds, seconds } from './event-cues.mjs'
@@ -36,8 +39,7 @@ export function bayDock(renderer,source,manifest,canvas,redraw,beforeOpen,discus
         return false
       }
       if(!panel){
-        panel=mount(module,launch,renderer,source,manifest,canvas,redraw,beforeOpen,still)
-        ready?.()
+        panel=mount(module,launch,renderer,source,manifest,canvas,redraw,beforeOpen,still,ready?.())
       }
     }
     return panel.show(key,edition)
@@ -53,14 +55,14 @@ export function bayDock(renderer,source,manifest,canvas,redraw,beforeOpen,discus
   }
 }
 
-function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,beforeOpen,still){
+function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,beforeOpen,still,settings){
   const shell=document.createElement('section')
   const casts=lineup(manifest)
   shell.id='plinth'
   shell.hidden=true
   shell.innerHTML='<div class="plinth-title"><div><small></small><h2></h2></div><div class="actions"><button class="edition"></button><button class="back"> '+icon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></div></div>'+
     '<div class="plinth-motion"></div>'+
-    '<div class="plinth-controls"><div class="catalogs" role="group"><button data-kind="crews"></button><button data-kind="pets"></button></div><div class="cuebar"><button class="play">'+pause+'</button><b></b><input type="range" min="0" max="'+Math.round(duration*1000)+'" step="10" value="0"><button class="reset">'+spin+'</button></div>'+
+    '<div class="plinth-controls"><div class="catalogs" role="group"></div><div class="cuebar"><button class="play">'+pause+'</button><b></b><input type="range" min="0" max="'+Math.round(duration*1000)+'" step="10" value="0"><button class="reset">'+spin+'</button></div>'+
     '<div class="cast-scroll"><button class="prev">'+icon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="cast-tabs" role="group"></div><button class="next">'+icon('<path d="m9 5 7 7-7 7"/>')+'</button></div></div>'
   document.body.append(shell)
   const find=s=>shell.querySelector(s)
@@ -83,7 +85,7 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
   const events=document.createElement('div')
   events.className='event-switch'
   events.setAttribute('role','group')
-  find('.catalogs').after(events)
+  find('.cuebar').before(events)
   let selection=''
   function choose(kind){
     selection=kind
@@ -97,31 +99,132 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     b.dataset.event=kind;b.onclick=()=>choose(kind)
     events.append(b)
   }
-  const groups={
-    crews:Object.keys(casts).filter(key=>!casts[key].solo),
-    pets:Object.keys(casts).filter(key=>casts[key].solo&&manifest.models.some(m=>m.id===casts[key].solo))
-  }
-  let order=groups.crews
-  const last={crews:groups.crews[0],pets:groups.pets[0]}
-  for(const b of shell.querySelectorAll('[data-kind]')){
-    const key=b.dataset.kind
-    b.hidden=!groups[key].length
-    b.onclick=()=>show(last[key],false)
-  }
   const edition=find('.edition'),tabs=find('.cast-tabs')
-  let classic=false
+  const labels={crews:['原创成员','Originals'],pets:['模型宠物','Pets'],roles:['通用岗位','Roles'],moe:['模型萌娘','Moe'],
+    partners:['召唤搭档','Partners'],tokens:['助手小人','Helpers']}
+  const groups={crews:[],pets:[],roles:[],moe:[],partners:[],tokens:[]}
+  const figure=(key,partner=false)=>{
+    const skill=manifest.skills[key]
+    const id=partner?skill.helper:casts[key].solo??skill.lead
+    return manifest.models.find(m=>m.id===id)
+  }
+  const companions=new Set()
+  for(const [key,c] of Object.entries(casts)){
+    if(c.token){groups.tokens.push(key);continue}
+    const m=figure(key)
+    if(!m||manifest.hiddenSkins?.includes(m.id))continue
+    const category=m.collection==='moe'?'moe':m.pack==='roles'?'roles':m.collection==='buddy'?'pets':'crews'
+    groups[category].push(key)
+    const helper=manifest.skills[key]?.helper
+    if(helper&&!companions.has(helper)){
+      companions.add(helper)
+      groups.partners.push(key)
+    }
+  }
+  let classic=false,group='crews',order=groups.crews
+  const last={}
+  const bar=document.createElement('div')
+  bar.className='figure-tools'
+  bar.innerHTML='<input type="search"><select></select><button class="apply"></button><button class="undo" hidden></button><span role="status"></span>'
+  find('.catalogs').after(bar)
+  const search=bar.querySelector('input'),owner=find('select'),apply=find('.apply'),undo=find('.undo'),notice=bar.querySelector('span')
+  const camera=document.createElement('div')
+  camera.className='camera-tools'
+  camera.innerHTML='<button>−</button><button>＋</button><button>↻</button><button>☀</button>'
+  find('.plinth-motion').after(camera)
+  const [less,more,turn,light]=camera.children
+  less.onclick=()=>stand.scale(180)
+  more.onclick=()=>stand.scale(-180)
+  turn.onclick=()=>stand.spin(90,0)
+  light.onclick=()=>{
+    const on=light.getAttribute('aria-pressed')!=='true'
+    light.setAttribute('aria-pressed',String(on))
+    stand.light(on?1.28:.89)
+  }
+  function targets(){
+    const tokens=group==='tokens',preview=group==='partners'||!settings
+    const previous=owner.value
+    const bots=settings?.bots()??[]
+    owner.replaceChildren(...(tokens?[new Option(tr('全局默认','Global default'),'')]:[]),
+      ...bots.map((p,i)=>new Option(p.name+(bots.some(q=>q!==p&&q.name===p.name)?' · '+(i+1):''),p.id)))
+    if([...owner.options].some(o=>o.value===previous))owner.value=previous
+    owner.hidden=apply.hidden=preview
+    apply.disabled=!owner.options.length
+    apply.textContent=tokens?(owner.value?tr('设为专属','Set override'):tr('设为全局','Set default')):tr('应用外观','Apply')
+    notice.textContent=preview?tr('召唤搭档跟随主角技能','Companions follow the lead'):apply.disabled?tr('暂无 Bot','No Bots'):''
+    undo.hidden=true
+  }
+  owner.onchange=targets
+  async function commit(write,reverse){
+    const request=ticket
+    bar.inert=true
+    try{
+      await write()
+      if(request!==ticket)return
+      notice.textContent=reverse?tr('已应用','Applied'):tr('已撤销','Undone')
+      undo.hidden=!reverse
+      undo.onclick=()=>commit(reverse)
+    }catch{
+      notice.textContent=tr('保存失败','Save failed')
+    }finally{bar.inert=false}
+  }
+  apply.onclick=()=>{
+    const id=owner.value,token=casts[current].token
+    if(token){
+      const prefs=settings.tokens()
+      const previous=id?(prefs?.byBot?.[id]??''):(prefs?.all??defaultStyle)
+      const save=style=>settings.save({owner:id,style})
+      return commit(()=>save(token),()=>save(previous))
+    }
+    const person=settings.bots().find(p=>p.id===id)
+    if(!person)return targets()
+    const skin=figure(current).id
+    const save=async(value,pair)=>{if(!await settings.choose(id,value,pair))throw Error('Outfit')}
+    return commit(()=>save(skin),()=>save(person.skin??'',person.pair??''))
+  }
+  function filter(){
+    const partner=group==='partners'
+    order=groups[group].filter(key=>{
+      const c=casts[key]
+      return matchesFigure(c.token?{name:c.actor,en:c.token}:figure(key,partner),search.value)
+    })
+    for(const b of tabs.children){
+      const key=b.dataset.cast,c=casts[key]
+      b.hidden=!order.includes(key)
+      if(b.hidden)continue
+      b.firstChild.src=c.token?new URL('./tokens/'+c.token+'.webp',import.meta.url).href:portraitURL(figure(key,partner))
+      const moe=group==='moe'
+      b.lastChild.textContent=partner?c.name:moe?c.actor.split(' · ')[0]:c.actor
+      b.title=moe?c.actor:c.title+' · '+(partner?c.actor:c.name)
+      b.setAttribute('aria-pressed',String(key===current))
+    }
+    tabs.dataset.empty=order.length?'':tr('没有匹配的形象','No matches')
+    find('.prev').disabled=find('.next').disabled=!order.length
+  }
+  search.oninput=()=>{
+    filter()
+    if(order.length&&!order.includes(current))void show(order[0],false,group)
+    else tabs.querySelector('[aria-pressed=true]:not([hidden])')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  for(const key of Object.keys(groups)){
+    const b=document.createElement('button')
+    b.dataset.kind=key
+    b.hidden=!groups[key].length
+    b.onclick=()=>{search.value='';show(last[key]??groups[key][0],false,key)}
+    find('.catalogs').append(b)
+  }
   function chooseOffset(index){
-    return show(order[(order.indexOf(current)+order.length+index)%order.length])
+    if(order.length)return show(order[(order.indexOf(current)+order.length+index)%order.length],false,group)
   }
   find('.prev').onclick=()=>chooseOffset(-1)
   find('.next').onclick=()=>chooseOffset(1)
   edition.onclick=()=>show(current,!classic)
   tabs.addEventListener('wheel',e=>{
-    if(Math.abs(e.deltaX)>=Math.abs(e.deltaY))return
+    if(tabs.scrollHeight>tabs.clientHeight||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return
     e.preventDefault()
     tabs.scrollLeft+=e.deltaY
   },{passive:false})
-  async function show(key,editionFlag=classic){
+  async function show(key,editionFlag=classic,category){
     if(!casts[key])return false
     const mine=++ticket
     beforeOpen()
@@ -131,15 +234,16 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     launch.removeAttribute('aria-busy')
     if(!ok){launch.title=tr('模型加载失败，请再试一次','Could not load this figure. Try again.');return false}
     current=key
-    const group=casts[key].solo?'pets':'crews'
+    if(!category)search.value=''
+    group=category??Object.keys(groups).find(k=>groups[k].includes(key))
+    targets()
     events.hidden=!!casts[key].solo
     if(events.hidden)slider.max=String(duration*1000)
     else await choose(selection)
     if(mine!==ticket)return true
     last[group]=key
-    order=groups[group]
+    filter()
     for(const b of shell.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',String(b.dataset.kind===group))
-    for(const b of shell.querySelectorAll('[data-cast]'))b.hidden=!order.includes(b.dataset.cast)
     classic=!!(editionFlag&&manifest.skills[key]?.classic)
     edition.hidden=!manifest.skills[key]?.classic
     edition.setAttribute('aria-pressed',String(classic))
@@ -151,9 +255,9 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     delete canvas.dataset.phase
     shell.style.setProperty('--hue',c.ink)
     caption()
-    for(const b of shell.querySelectorAll('[data-cast]'))b.setAttribute('aria-pressed',String(b.dataset.cast===key))
     const tab=find('[data-cast="'+key+'"]')
-    tabs.scrollLeft=tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)*.5
+    if(tabs.scrollHeight>tabs.clientHeight)tab.scrollIntoView({block:'nearest'})
+    else tabs.scrollLeft=tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)*.5
     if(!shell.contains(document.activeElement))find('.back').focus({preventScroll:true})
     redraw()
     return true
@@ -167,22 +271,21 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     launch.focus({preventScroll:true})
   }
   for(const [key,c] of Object.entries(casts)){
-    if(c.solo&&!groups.pets.includes(key))continue
+    if(!c.token&&!figure(key))continue
     const b=document.createElement('button')
     b.dataset.cast=key
     const photo=document.createElement('img')
     photo.width=36;photo.height=36;photo.alt='';photo.loading='lazy'
-    photo.src=new URL('../'+manifest.models.find(m=>m.id===(c.solo??manifest.skills[key].lead)).portrait,import.meta.url).href
     b.append(photo,document.createTextNode(''))
-    b.onclick=()=>show(key)
+    b.onclick=()=>show(key,false,group)
     find('.cast-tabs').append(b)
   }
   function caption(){
     if(!current)return
     const c=casts[current]
     find('h2').textContent=c.actor+(selection&&!c.solo?' · '+c.title:(c.solo?' · ':'　×　')+c.name)
-    const heading=classic?tr('旧版','Classic'):tr('手办展台','Figures')
-    find('small').textContent='Orca　/　'+heading+'　'+String(order.indexOf(current)+1).padStart(2,'0')+' / '+order.length
+    const heading=tr(...labels[group])+(c.solo?'':' · '+c.title)
+    find('small').textContent='Orca　/　'+heading+'　'+String(groups[group].indexOf(current)+1).padStart(2,'0')+' / '+groups[group].length
     edition.textContent=classic?tr('看新版','Show current'):tr('看旧版','Show classic')
   }
   const release=spokenBy(()=>{
@@ -201,30 +304,32 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     label(find('.reset'),'恢复初始视角','Reset view')
     find('.reset').title=find('.reset').getAttribute('aria-label')
     find('.back').firstChild.textContent=tr('回'+house.place,'Back to office')+' '
-    find('[data-kind=crews]').textContent=tr('成员搭档','Pairs')
-    find('[data-kind=pets]').textContent=tr('模型伙伴','Model pets')
-    const helpers=find('.catalogs button:not([data-kind])')
-    if(helpers)helpers.textContent=tr('助手小人','Helper figures')
-    for(const b of events.children)b.textContent=kinds[b.dataset.event]||tr('派助手','Dispatch')
-    for(const b of tabs.children){
-      const c=casts[b.dataset.cast]
-      b.lastChild.textContent=c.actor
-      b.title=c.title+' · '+c.name
-    }
+    for(const b of find('.catalogs').children)b.textContent=tr(...labels[b.dataset.kind])
+    for(const b of events.children)b.textContent=kinds[b.dataset.event]||tr('召唤','Summon')
+    search.placeholder=tr('搜索形象','Search')
+    label(search,'搜索角色或岗位','Search figures')
+    label(owner,'应用给','Apply to')
+    undo.textContent=tr('撤销','Undo')
+    ;[tr('缩小','Zoom out'),tr('放大','Zoom in'),tr('旋转','Rotate'),tr('补光','Fill light')].forEach((name,i)=>{
+      camera.children[i].title=name
+      camera.children[i].setAttribute('aria-label',name)
+    })
+    filter()
+    if(current)targets()
     caption()
     const phase=canvas.dataset.phase
     hasPaused=null
     delete canvas.dataset.phase
     if(current&&phase)paint(current,Number(slider.value)/1000,phase,stand.paused)
   })
-  launch.onclick=()=>show(last.crews,false)
+  launch.onclick=()=>show(last.crews??groups.crews[0],false)
   find('.back').onclick=hide
   find('.reset').onclick=()=>stand.home()
   playback.onclick=()=>stand.pause()
   slider.oninput=()=>stand.seek(Number(slider.value)/1000)
   function keydown(e){
     if(!stand.active)return
-    if(e.target!==slider&&['ArrowRight','ArrowLeft'].includes(e.key)){
+    if(!e.target.matches?.('input,select')&&['ArrowRight','ArrowLeft'].includes(e.key)){
       e.preventDefault()
       void chooseOffset(e.key==='ArrowRight'?1:-1)
     }

@@ -1,7 +1,7 @@
 import { catalog, defaultStyle } from './catalog.mjs'
 import { styleOf } from './preferences.mjs'
 
-export function tokenPicker({ tr, button, el, get, save }) {
+export function tokenPicker({ tr, button, el, get, save, fixedOwner }) {
   const root = el('section', '', 'token-picker dial')
   const head = el('div', '', 'dial-head')
   const owners = el('select')
@@ -10,7 +10,7 @@ export function tokenPicker({ tr, button, el, get, save }) {
   const grid = el('div', '', 'token-options')
   const note = el('small')
   note.setAttribute('role', 'status')
-  const alt = button('', () => pick(owners.value ? '' : 'each'), 'token-mode')
+  const alt = button('', () => pick(fixedOwner || owners.value ? '' : 'each'), 'token-mode')
   const nameOf = (id) => {
     const { name, en } = catalog.get(id)
     return tr(name, en)
@@ -25,7 +25,10 @@ export function tokenPicker({ tr, button, el, get, save }) {
     tile.append(img, el('span', nameOf(id)))
     grid.append(tile)
   }
-  root.append(head, grid, alt, note)
+  if (fixedOwner) {
+    root.classList.add('personal-tokens')
+    root.append(note, el('p', tr('用于桌面和交接台的任务标记','Task markers on desks and at handoff')), grid, alt)
+  } else root.append(head, grid, alt, note)
   let key = ''
   function sync() {
     const snapshot = get()
@@ -41,21 +44,21 @@ export function tokenPicker({ tr, button, el, get, save }) {
       if (bots.some((b) => b.id === before)) owners.value = before
     }
     const prefs = snapshot.tokens,
-      owner = owners.value
+      owner = fixedOwner || owners.value
     const mode = owner ? prefs?.byBot?.[owner] : (prefs?.all ?? defaultStyle)
     for (const tile of grid.children)
       tile.setAttribute('aria-pressed', String(mode === tile.dataset.style))
-    alt.textContent = owner ? tr('跟随全局', 'Use global default') : tr('每人一款', 'One per Bot')
+    alt.textContent = owner ? tr('恢复跟随全局', 'Use global default') : tr('每人一款', 'One per Bot')
     alt.setAttribute('aria-pressed', String(owner ? !mode : mode === 'each'))
     note.textContent = owner
-      ? tr('当前使用', 'Current') + ' · ' + nameOf(styleOf(prefs, owner))
+      ? (mode ? tr('本 Bot 专属：','Bot override: ') : tr('跟随全局：','Global default: ')) + nameOf(styleOf(prefs, owner))
       : tr('单独设置的 Bot 保留自己的款式', 'Individual choices take priority')
   }
   async function pick(style) {
     if (root.inert) return
     root.inert = true
     try {
-      await save({ owner: owners.value, style })
+      await save({ owner: fixedOwner || owners.value, style })
       sync()
     } catch {
       note.textContent = tr('保存失败，请再试一次', 'Could not save. Try again.')
@@ -67,20 +70,4 @@ export function tokenPicker({ tr, button, el, get, save }) {
   root.sync = sync
   sync()
   return root
-}
-
-export function installStandPicker(config) {
-  const { el, button, tr } = config
-  const tabs = document.querySelector('#plinth .catalogs')
-  const open = button(tr('助手小人', 'Helper figures'), () => {
-    const dialog = el('dialog', '', 'token-dialog')
-    const close = button(tr('完成', 'Done'), () => dialog.close())
-    dialog.setAttribute('aria-label', open.textContent)
-    dialog.append(tokenPicker(config), close)
-    dialog.onkeydown = (e) => e.stopPropagation()
-    dialog.onclose = () => dialog.remove()
-    document.body.append(dialog)
-    dialog.showModal()
-  })
-  tabs.append(open)
 }

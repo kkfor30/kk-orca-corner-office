@@ -7,7 +7,7 @@ from .clay import *
 
 # Roughness, metal, glow. Above .762 the office adds a soft velvet rim and a fine grain.
 FINISH = dict(fur=(.86, 0, 0), cloth=(.84, 0, 0), clay=(.8, 0, 0), rubber=(.74, 0, 0), wood=(.7, 0, 0), skin=(.55, 0, 0),
-              satin=(.4, .02, 0), gloss=(.22, .04, 0), metal=(.27, .72, 0), glass=(.13, .05, .02), glow=(.3, 0, .55))
+              satin=(.4, .02, 0), gloss=(.22, .04, 0), metal=(.27, .72, 0), glass=(.13, .05, .02), visor=(.13, .05, -.07), glow=(.3, 0, .55))
 PARENTS = dict(Hat='Face', Crown='Face', EarL='Face', EarR='Face', Hull=None)
 
 

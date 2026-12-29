@@ -1,11 +1,11 @@
 {
   "mine": true,
   "lead": {"file": "mushroom.glb", "id": "found-button", "name": {"zh": "小伞", "en": "Button"}, "height": 2.1},
-  "helperId": "call-pond",
+  "helperId": "call-breeze",
   "skill": {
-    "motion": "paper",
-    "name": {"zh": "雨天来信", "en": "Rainy day mail"},
-    "steps": {"zh": ["撑伞", "折一封信", "放飞", "接回来", "收好"], "en": ["Open the cap", "Fold a letter", "Let it fly", "Catch it", "Tuck it away"]}
+    "motion": "cloud",
+    "name": {"zh": "雨天送云", "en": "Rain cloud"},
+    "steps": {"zh": ["撑伞", "唤来雨云", "放飞", "接回来", "收好"], "en": ["Open the cap", "Call the cloud", "Let it fly", "Catch it", "Tuck it away"]}
   },
   "desk": "books",
   "seat": "lily"

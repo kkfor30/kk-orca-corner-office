@@ -1,84 +1,53 @@
-<p align="center">
-  <img src="docs/images/harbor.webp" width="100%" alt="Corner Office: a 3D coastal office plugin for Orca shown in the Christmas sunset theme">
-</p>
+# Corner Office
 
-<p align="center"><a href="README.md">简体中文</a> · English · <a href="docs/guide.md">User guide</a> · <a href="docs/figures.md">Figure gallery</a></p>
+[简体中文](README.md) · English · [Try it online](https://kkfor30.github.io/kk-orca-corner-office/) · [User guide](docs/guide.md) · [Figure catalog](docs/figures.md)
 
-<p align="center">
-  <a href="https://kkfor30.github.io/kk-orca-corner-office/"><strong>▶ Try the live 3D demo</strong></a><br>
-  <sub>No install needed. Runs in your browser with a simulated team.</sub>
-</p>
+See what your bots and helpers are doing in [Orca](https://github.com/stablyai/orca) Desktop. Answer pending questions from the office or give each paired computer its own floor. The browser demo uses a simulated team.
 
-**Corner Office** is a 3D coastal office plugin for [Orca](https://github.com/stablyai/orca) Desktop (`1.4.315+`). When you run multiple Bots and their dispatched helper agents, it puts live work status, task handoffs, and pending decisions into one two-story workspace—so you can see who is busy, who is idle, and who needs your input, then confirm decisions, assign tasks, or send chat messages without leaving the panel. It lives in Orca’s right sidebar, expands to wide view with `⌘⇧X` (`Ctrl+Shift+X`), supports paired multi-PC floors, and includes a non-3D Simple view.
-
-https://github.com/user-attachments/assets/5fe251d0-7291-45c7-8a71-1627cb85b366
-
-*38-second live capture (sample team, Chinese UI, Halloween at sunset): shows active desks and handoff cues, confirming an item in **Review** to send the reply back to chat, and triggering the Halloween ghost-ship show. The banner above shows Christmas at sunset; both scenes can be selected in **Theme**.*
+![Two teams working on separate floors by the bay at sunset](assets/store/cover.webp)
 
 ## Install
+
+Use Orca Desktop `1.4.315+`. Run the command below, confirm the permissions and open **Corner Office** in the right sidebar.
 
 ```sh
 orca plugin install kkfor30/kk-orca-corner-office
 ```
 
-Requires Orca Desktop `1.4.315+`. Follow the terminal prompt to approve access on first install, then open **Corner Office** in Orca’s right sidebar.
+For an existing GitHub installation, run `orca plugin update kkfor30.kk-corner-office` to update manually.
 
-### Manual update (GitHub installs only)
+## Follow handoffs and assign work
 
-Only needed later when upgrading an existing GitHub install—first-time installs do not need to run this:
-
-```sh
-orca plugin update kkfor30.kk-corner-office
-```
-
-## Live status, handoffs & reviews
+- Set seating by computer in the roster. Enable questions and handoffs to see envelopes travel between teammates. This feature reads participants, times and status only. Message bodies stay private.
+- Use **Gather** in the perks menu to meet idle bots in the lobby. See what each bot finished and send a task to one of them. You can also send a bottle from a bot’s menu and track the queue and reply. Gathering alone sends nothing. Choose **Send** to post to the conversation.
+- Open a pending review to answer a question in place. Find the desk with the periscope or try a gull delivery, a whale celebration or a wave.
 
 <p align="center">
-  <img src="docs/images/board-workflow-en.webp" width="100%" alt="Corner Office workflow: live status and handoffs, chart-table collaboration, and in-panel review decisions">
+  <a href="assets/store/gather-teamwork.webp"><img src="assets/store/gather-teamwork.webp" width="32%" alt="Follow a handoff between floors, gather idle bots in the lobby and send a task."></a>
+  <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="32%" alt="Review requests from the bot menu and track queued bottles and replies."></a>
+  <a href="assets/store/boss-perks.webp"><img src="assets/store/boss-perks.webp" width="32%" alt="Explore six perks and celebrate with a breaching whale and a shower of gold."></a>
 </p>
 
-- **Live floor overview**: Floor screens, desk bubbles, and the handoff counter track active tasks, pending reviews, and dispatched helper counts in real time. With paired PCs in Orca, open **Roster → Seats & PCs** to mix teams across both floors or split them by computer.
-- **Visible handoffs & discussions**: Turn on **Show questions & handoffs** in **Roster** to display handoff notes, links, and chart-table discussions in the office. It reads participants, timestamps, and status only—never message text.
-- **In-panel decisions**: Orange nameplates and the top **Review** badge flag pending items. Open a card to read the question, pick an option or add a note, and locate the Bot on the floor; pressing **Confirm** sends the answer straight back to its chat.
-- **Quick actions & sample mode**: Click any character to jump to its workspace, switch outfits, or trace helper relationships. Before creating your first Bot, click **See a busy office** to preview 8 sample teammates without sending messages or saving settings. See the [User guide](docs/guide.md) for more details.
+## Dress your team
 
-## Perks, idle roll call & direct chat
+Choose from **49 looks** across 15 originals, 10 model pets, 14 job roles and 10 model-inspired anime characters. Click a bot and open **Outfit** to search by name or role. Job outfits keep the bot’s companion and summoning move.
+
+- Select **Helper figures** from the bot menu or **Outfit** to choose one of 10 desk figures for that bot. Set a team default under **Theme**. Desk figures show helper activity without changing the summoned companion.
+- Open **Figures** to explore the four groups of characters, 15 summoned companions and desk helpers. Rotate the models, preview a move, pick a bot to apply a look or undo it.
+- [Make your own](docs/make-your-bot.md#english) from **Outfit**. The [figure skill](skills/corner-office-figure/SKILL.md) supports recoloring, original character and companion pairs, and desk figures. Smaller models can start with `doctor` and follow a template through preview and validation. Custom desk figures require registration in the source tree.
 
 <p align="center">
-  <img src="docs/images/board-perks-en.webp" width="100%" alt="Office perks overview: six perks menu, Gather idle list with task dispatch, and Message in a bottle direct chat composer">
+  <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="32%" alt="Search 49 outfits and choose a desk helper for an individual bot."></a>
+  <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="32%" alt="Browse six categories in the 3D gallery, preview a summon, apply a look or undo it."></a>
+  <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="32%" alt="Replay the holiday sleigh, choose from 10 desk helpers or switch to a lightweight 2D view."></a>
 </p>
 
-- **Gather idle Bots & assign work**: Open **Perks → Gather** to bring idle teammates to the lobby sorted by idle duration, then click **派一句话** next to a member to assign a task directly (the inline assign and send buttons currently use Chinese labels).
-- **Message in a bottle**: Pick any available Bot to send a message directly to its main chat and track delivery, queue, and reply status inside the panel.
-- **Quick locate & local animations**: **Periscope** focuses directly on whoever is waiting for your confirmation; **Gull delivery**, **Celebrate**, and **Make waves** play local-only animations in the bay.
-- **Explicit send boundary**: Gathering, Periscope, and animations never send chat messages; content goes to a real chat only when you press **Send** (or **发出**).
+## Explore the bay
 
-## 43 built-in figures & custom characters
-
-<p align="center">
-  <a href="docs/figures.md"><img src="docs/images/catalog.webp" width="100%" alt="All 43 built-in figures, linked to the full figure gallery"></a>
-</p>
-
-<p align="center">
-  <img src="docs/images/board-figures-en.webp" width="100%" alt="Outfit panel with partner preview and creator entry, custom AI-made figures live in the office, and paired companion examples">
-</p>
-
-- **43 built-in looks**: Includes **24 figures with paired helpers and summoning moves** (13 bay animals, 4 Skill-made examples, and 7 companions paying tribute to AI tools) plus **19 specialist outfits**—browse all of them in the [Figure gallery](docs/figures.md).
-- **Outfit panel & 3D showcase**: Click any Bot and open **Outfit** to change its look anytime. Choosing a specialist outfit keeps the Bot’s helper and summoning move; press **Preview** to test the animation without creating a task, or open **Figures** in the bottom left to view all 24 paired models in 360°.
-- **Make your own with AI**: Choose **Outfit → Make your own** ([custom figure guide](docs/make-your-bot.md#english)) to describe a character and copy prompts for your AI. Drop the finished pack into `~/.corner-office/figures/` and select it under **My creations** with no rebuild or reinstall needed.
-
-## Lighting, holiday shows & Simple view
-
-<p align="center">
-  <img src="docs/images/board-scenes-en.webp" width="100%" alt="Theme settings panel, Christmas aurora sleigh, Halloween ghost ship, everyday night view, and non-3D Simple view">
-</p>
-
-- **Daylight & four holiday shows**: Lighting and seasons follow your local clock by default, or switch manually between **Day / Sunset / Night** in **Theme**. Four holiday themes come with playable shows—**Christmas** (aurora sleigh), **Halloween** (ghost ship), **Lunar New Year** (dragon lanterns), and **New Year’s Eve** (countdown fireworks)—and can be turned **Off** anytime.
-- **Helper figures & display options**: Choose from 6 handoff-counter helper styles (Boat, Bottle, Lantern, Shell, Sub, Buoy) globally, one per Bot, or per individual Bot, along with Auto/Wide/Square/Tall framing, Compact/All nameplates, bell sound toggle, and instant ZH/EN language switching.
-- **Simple view fallback**: Switch to **Simple view** from the top of **Theme**—or let it activate automatically on devices without 3D support—to keep tracking floors, teammates, helpers, and pending reviews in a lightweight list.
+Change the time and season in **Theme**. Replay a Christmas sleigh ride, a Halloween ghost ship, Spring Festival dragon lanterns or New Year fireworks. Choose **Simple view** at the top to follow bots, helpers and pending reviews without 3D.
 
 ---
 
-Based on [Oil Office](https://github.com/oil-oil/oil-orca-office) · [MIT License](LICENSE) · [Credits and third-party assets](NOTICE.md)
+Adapted from [Oil Office](https://github.com/oil-oil/oil-orca-office) · [MIT license](LICENSE) · [Credits](NOTICE.md)
 
-Seven companions pay tribute to AI tools. This project is independent of Orca and the companies behind those tools, with no endorsement from them. Names and trademarks belong to their respective owners.
+This independent community project has no endorsement from Orca or the companies behind the tools. Names and trademarks belong to their respective owners.

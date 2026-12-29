@@ -9,8 +9,8 @@ First settle where the model comes from. Write `"mine": true` for the person's o
   "credit": "Little robot by Someone, https://…",
   "license": "CC-BY-4.0",
   "lead": {"file": "robot.glb", "id": "found-robot", "name": {"zh": "小铁", "en": "Tin"}, "height": 2.1},
-  "helperId": "call-kiln",
-  "skill": {"motion": "ember", "name": {"zh": "…", "en": "…"}, "steps": {"zh": ["…", "…", "…", "…", "…"], "en": ["…", "…", "…", "…", "…"]}},
+  "helperId": "call-rudder",
+  "skill": {"motion": "claw", "name": {"zh": "…", "en": "…"}, "steps": {"zh": ["…", "…", "…", "…", "…"], "en": ["…", "…", "…", "…", "…"]}},
   "desk": "server",
   "seat": "studio"
 }

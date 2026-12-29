@@ -74,8 +74,25 @@ export async function encodeFigure(json,fig,inverse){
   attributes.JOINTS_0=accessors.push({bufferView:stream(joints,n,4,'ATTRIBUTES'),type:'VEC4',count:n,componentType:5121})-1
   floats('WEIGHTS_0',fig.weights,4)
   const narrow=n<=65535
-  const indexBytes=new Uint8Array(narrow ? Uint16Array.from(indices).buffer : indices.buffer)
-  const index=accessors.push({bufferView:stream(indexBytes,indices.length,narrow?2:4,'TRIANGLES'),type:'SCALAR',componentType:narrow?5123:5125,count:indices.length})-1
+  function triangles(list){
+    const bytes=new Uint8Array(narrow ? Uint16Array.from(list).buffer : list.buffer)
+    return accessors.push({bufferView:stream(bytes,list.length,narrow?2:4,'TRIANGLES'),type:'SCALAR',componentType:narrow?5123:5125,count:list.length})-1
+  }
+  // Only the clear visor needs blending. Keep the skin, eyes and suit opaque.
+  // The negative glow marker survives a dress round trip in _FINISH.
+  const visor=new Set()
+  for(let i=0;i<remap.length;i++)if(Math.abs(fig.finish[i*3+2]+.07)<.0001)visor.add(remap[i])
+  let index
+  if(visor.size){
+    const opaque=[], glass=[]
+    for(let i=0;i<indices.length;i+=3){
+      const group=visor.has(indices[i])?glass:opaque
+      group.push(indices[i],indices[i+1],indices[i+2])
+    }
+    index=triangles(Uint32Array.from(opaque))
+    json.materials.push({name:'Visor',alphaMode:'BLEND',pbrMetallicRoughness:{baseColorFactor:[1,1,1,.07],metallicFactor:0,roughnessFactor:.13}})
+    json.meshes[0].primitives.push({attributes,indices:triangles(Uint32Array.from(glass)),material:json.materials.length-1,mode:4})
+  }else index=triangles(indices)
   const matrices=views.push({buffer:0,byteOffset:append(inverse),byteLength:inverse.length})-1
   json.skins[0].inverseBindMatrices=accessors.push({type:'MAT4',componentType:5126,count:json.skins[0].joints.length,bufferView:matrices})-1
   const primitive=json.meshes[0].primitives[0]

@@ -1,0 +1,6 @@
+{
+  "base": "buddy-open",
+  "id": "my-teal-buddy",
+  "name": { "zh": "薄荷方糖", "en": "Mint Cube" },
+  "paint": { "A": "#3a9b90" }
+}

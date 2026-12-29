@@ -1,8 +1,9 @@
 // Way A: take an office animal, repaint its parts, add a pattern and something to wear. No Blender needed.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { filesFor, id as checkId, packDir } from './files.mjs'
+import { filesFor, id as checkId } from './files.mjs'
 import { enlist, findOffice, skill } from './home.mjs'
+import { baseOf, pairedHelper, roster } from './cast.mjs'
 import { merge, readFigure, writeFigure } from './glb.mjs'
 import { stage } from './stage.mjs'
 
@@ -127,8 +128,9 @@ export async function restyle(source, look, note = () => {}, office = findOffice
   const box = (list) => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const p of list) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]) } return { lo, hi } }
   const eyes = spots.map((l) => { const { lo, hi } = box(l); return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]] }); eyes.r = spots[0].length ? (box(spots[0]).hi[1] - box(spots[0]).lo[1]) / 2 : 0.07
   for (const o of look.pattern ?? []) {
-    if (!PATTERNS[o.kind]) throw Error(`There is no pattern "${o.kind}". There is ${Object.keys(PATTERNS).join(', ')}`); if (['mask', 'patch'].includes(o.kind) && !spots[0].length) throw Error('This figure has no blinking eyes to put a mask around')
-    const chosen = pick(o.on ?? palette[0].key), to = hexLin(o.color), seen = new Set(); owner.forEach((n, f) => chosen.has(n) && [0, 1, 2].forEach((k) => seen.add(fig.index[f * 3 + k]))); const points = [...seen].map((i) => at(fig.position, i)), some = []; let sum = 0
+    if (!Object.hasOwn(PATTERNS, o.kind)) throw Error(`There is no pattern "${o.kind}". Choose pattern.kind from ${Object.keys(PATTERNS).join(', ')}.`); if (['mask', 'patch'].includes(o.kind) && !spots.every(side => side.length)) throw Error('This figure has no two blinking eyes to put a mask around. Remove this pattern.')
+    const chosen = pick(o.on ?? palette[0]?.key ?? 'all'), to = hexLin(o.color), seen = new Set(); owner.forEach((n, f) => chosen.has(n) && [0, 1, 2].forEach((k) => seen.add(fig.index[f * 3 + k]))); const points = [...seen].map((i) => at(fig.position, i)), some = []; let sum = 0
+    if (!points.length) throw Error('pattern.on selects no geometry. Choose a part shown by figure.mjs parts.')
     owner.forEach((n, f) => { if (!chosen.has(n)) return; const [a, b, c] = [0, 1, 2].map((k) => at(fig.position, fig.index[f * 3 + k])); some.push([(sum += Math.hypot(...cross(sub(b, a), sub(c, a)))), a, b, c]) })
     const places = (rnd) => { const t = rnd() * sum; let l = 0, h = some.length - 1; while (l < h) { const m = (l + h) >> 1; if (some[m][0] < t) l = m + 1; else h = m } const [, a, b, c] = some[l]; return a.map((v, k) => (v + b[k] + c[k]) / 3) }
     const from = new Map(); owner.forEach((n, f) => chosen.has(n) && [0, 1, 2].forEach((k) => from.set(fig.index[f * 3 + k], n))); const base = [...chosen].reduce((s, n) => { const c = now(n), w = parts[n - 1].area ?? parts[n - 1].share; return { c: s.c.map((v, k) => v + c[k] * w), w: s.w + w } }, { c: [0, 0, 0], w: 0 }), mean = base.c.map((v) => v / base.w)
@@ -139,6 +141,7 @@ export async function restyle(source, look, note = () => {}, office = findOffice
   const off = look.hide ? pick(look.hide) : new Set(), extent = (p) => box(p.faces.flatMap((f) => [0, 1, 2].map((k) => at(source.position, source.index[f * 3 + k]))))
   if (wearing.some((w) => store[w.item].anchor === 'neck')) { const y = neckOf(source, parts); for (const p of parts) if (p.bone === 'Hull') { const { lo, hi } = extent(p); if (hi[1] - lo[1] < 0.42 && hi[0] - lo[0] > 0.3 && lo[1] < y + 0.08 && hi[1] > y - 0.03) for (const q of parts) if (q.bone === 'Hull' && (q === p || (q.share < 0.08 && apart(lab(q.color), lab(p.color)) < 0.06 && Math.abs(q.at[1] - y) < 0.3))) off.add(q.n) } } if (wearing.some((w) => store[w.item].anchor === 'crown')) for (const p of parts) if (['Hat', 'Spinner', 'Crown'].includes(p.bone)) off.add(p.n)
   if (off.size) { const keep = []; owner = owner.filter((n, f) => { if (off.has(n)) return false; keep.push(fig.index[f * 3], fig.index[f * 3 + 1], fig.index[f * 3 + 2]); return true }); fig.index = keep }
+  if (!fig.index.length) throw Error('hide removed every triangle. Remove hide or leave at least one part.')
 
   // proportions: every joint can grow or shrink around its own pivot, and carries what hangs on it
   const grow = look.shape ?? {}, known = new Set(fig.bones.map((b) => plain(b.name))); for (const k of Object.keys(grow)) if (!known.has(k) || k === 'Hull') throw Error(`Cannot shape "${k}". This figure has ${[...known].filter((b) => b !== 'Hull').join(', ')}`)
@@ -158,7 +161,7 @@ export async function restyle(source, look, note = () => {}, office = findOffice
   const slim = { bones: out.bones.map((b) => ({ ...b, at: [b.at[0], b.at[1] - low, b.at[2]] })), count: n, index: out.index.map((i) => used[i]) }; for (const [k, size] of Object.entries(FIELDS)) { slim[k] = new out[k].constructor(n * size); for (let i = 0; i < out.count; i++) if (used[i] >= 0) for (let c = 0; c < size; c++) slim[k][used[i] * size + c] = out[k][i * size + c] }
   for (let i = 0; i < n; i++) { slim.position[i * 3 + 1] -= low; if (slim.lids[i * 3 + 2] > 0.5) slim.lids[i * 3] -= low }
   const top = palette.reduce((a, g) => { const c = goal.get(g.parts[0].n) ?? g.parts[0].color, l = lab(c), score = g.share * (0.05 + Math.hypot(l[1], l[2])); return score > a.score ? { score, c } : a }, { score: -1 })
-  return { fig: slim, color: linHex(top.c) }
+  return { fig: slim, color: linHex(top.c ?? at(slim.color, 0)) }
 }
 
 const trunkOf = (fig, owner, parts) => { const pts = new Map(); owner.forEach((n, f) => { if (parts[n - 1].bone === 'Hull') { if (!pts.has(n)) pts.set(n, []); for (let k = 0; k < 3; k++) pts.get(n).push(at(fig.position, fig.index[f * 3 + k])) } }); const tall = [...pts.values()].filter((l) => { let lo = 9, hi = -9; for (const p of l) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]) } return hi - lo > 0.42 }); return (tall.length ? tall : [...pts.values()]).flat() }
@@ -167,27 +170,28 @@ function narrow(head, trunk) {
   const low = Math.min(...head.map((p) => p[1])), high = Math.max(...head.map((p) => p[1])); let best = 9, at_ = low; const all = [...head, ...trunk]
   for (let y = Math.max(0.25, low - 0.12); y < low + (high - low) * 0.4; y += 0.015) { let x = 0; for (const p of all) if (Math.abs(p[1] - y) < 0.03) x = Math.max(x, Math.abs(p[0])); if (x > 0.05 && x < best - 0.002) { best = x; at_ = y } } return at_ - 0.01
 }
-const neckOf = (fig, parts) => { const owner = []; parts.forEach((p) => p.faces.forEach((f) => (owner[f] = p.n))); const big = parts.filter((p) => p.bone === 'Face').slice(0, 2).map((p) => p.n), head = []; owner.forEach((n, f) => { if (big.includes(n)) for (let k = 0; k < 3; k++) head.push(at(fig.position, fig.index[f * 3 + k])) }); return head.length ? narrow(head, trunkOf(fig, owner, parts)) : 0.6 }
+const neckOf = (fig, parts) => { const owner = []; parts.forEach((p) => p.faces.forEach((f) => (owner[f] = p.n))); const big = parts.filter((p) => ['Face', 'Head'].includes(p.bone)).slice(0, 2).map((p) => p.n), head = []; owner.forEach((n, f) => { if (big.includes(n)) for (let k = 0; k < 3; k++) head.push(at(fig.position, fig.index[f * 3 + k])) }); return head.length ? narrow(head, trunkOf(fig, owner, parts)) : 0.6 }
 
 /** Put a wardrobe piece on: measure the head, the neck or the eyes, then scale it to match. */
 async function fit(fig, owner, parts, info, w, sees, file) {
-  const item = await readFigure(file), bone = (name) => fig.bones.findIndex((b) => b.name === name), face = bone('Face'), size = w.size ?? 1, shift = w.shift ?? [0, 0, 0]
+  const item = await readFigure(file), bone = (name) => fig.bones.findIndex((b) => b.name === name), face = bone('Face') < 0 ? bone('Head') : bone('Face'), hull = bone('Hull') < 0 ? bone('Hips') : bone('Hull'), size = w.size ?? 1, shift = w.shift ?? [0, 0, 0]
   const on = (n, name) => parts[n - 1].bone === name, gather = (test) => { const set = new Set(); owner.forEach((n, f) => { if (test(n)) for (let k = 0; k < 3; k++) set.add(fig.index[f * 3 + k]) }); return [...set].map((i) => at(fig.position, i)) }
-  const one = face < 0, big = parts.filter((p) => p.bone === (one ? 'Hull' : 'Face')).slice(0, 2).map((p) => p.n), head = gather((n) => big.includes(n))
+  const one = face < 0, hullName = fig.bones[hull]?.name, big = parts.filter((p) => p.bone === (one ? hullName : fig.bones[face].name)).slice(0, 2).map((p) => p.n), head = gather((n) => big.includes(n))
   const slab = (pts, y, t = 0.035) => { let x = 0, lo = 9, hi = -9; for (const p of pts) if (Math.abs(p[1] - y) < t) { x = Math.max(x, Math.abs(p[0])); if (Math.abs(p[0]) < 0.14) { lo = Math.min(lo, p[2]); hi = Math.max(hi, p[2]) } } return { x, d: Math.max(0.02, (hi - lo) / 2), z: hi > lo ? (hi + lo) / 2 : 0 } }
-  let c, k, M = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], home = one ? bone('Hull') : face
+  if (hull < 0 || head.length === 0) throw Error(`wear.${w.item}: no usable head or body joint. Remove this item or choose another base.`)
+  let c, k, M = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], home = one ? hull : face
   if (info.anchor === 'crown') {
     const top = Math.max(...head.filter((p) => Math.abs(p[0]) < 0.2).map((p) => p[1])), low = Math.min(...head.map((p) => p[1])), rows = Array.from({ length: 50 }, (_, i) => { const y = top - 0.01 - ((top - low) * i) / 50; return { y, ...slab(head, y) } }), wide = Math.max(...rows.map((r) => r.x)), r = rows.find((q) => q.x >= wide * info.grip) ?? rows[8]
     c = [0, r.y, r.z]; k = [r.x, (r.x + r.d) / 2, r.d].map((v) => v * 1.03); if (w.item === 'phones') { const s = ((top - r.y + 0.05) / k[1] + 0.35) / 1.45; for (let i = 0; i < item.count; i++) if (item.position[i * 3 + 1] > -0.35) item.position[i * 3 + 1] = (item.position[i * 3 + 1] + 0.35) * s - 0.35 }
   } else if (info.anchor === 'neck') {
-    const pts = one ? head : trunkOf(fig, owner, parts), y = one ? (Math.max(...head.map((p) => p[1])) + Math.min(...head.map((p) => p[1]))) / 2 : narrow(head, pts), r = slab(pts, y, 0.05); c = [0, y, r.z]; const x = Math.max(r.x, 0.16) + 0.025, d = Math.max(r.d, 0.15) + 0.025; k = [x, (x + d) / 2, d]; home = bone('Hull')
+    const trunk = trunkOf(fig, owner, parts), pts = one || !trunk.length ? head : trunk, y = one ? (Math.max(...head.map((p) => p[1])) + Math.min(...head.map((p) => p[1]))) / 2 : narrow(head, pts), r = slab(pts, y, 0.05); c = [0, y, r.z]; const x = Math.max(r.x, 0.16) + 0.025, d = Math.max(r.d, 0.15) + 0.025; k = [x, (x + d) / 2, d]; home = hull
   } else if (info.anchor === 'eyes') {
     if (!sees) throw Error('This figure has no eyes to put glasses on'); const pts = gather((n) => parts[n - 1].bone === 'eyes'), mid = (s) => { const l = pts.filter((p) => p[0] * s > 0), a = [0, 1, 2].map((i) => l.map((p) => p[i])); return [(Math.min(...a[0]) + Math.max(...a[0])) / 2, (Math.min(...a[1]) + Math.max(...a[1])) / 2, Math.max(...a[2])] }, a = mid(1), b = mid(-1); c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 - 0.004]; k = Array(3).fill((a[0] - b[0]) / 2)
   } else {
     const body = w.on === 'body', [x, y] = w.at ?? (body ? [0.12, 0.52] : [0.22, 1.12]); let best = -9, i0 = -1
-    owner.forEach((n, f) => { if (!(body ? on(n, 'Hull') : big.includes(n))) return; const v = [0, 1, 2].map((q) => fig.index[f * 3 + q]), [a, b, e] = v.map((i) => at(fig.position, i)), t = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]); if (Math.abs(t) < 1e-9) return; const u = ((x - a[0]) * (e[1] - a[1]) - (y - a[1]) * (e[0] - a[0])) / t, q = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / t; if (u < 0 || q < 0 || u + q > 1) return; const z = a[2] + u * (b[2] - a[2]) + q * (e[2] - a[2]); if (z > best) { best = z; i0 = v[0] } })
+    owner.forEach((n, f) => { if (!(body ? on(n, hullName) : big.includes(n))) return; const v = [0, 1, 2].map((q) => fig.index[f * 3 + q]), [a, b, e] = v.map((i) => at(fig.position, i)), t = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]); if (Math.abs(t) < 1e-9) return; const u = ((x - a[0]) * (e[1] - a[1]) - (y - a[1]) * (e[0] - a[0])) / t, q = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / t; if (u < 0 || q < 0 || u + q > 1) return; const z = a[2] + u * (b[2] - a[2]) + q * (e[2] - a[2]); if (z > best) { best = z; i0 = v[0] } })
     if (i0 < 0) throw Error(`${w.item}: nothing at (${x}, ${y}) to pin it on. x runs to the figure's left, y is the height`)
-    const nn = at(fig.normal, i0); nn[2] += 0.25; const l = Math.hypot(...nn), z = nn.map((v) => v / l), r0 = cross([0, 1, 0], z), rl = Math.hypot(...r0) || 1, r = r0.map((v) => v / rl); M = [r, cross(z, r), z]; c = [x, y, best]; k = Array(3).fill(0.1); if (body) home = bone('Hull')
+    const nn = at(fig.normal, i0); nn[2] += 0.25; const l = Math.hypot(...nn), z = nn.map((v) => v / l), r0 = cross([0, 1, 0], z), rl = Math.hypot(...r0) || 1, r = r0.map((v) => v / rl); M = [r, cross(z, r), z]; c = [x, y, best]; k = Array(3).fill(0.1); if (body) home = hull
   }
   k = k.map((v) => v * size); c = c.map((v, i) => v + shift[i]); const main = hexLin(w.color ?? info.main), accent = hexLin(w.accent ?? info.accent), grey = hexLin('#b0b0b0')[0]
   const place = (p, o) => [0, 1, 2].map((i) => M[0][i] * p[0] + M[1][i] * p[1] + M[2][i] * p[2] + (o ? c[i] : 0)), n = item.count, out = { count: n, position: new Float32Array(n * 3), normal: new Float32Array(n * 3), color: new Float32Array(n * 3), finish: item.finish, lids: new Float32Array(n * 3), joints: new Uint16Array(n * 4), weights: new Float32Array(n * 4), index: item.index }
@@ -199,14 +203,8 @@ async function fit(fig, owner, parts, info, w, sees, file) {
 }
 
 // ---- commands
-async function baseOf(office, id) {
-  checkId(id)
-  const { readPack, fileInside } = await filesFor(office)
-  for (const pack of ['wild', 'buddies', 'makers']) { const dir = packDir(office, pack); if (!existsSync(join(dir, 'cast.json'))) continue; const data = readPack(dir); for (const f of data.figures) for (const kind of ['lead', 'helper']) if (f[kind]?.id === id) return { pack: data, name: pack, figure: f, body: f[kind], kind, dir, file: fileInside(dir, f[kind].file) } }
-  throw Error(`There is no office animal "${id}". Try ${readPack(packDir(office, 'wild')).figures.map((f) => f.lead.id).join(', ')}`)
-}
 export async function showParts(office, id, out, port) {
-  const base = await baseOf(office, id ?? ''), fig = await readFigure(base.file), parts = partsOf(fig), palette = paletteOf(parts)
+  const base = baseOf(await roster(office), id), fig = await readFigure(base.file), parts = partsOf(fig), palette = paletteOf(parts)
   const middle = (f) => [0, 1, 2].map((k) => (fig.position[fig.index[f * 3] * 3 + k] + fig.position[fig.index[f * 3 + 1] * 3 + k] + fig.position[fig.index[f * 3 + 2] * 3 + k]) / 3)
   const shown = parts.filter((p) => p.share > 0.002), letter = (p) => palette.find((g) => g.parts.includes(p))?.key ?? ''
   console.log(`${id}  ${base.body.name.en} / ${base.body.name.zh}\ncolors`); for (const g of palette.filter((q) => q.share > 0.002)) console.log(`  ${g.key}  ${g.hex}  ${(g.share * 100).toFixed(0).padStart(2)}%  parts ${g.parts.filter((p) => shown.includes(p)).map((p) => `${p.n} ${p.bone}`).join(', ')}`)
@@ -217,16 +215,58 @@ export async function showParts(office, id, out, port) {
   await stage(office, models, async (call) => { writeFileSync(file, await call('parts', { ...base.body, file: `casts/${base.name}/${base.body.file}`, junior: base.kind === 'helper' }, shown.map((p) => ({ name: `${p.n} ${p.bone}  ${letter(p)}`, middles: p.faces.map(middle) })))); console.log(`look at  ${file}`) }, port)
 }
 export async function dress(office, dir, file, flag) {
-  const look = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
-  if (!look.base || !look.id) throw Error(`${basename(file)} needs "base" (an office animal) and "id" (yours, such as my-fox)`)
-  checkId(look.id)
-  if (look.helper) checkId(look.helper.id)
-  if (look.helperId !== undefined) checkId(look.helperId)
-  const make = async (spec, kind) => { const base = await baseOf(office, spec.base); if (spec.id === base.body.id) throw Error(`Give yours its own id, "${spec.id}" is taken`); const { fig, color } = await restyle(await readFigure(base.file), spec, (t) => console.log(`${spec.id} ${t}`), office); return { base, fig, body: { ...base.body, id: spec.id, name: spec.name ?? spec.id, color: spec.color ?? color, height: spec.height ?? base.body.height, ...(spec.gait && { gait: spec.gait }) }, kind } }
-  const lead = await make(look, 'lead'), from = lead.base.figure; if (lead.base.kind !== 'lead') throw Error(`${look.base} is a helper. A lead has to start from a lead`)
-  const helper = look.helper ? await make({ ...look.helper, base: look.helper.base ?? from.helper.id }, 'helper') : null, helperId = look.helperId ?? from.helper.id
-  const skillNow = { ...from.skill, ...look.skill }, credit = [...new Set([lead, helper].filter(Boolean).map((m) => `${m.base.body.name.en} (${m.base.pack.author}, ${m.base.pack.license})`))].join(' and ')
-  const { models } = await enlist(office, dir, { lead: lead.body, ...(helper ? { helper: helper.body } : { helperId, needs: lead.base.name }), skill: skillNow, desk: look.desk ?? from.desk, seat: look.seat ?? from.seat, ...(look.stage && { stage: look.stage }) }, { ...flag, origin: 'derived', credit: `Repainted from ${credit}.` })
+  let look
+  try { look = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) }
+  catch (error) { throw Error(`${basename(file)}: ${error.message}`) }
+  validateLook(look, basename(file))
+  if (look.helper !== undefined) validateLook(look.helper, 'helper')
+  if (look.helper !== undefined && look.helperId !== undefined) throw Error('Use either helper to repaint a helper or helperId to borrow one unchanged.')
+  const rows = await roster(office, dir)
+  const from = baseOf(rows, look.base, 'lead')
+  const original = from.figure
+  const sourceId = look.helper?.base ?? look.helperId ?? original.helper?.id ?? original.helperId
+  const helperBase = sourceId === (original.helper?.id ?? original.helperId) && original.skill
+    ? pairedHelper(rows, from.dir, from.pack, original)
+    : baseOf(rows, sourceId, 'helper', look.helper ? 'helper.base' : 'helperId')
+  const make = async (spec, base) => {
+    if (rows.some(row => row.body.id === spec.id && row.dir !== dir) || spec.id === base.body.id) {
+      throw Error(`id "${spec.id}" is taken. Give the repaint its own ID, e.g. my-${base.body.id}.`)
+    }
+    const { fig, color } = await restyle(await readFigure(base.file), spec, t => console.log(`${spec.id} ${t}`), office)
+    return { base, fig, body: { ...base.body, id: spec.id, name: spec.name ?? spec.id, color: spec.color ?? color, height: spec.height ?? base.body.height, ...(spec.gait && { gait: spec.gait }) } }
+  }
+  const lead = await make(look, from)
+  const helper = look.helper ? await make(look.helper, helperBase) : null
+  const skillNow = { ...(original.skill ?? helperBase.figure.skill), ...look.skill }
+  const credit = [from, helper && helperBase].filter(Boolean).map(base => `${base.body.name.en ?? base.body.name} (${base.pack.author}, ${base.pack.license})`).join(' and ')
+  const { models } = await enlist(office, dir, {
+    lead: lead.body,
+    ...(helper ? { helper: helper.body } : { helperId: helperBase.body.id, needs: helperBase.name }),
+    skill: skillNow, desk: look.desk ?? original.desk, seat: look.seat ?? original.seat, ...(look.stage && { stage: look.stage })
+  }, { ...flag, origin: 'derived', credit: `Repainted from ${credit}.` })
   for (const [i, m] of [lead, helper].filter(Boolean).entries()) { const r = await writeFigure(models[i], m.fig, m.body.id); console.log(`${m.body.id}.gltf  ${r.triangles} triangles, ${Math.round(r.bytes / 1000)} KB`) }
   return look.id
+}
+
+function validateLook(value, at) {
+  const object = v => v !== null && typeof v === 'object' && !Array.isArray(v)
+  if (!object(value)) throw Error(`${at} must be a JSON object with an id.`)
+  try { checkId(value.id) } catch { throw Error(`${at}.id must be lowercase with single hyphens, e.g. "my-fox".`) }
+  for (const field of ['paint', 'shape', 'skill', 'stage']) {
+    if (value[field] !== undefined && !object(value[field])) throw Error(`${at}.${field} must be a JSON object.`)
+  }
+  for (const field of ['pattern', 'wear']) {
+    if (value[field] !== undefined && (!Array.isArray(value[field]) || !value[field].every(object))) {
+      throw Error(`${at}.${field} must be an array of JSON objects, or remove the field.`)
+    }
+  }
+  for (const [joint, scale] of Object.entries(value.shape ?? {})) {
+    if (Number.isFinite(scale) || Array.isArray(scale) && scale.length === 3 && scale.every(Number.isFinite)) continue
+    throw Error(`${at}.shape.${joint} must be a number or three finite numbers [x, y, z].`)
+  }
+  for (const [part, color] of Object.entries(value.paint ?? {})) {
+    if (typeof color !== 'string' || !/^#?[0-9a-f]{6}$/i.test(color)) {
+      throw Error(`${at}.paint.${part} must be a hex color such as "#3fa7a0".`)
+    }
+  }
 }

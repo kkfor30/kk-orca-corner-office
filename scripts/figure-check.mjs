@@ -3,39 +3,57 @@
 // figure: sitting, walking and sending its helper. docs/figure-format.md has the rules.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
-import { ID, compose, packs, readPack, review, tidy } from '../local/casts.mjs'
+import { ID, compose, readPack, review, tidy } from '../local/casts.mjs'
 import { root } from '../local/house.mjs'
 import { fileInside, spotInside } from '../local/inside.mjs'
 import { lend } from '../local/request.mjs'
 import {figureChecks} from '../local/figure-quality.mjs'
-import { LIMITS } from '../src/templates.mjs'
+import { checkHelpers } from '../skills/corner-office-figure/scripts/helper-check.mjs'
+import { args, failure, problem } from '../skills/corner-office-figure/scripts/lib/diagnostics.mjs'
 
-const { values: flag, positionals } = parseArgs({
-  allowPositionals: true,
-  options: { static: { type: 'boolean' }, only: { type: 'string' }, out: { type: 'string' }, port: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' } },
-})
+const usage = 'npm run figure:check -- <folder with cast.json> [--static] [--only <lead id>] [--out <folder>] [--port <1-65535>] [--json]'
+let flag, positionals
+try {
+  ({ values: flag, positionals } = args({ static: { type: 'boolean' }, only: { type: 'string' }, out: { type: 'string' }, port: { type: 'string' }, json: { type: 'boolean' } }))
+} catch (error) {
+  failure(error, 'Run ' + usage)
+  process.exit(2)
+}
 if (flag.help || positionals.length !== 1) {
-  console.log('Usage: npm run figure:check -- <folder with cast.json> [--static] [--only <lead id>] [--out <folder>] [--port <1-65535>] [--json]')
+  if (flag.help) console.log('Usage: ' + usage)
+  else failure(Error('Provide one pack folder.'), 'Run ' + usage)
   process.exit(flag.help ? 0 : 2)
 }
 // Left out, the system picks a free one.
 const port = flag.port === undefined ? 0 : /^\d{1,5}$/.test(flag.port) ? Number(flag.port) : NaN
 if (flag.port !== undefined && !(port >= 1 && port <= 65535)) {
-  console.error('✗ --port is a number from 1 to 65535')
+  failure(Error('--port must be a number from 1 to 65535.'), 'Remove --port to use a free loopback port.')
   process.exit(2)
 }
 const dir = resolve(process.env.INIT_CWD || process.cwd(), positionals[0])
 const findings = []
-const note = (level, at, text) => findings.push({ level, at, text })
-const fail = (at, text) => note('fail', at, text), warn = (at, text) => note('warn', at, text)
+const note = (level, at, text, fix) => findings.push({ level, at, text, ...(fix && { fix }) })
+const fixFor = (at, text) => {
+  if (at === 'page' || at === 'pictures') {
+    if (/port.*taken/i.test(text)) return 'Remove --port to pick a free loopback port.'
+    if (/browser|WebGL/i.test(text)) return 'Set CHROME to an Edge or Chrome executable with WebGL 2 and rerun figure:check.'
+    return 'Run figure.mjs helper check --pack <pack>, fix the referenced model or pair, then rerun finish.'
+  }
+  if (at.endsWith('.file')) return 'Re-export the named model with one skin and one embedded buffer. For limits, see docs/figure-format.md.'
+  if (at.endsWith('.portrait') || at.endsWith('.photo')) return 'Run figure.mjs finish --pack <pack> to generate the portrait or pair photo.'
+  if (at.endsWith('.helperId')) return 'Set helperId to a real helper and add its provider to cast.json needs.'
+  if (/inside the back of the chair/.test(text)) return 'Set cast.json seat to lily or make the back shallower.'
+  if (/inside the desk/.test(text)) return 'Shorten the arms or belly in the recipe and rerun build.'
+  return `Fix ${at} in cast.json using docs/figure-format.md.`
+}
+const fail = (at, text, fix = fixFor(at, text)) => note('fail', at, text, fix), warn = (at, text) => note('warn', at, text)
 
 // ---- The file ---------------------------------------------------------------
 let pack
 try {
   pack = readPack(dir)
 } catch (error) {
-  console.error('✗ ' + error.message)
+  failure(error, 'Provide a folder with a valid cast.json. Run figure.mjs build or dress to produce it.')
   process.exit(1)
 }
 for (const p of review(pack, dir)) fail(p.at, p.text)
@@ -52,23 +70,39 @@ function body(b,kind,at){
   })
 }
 const outfits = pack.id === 'roles' && Array.isArray(pack.extras) ? pack.extras : []
-for (const [i, b] of outfits.entries()) body(b, 'lead', 'extras[' + i + '] ' + (b?.id ?? ''))
-const near = packs(root).filter((name) => Array.isArray(pack.needs) && pack.needs.includes(name)).map((name) => readPack(join(root, 'casts', name))).filter((p) => !review(p).length)
-const helperOf = (f) => f.helper ?? [...figures, ...near.flatMap((p) => p.figures)].find((g) => g.helper?.id === f.helperId)?.helper
+for (const [i, b] of outfits.entries()) {
+  if (!flag.only || flag.only === b?.id) body(b, 'lead', 'extras[' + i + '] ' + (b?.id ?? ''))
+}
+if (flag.only && !figures.some(f => f.lead?.id === flag.only) && !outfits.some(b => b?.id === flag.only)) {
+  fail('--only', `"${flag.only}" was not found in ${pack.id}.`, 'Pass an existing lead ID from cast.json or omit --only.')
+}
 for (const [i, f] of figures.entries()) {
+  if (flag.only && f.lead?.id !== flag.only) continue
   const at = `figures[${i}] ${f.lead?.id ?? ''}`
   body(f.lead, 'lead', at + '.lead')
   body(f.helper, 'helper', at + '.helper')
-  const helper = helperOf(f)
-  if (!helper) fail(at + '.helperId', `"${f.helperId}" was not found in this pack or in "needs"`)
-  else if (f.lead && helper.height > f.lead.height * LIMITS.ratio) fail(at + '.helper.height', `${helper.height} next to ${f.lead.height}. A helper is at most ${LIMITS.ratio} of its lead`)
+}
+if (figures.length && !findings.some(f => f.level === 'fail')) {
+  try { await checkHelpers(root, dir, flag.only, () => {}) }
+  catch (error) { fail('pair', error.message, error.fix ?? 'Run figure.mjs helper check --pack <pack> and fix the reported pair or dependency.') }
 }
 
 // ---- The office ---------------------------------------------------------------
 const outDir = resolve(process.env.INIT_CWD || process.cwd(), flag.out ?? join(root, 'dist', 'figure-check', ID.test(pack.id) ? pack.id : 'pack'))
 const shots = []
-if (!flag.static && figures.length && !findings.some((f) => f.level === 'fail')) {
-  const manifest = compose(root, { casts: [pack.id, ...(pack.needs ?? [])], dirs: { [pack.id]: dir } }, { spare: false })
+const roles = outfits.filter(b => b.rig === 'animal' && (!flag.only || flag.only === b.id))
+if (!flag.static && (figures.length || roles.length) && !findings.some((f) => f.level === 'fail')) {
+  const casts = [pack.id, ...(pack.needs ?? [])]
+  if (roles.length) casts.push('wild')
+  const manifest = compose(root, { casts, dirs: { [pack.id]: dir } }, { spare: false })
+  // An outfit can be worn by any bot. Borrow a real helper only in this preview.
+  const subjects = [...pack.figures]
+  for (const lead of roles) {
+    const pair = Object.values(manifest.skills).find(s => s.helper === 'call-beat')
+    if (!pair) throw Error('The wild pack is required to preview specialist outfits')
+    manifest.skills[lead.id] = { ...pair, lead: lead.id, seat: lead.seat }
+    subjects.push({ lead })
+  }
   for (const w of manifest.warnings) warn('pack', String(w))
   const own = `casts/${pack.id}/`, files = new Map()
   for (const path of manifest.models.flatMap((m) => [m.file, m.portrait, m.photo]).filter(Boolean)) {
@@ -94,10 +128,12 @@ if (!flag.static && figures.length && !findings.some((f) => f.level === 'fail'))
       window.lab = await studio(document.getElementById('art'), manifest)
     }, manifest)
     mkdirSync(outDir, { recursive: true })
-    for (const [i, f] of pack.figures.entries()) {
+    for (const [i, f] of subjects.entries()) {
       if (flag.only && f.lead.id !== flag.only) continue
-      const at = `figures[${i}] ${f.lead.id}`
+      const at = i < pack.figures.length ? `figures[${i}] ${f.lead.id}` : `extras[${outfits.indexOf(f.lead)}] ${f.lead.id}`
       const seen = await page.evaluate((key) => window.lab.measure(key), f.key ?? f.lead.id)
+      const motion = await page.evaluate((key) => window.lab.motion(key), f.key ?? f.lead.id)
+      if (!motion.ok) fail(at + '.skill.motion', motion.reason, 'Check the lead emitter and helper skin. Rerun figure.mjs helper check --pack <pack>.')
       for (const [part, r] of Object.entries(seen)) {
         if (r.chair > 0.12) fail(`${at}.${part}`, `${Math.round(r.chair * 100)}% of the seated figure is inside the back of the chair. Try another "seat" or a shallower back`)
         else if (r.chair > 0.04) warn(`${at}.${part}`, `${Math.round(r.chair * 100)}% of the seated figure touches the back of the chair`)
@@ -106,7 +142,7 @@ if (!flag.static && figures.length && !findings.some((f) => f.level === 'fail'))
         if (r.sunk < -0.06) warn(`${at}.${part}`, `sinks ${(-r.sunk).toFixed(2)} below the floor while walking`)
         if (r.wide > 2.1) warn(`${at}.${part}`, `is ${r.wide.toFixed(1)} wide while seated, neighbours are 2.1 apart`)
       }
-      if (flag.json) findings.push({ level: 'data', at, text: seen })
+      if (flag.json) findings.push({ level: 'data', at, text: seen, motion: motion.states })
       for (const scene of ['sit', 'walk', 'dispatch']) {
         await page.evaluate(([key, scene]) => window.lab.pose(key, scene), [f.key ?? f.lead.id, scene])
         const file = spotInside(outDir, `${f.lead.id}-${scene}.png`)
@@ -124,9 +160,10 @@ if (!flag.static && figures.length && !findings.some((f) => f.level === 'fail'))
 
 // ---- The verdict ----------------------------------------------------------------
 const failed = findings.filter((f) => f.level === 'fail').length, warned = findings.filter((f) => f.level === 'warn').length
+for (const f of findings.filter(f => f.level === 'fail')) failure(problem(`${f.at} ${f.text}`, f.fix))
 if (flag.json) console.log(JSON.stringify({ ok: !failed, pack: pack.id, findings, shots }, null, 2))
 else {
-  for (const f of findings) console.log(`${f.level === 'fail' ? '✗' : '!'} ${f.at}  ${f.text}`)
+  for (const f of findings) if (f.level === 'warn') console.log(`! ${f.at}  ${f.text}`)
   console.log(`${failed ? '✗' : '✓'} ${pack.id}: ${figures.length + outfits.length} figures, ${failed} to fix, ${warned} remarks`)
   if (shots.length) console.log(`  ${shots.length} pictures in ${outDir}`)
 }

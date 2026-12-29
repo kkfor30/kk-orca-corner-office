@@ -23,11 +23,11 @@ Gathering sends nothing. Assignments, review replies and bottles go to real chat
 ## Change a bot or its helper figure
 
 - **For a bot**, click it and open **Outfit**. Use **Preview** to see the summoning move without starting a task, or [make your own](make-your-bot.md#english).
-- **For the handoff counter**, pick a style in **Theme → Helper figures**. To set it for just one bot, switch **Global default** to its name first. This leaves the bot’s summoned partner alone.
+- **For one bot**, click it and choose **Helper figures**, also available in **Outfit**. Set a team default under **Theme → Helper figures**. All 10 desk styles leave the summoned partner unchanged.
 
 <p align="center">
   <img src="images/outfit-en.webp" width="306" alt="Outfit showing a bot, its partner, Preview and Make your own">
-  <img src="images/theme-en.webp" width="306" alt="Theme showing the holiday performance and six helper figures">
+  <img src="images/theme-en.webp" width="306" alt="Theme showing the holiday performance and helper figures">
 </p>
 
 ## Put on a show

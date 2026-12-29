@@ -15,7 +15,7 @@ export const own = existsSync(extra) ? createRequire(import.meta.url)(fileURLToP
 const plugin = {
   id: pluginId,
   name,
-  description: '把 Orca 里的 Bot 和它们派出的助手放进一间海边 3D 办公室：谁在忙、谁在等你，一眼看到。A 3D seaside office for the bots and helpers in Orca.',
+  description: '在海湾 3D 办公室看 Bot 进度、原地审批。用老板道具集合开会，发漂流瓶，逛手办展台，看节日大戏。49 款原创动物、主流模型萌宠、二次元萌娘与岗位造型，10 款桌面小人。支持双层分机和无 3D 轻量视图。 Track Orca bots across two floors and PCs. Review, gather, send bottles and try perks. Pick from 49 looks and 10 desk helpers. Enjoy the 3D gallery, holiday shows or 2D view.',
   author,
   panel: pluginId,
   editor: pluginId + '-wide',
@@ -23,10 +23,13 @@ const plugin = {
   desktop: 'local',
   documents: ['Office'],
   screenshots: {
-    cover: 'A two-storey seaside office in warm wood and deep teal, animals working at their desks',
-    night: 'The seaside office at night with the lighthouse and harbour lights',
-    figures: 'Animal figures and their helpers in the wardrobe',
-    simple: 'The lightweight team view when 3D is unavailable',
+    cover: '夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项。 Track bots and pending reviews on two computers, one floor each, at sunset.',
+    'gather-teamwork': '跟着飞信看跨层交接，在大厅集合点名，派一句话。 Follow a handoff between floors, gather idle bots in the lobby and send a task.',
+    'member-bottle': '从成员菜单处理待确认事项，跟踪漂流瓶排队和回信。 Review requests from the bot menu and track queued bottles and replies.',
+    'boss-perks': '打开六款老板道具，点「庆功」看鲸跃出海、金雨落下。 Explore six perks and celebrate with a breaching whale and a shower of gold.',
+    'outfit-workers': '搜索 49 款主角外观，给单个 Bot 选桌面助手小人。 Search 49 outfits and choose a desk helper for an individual bot.',
+    'showcase-stand': '在手办展台浏览六类模型，预览召唤动作，选 Bot 应用或撤销。 Browse six categories in the 3D gallery, preview a summon, apply a look or undo it.',
+    'festival-theme': '在主题里重放圣诞雪橇，挑选 10 款助手小人，或切换无 3D 简洁视图。 Replay the sleigh ride, pick one of 10 desk helpers or switch to 2D.',
   },
 }
 export const DEFAULTS = {
@@ -36,7 +39,7 @@ export const DEFAULTS = {
   owner: '你',
   privateMembers: [],
   language: 'auto',
-  casts: ['wild', 'makers', 'buddies', ...(!own && existsSync(new URL('../casts/roles/cast.json', import.meta.url)) ? ['roles'] : [])],
+  casts: ['wild', 'makers', 'buddies', ...['roles', 'moe'].filter(id => !own && existsSync(new URL(`../casts/${id}/cast.json`, import.meta.url)))],
   computers: [{ env: 'local', name: 'local' }],
   members: [],
   messageHeaders: false,

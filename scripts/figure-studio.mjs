@@ -2,7 +2,7 @@
 import * as T from '../assets/vendor/three.mjs'
 import { model } from '../src/models.mjs'
 import { podChair } from '../src/harbor.mjs'
-import { theatre, gesture } from '../src/summoning.mjs'
+import { cue, duration, theatre, gesture } from '../src/summoning.mjs'
 import { DESK } from '../src/plan.mjs'
 import { MOTIONS, SEATS } from '../src/templates.mjs'
 
@@ -71,7 +71,7 @@ export async function studio(canvas, manifest) {
   }
   /** Shares of the seated vertices that end up inside the chair back or the desk. */
   async function measure(key) {
-    const { lead, helper } = await take(key), out = {}, v = new T.Vector3()
+    const { lead, helper, skill } = await take(key), out = {}, v = new T.Vector3()
     for (const [part, m] of [['lead', lead], ['helper', helper]]) {
       const bad = { chair: 0, desk: 0, sunk: 0, wide: 0 }
       reset(m)
@@ -86,7 +86,10 @@ export async function studio(canvas, manifest) {
       }
       for (const pose of ['type', 'relax']) {
         run(m, 1.6, { pose })
-        bad.chair = Math.max(bad.chair, each((p) => Math.abs(p.x) < 0.42 && p.y > 0.5 && p.y < 1.25 && p.z < -0.42 && p.z > -0.6))
+        // podChair type 5 ends at the cushion. There is no backrest above it.
+        if (part !== 'lead' || skill.seat !== 'lily') {
+          bad.chair = Math.max(bad.chair, each((p) => Math.abs(p.x) < 0.42 && p.y > 0.5 && p.y < 1.25 && p.z < -0.42 && p.z > -0.6))
+        }
         bad.desk = Math.max(bad.desk, each((p) => Math.abs(p.x) < 0.98 && p.y > DESK - 0.06 && p.y < DESK && p.z > 0.36 && p.z < 1.38))
         let left = 0, right = 0
         each((p) => { left = Math.min(left, p.x); right = Math.max(right, p.x) })
@@ -144,5 +147,33 @@ export async function studio(canvas, manifest) {
     await new Promise((ok) => requestAnimationFrame(ok))
     renderer.render(scene, camera)
   }
-  return { measure, pose }
+  async function motion(key) {
+    const { lead, helper, player, skill } = await take(key)
+    for (const actor of [lead, helper]) reset(actor)
+    const origin = new T.Vector3()
+    const anchor = lead.trim?.anchor ?? lead.emitter
+    const target = new T.Vector3(-0.98, MOTIONS[skill.motion].at === 'air' ? 0.3 : 0.006, 0.2)
+    const samples = new Map()
+    const dt = 0.05
+    for (let i = 0; i <= Math.round(duration / dt); i++) {
+      const t = i * dt
+      const act = gesture(skill.motion, t)
+      lead.tick(t, dt, { pose: 'stand', signal: act.arm, quip: act.quip, smash: act.smash, nod: act.nod })
+      anchor.getWorldPosition(origin)
+      player.frame(t, dt, origin, target, -1, 0)
+      const stage = cue(skill.motion, t).stage
+      helper.body.updateMatrixWorld(true)
+      const finite = origin.toArray().every(Number.isFinite) &&
+        helper.body.matrixWorld.elements.every(Number.isFinite) &&
+        helper.body.getObjectsByProperty('isBone', true).every(b => b.matrixWorld.elements.every(Number.isFinite))
+      if (!finite) return { ok: false, reason: `Invalid transform during ${stage}.` }
+      samples.set(stage, Boolean(samples.get(stage) || helper.body.visible))
+    }
+    const states = [...samples.keys()]
+    const expected = ['ready', 'dispatch', 'work', 'return', 'rest']
+    const off = expected.find(stage => samples.get(stage) !== !['ready', 'rest'].includes(stage))
+    return off ? { ok: false, reason: `Unexpected helper visibility during ${off}.`, states } : { ok: true, states }
+  }
+
+  return { measure, pose, motion }
 }

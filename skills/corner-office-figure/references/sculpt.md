@@ -1,10 +1,15 @@
 # Way B: sculpt a new pair
 
-You write one Python recipe: `from figurekit import *`, then `CAST` (names, colors and the skill, in the words of `docs/figure-format.md`), `lead(f)` and `helper(f)`. Blender runs it in the background and the script packs it. Start by copying `examples/starter.py`, which is short and mostly ready-made parts. `examples/drizzle.py` and `examples/dawdle.py` show how far shapes can go: a trunk, a cape, a spiral shell, an envelope.
+You write one Python recipe: `from figurekit import *`, then `CAST` (names, colors and the skill, in the words of `docs/figure-format.md`), `lead(f)` and `helper(f)`. Blender runs it in the background and the script packs it.
+
+| 用途 | `examples/` 中的脚本 |
+| --- | --- |
+| 起步 | `paired.py` 是 `helper init` 的配对模板，`starter.py` 用现成部件演示完整塑形 |
+| 进阶 | `drizzle.py` 看象鼻与雨披，`dawdle.py` 看旋壳和信封，`nightwatch.py` 看旋转体贴脸，`ali.py` 看卷尾与挎包，`loose_mushroom.py` 供导入路线生成无骨架样品 |
 
 **Run `figure.mjs kit` once before you write.** It prints every call below with all its settings and defaults; `kit eyes` prints one. The tables here say what the calls are for.
 
-`build my-bot.py --part lead` or `--part helper` rebuilds one of the two while you work. A picture as the brief: read off the outline, three colors and the token, then build those. Copying every detail makes it muddy at office size.
+`build my-bot.py --part lead` or `--part helper` rebuilds one of the two while you work. For a lead borrowing an existing helper, supply `CAST["helperId"]` instead of `helper`, set `needs` to the provider pack name (defaults to `wild`), and build with `--part lead`. A picture as the brief: read off the outline, three colors and the token, then build those. Copying every detail makes it muddy at office size.
 
 ## The space
 
@@ -48,7 +53,7 @@ A shape is a soft solid. Combine shapes, then `f.clay(shape, paint, coat, zones=
 - **Cloth**: `wrap(body, region, thick)` lays a layer of even thickness over a body: capes, straps, bands
 - **Surface**: `.seam(plane(at, normal), depth, width)` presses a groove · `.bump(lambda p: height)` · `.ruffle(depth, scale)`
 - **Paint**: a hex · `fade((height, hex), …)` · `dusted(color, second, lambda p: 0..1)`. `zones` paint whatever lies inside another shape with a clean edge
-- **Coat**: `fur` `cloth` `clay` look soft; `skin` `satin` `rubber` `wood` smooth; `gloss` `glass` `metal` shine; `glow` lights up
+- **Coat**: `fur` `cloth` `clay` look soft; `skin` `satin` `rubber` `wood` smooth; `gloss` `glass` `metal` shine; `visor` gives a clear shell (use a separate surface, `shade=False`); `glow` lights up
 - **Exact things**: `f.lathe([(radius, height), …], at, axis, colors)` for anything turned on a wheel (cans, buttons, bells) · `f.bead(at, r, color, axis=)` · `f.wire(points, r, color)` · `f.ribbon(points, width, color)` for film, flags, straps · `f.line(on, points, r, color, side=)` and `f.pad(on, at, w, h, color, side=)` lie on a surface · `land(shape, [point], direction)` finds the surface
 
 Points are `numpy` arrays `p` with columns x, y, z; `np`, `pi`, `unit`, `step`, `mix` are there: `unit(v)` has length 1, `step(a, b, x)` goes softly from 0 to 1 between a and b. For a shape of your own, `Field(lambda p: distance, low corner, high corner)`, negative inside. `f.clay` picks its own triangle count. When a pair is over budget (30,000 and 15,000), the run lists the largest pieces: prefer `lathe` for round machine parts, or pass `tris=` to a piece. `tag='shell'` is only the name it gets in that list.
@@ -79,6 +84,9 @@ f.mouth('o', on=face, at=(0, .408), size=.092)
 Helpers use `rig` `helper` and `gait` `bounce` unless `CAST` says otherwise. Other gaits, their joints, the motions, desks and seats: `docs/figure-format.md`.
 
 ## When a picture shows a problem
+
+看过 `-around.png` 和 `-small.png` 后，放大包内 `portraits/*.webp`，检查 `lathe` 采样折角，以及腰带或装饰件是否遮挡五官。
+用 `land(shape, [point], direction)` 定位 `f.bead` 等贴面小件，或沿外法线留出部分半径，防止小件埋进表面。
 
 | You see | Do |
 | --- | --- |

@@ -3,6 +3,7 @@
 // as a picture. Every frame after that lays the picture down and draws only what is
 // alive on top: people, chairs, screens, snow. Same models, same light, same place.
 import * as T from '../assets/vendor/three.mjs'
+import { indexScenery } from './geometry.mjs'
 const LIVE = 1,
   HOUSE = 2,
   GLASS = 4,
@@ -247,8 +248,17 @@ export function layered(renderer, scene, camera, key) {
     shade?.depthTexture.dispose()
     shade?.dispose()
     lit = shade = base = undefined
-    deep.value = null
+    deep.value = u.lit.value = u.shade.value = paper.base.value = null
     seen = false
+  }
+  // Only generated images are disposable. The scene, its uploaded geometry
+  // and the decoded actors remain usable even when there is no network.
+  function release() {
+    drop()
+    for (const map of Object.values(maps)) map.dispose()
+    living.value = key.shadow.map = casting = null
+    moved = whole = true
+    renderer.shadowMap.needsUpdate = true
   }
   function size() {
     const c = renderer.domElement
@@ -372,8 +382,10 @@ export function layered(renderer, scene, camera, key) {
         o.layers.mask = o.material.transparent ? GLASS : HOUSE
         housed.add(o.material)
         // The graphics card has its own copy from here on.
-        if (!o.isInstancedMesh)
+        if (!o.isInstancedMesh) {
+          if (indexScenery(o)) o.geometry.index.onUpload(forget)
           for (const a of Object.values(o.geometry.attributes)) a.onUpload(forget)
+        }
       })
       seen = false
       moved = true
@@ -444,7 +456,7 @@ export function layered(renderer, scene, camera, key) {
       }
       paint(LIVE | PICTURE, 'house')
     },
-    drop,
+    release,
     /** The graphics card lost its memory: both shadow maps and the kept picture start over. */
     renew() {
       drop()

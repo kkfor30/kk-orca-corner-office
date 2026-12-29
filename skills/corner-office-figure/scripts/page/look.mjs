@@ -85,8 +85,15 @@ export async function small(mine, others) {
 }
 
 export async function portrait(spec) {
-  setup(); mood('studio'); const a = await actor(spec); awake(a); scene.add(a.body); a.body.rotation.y = 0.3; const m = size(a)
-  const side = spec.junior ? Math.max(m.w, m.h) * 1.08 : Math.min(Math.max(m.w * 1.04, m.h * 0.66), m.h * 0.86), y = spec.junior ? m.y : m.b.max.y + side * 0.04 - side / 2, x = (m.b.max.x + m.b.min.x) / 2
+  setup(); mood('studio'); const a = await actor(spec); awake(a); scene.add(a.body); a.body.rotation.y = spec.gait === 'glide' ? -.46 : .3
+  a.body.updateMatrixWorld(true)
+  const m = size(a)
+  // Tiny buddies carry identifying details at their extremities (ears, claws and fins).
+  const full = spec.junior || spec.rig === 'buddy' || spec.gait === 'carry'
+  const side = full ? Math.max(m.w, m.h) * 1.08
+    : Math.min(Math.max(m.w * 1.04, m.h * 0.66), m.h * 0.86)
+  const y = full ? m.y : m.b.max.y + side * 0.04 - side / 2
+  const x = (m.b.max.x + m.b.min.x) / 2
   const [c, g] = canvas(384, 384); g.drawImage(expose(768, 768, { w: side, h: side, from: [x, y + 1.5, 12], look: [x, y, 0] }, 16), 0, 0, 384, 384); clear(a); return data(c, 'image/webp', 0.9)
 }
 

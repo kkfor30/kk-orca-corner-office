@@ -30,7 +30,7 @@ export function pictureServer(office, models, fileInside) {
       const path = decodeURIComponent(new URL(q.url, 'http://localhost').pathname).slice(1)
       if (!path) return r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta charset="utf-8">')
       let file
-      if (path === '_skill/page/look.mjs') file = fileInside(here, 'page/look.mjs')
+      if (['_skill/page/look.mjs', '_skill/page/token.mjs'].includes(path)) file = fileInside(here, path.slice(7))
       else if (modules.has(path)) file = fileInside(office, path)
       else if (path.startsWith('assets/vendor/') && vendor.has(path.slice(14))) file = fileInside(office, path)
       else if (models.has(path)) file = fileInside(...models.get(path))
@@ -41,7 +41,7 @@ export function pictureServer(office, models, fileInside) {
   })
 }
 
-export async function stage(office, models, use, port = 0) {
+export async function stage(office, models, use, port = 0, pageFile = 'look') {
   demand(office)
   const { fileInside } = await filesFor(office)
   const server = pictureServer(office, models, fileInside)
@@ -52,7 +52,10 @@ export async function stage(office, models, use, port = 0) {
     page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' || /fallback/.test(m.text())) errors.push(m.text()) })
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
     return await use(async (name, ...args) => {
-      try { return Buffer.from(await page.evaluate(async ([name, args]) => (await import('/_skill/page/look.mjs'))[name](...args), [name, args]), 'base64') } catch (e) { throw Error([e.message, ...errors].join('\n')) }
+      try {
+        const data = await page.evaluate(async ([file, key, params]) => (await import('/_skill/page/' + file + '.mjs'))[key](...params), [pageFile, name, args])
+        return typeof data === 'string' ? Buffer.from(data, 'base64') : data
+      } catch (e) { throw Error([e.message, ...errors].join('\n')) }
     })
   } finally { await browser?.close(); await new Promise(ok => server.close(ok)) }
 }

@@ -6,24 +6,25 @@ const mix = (a,b,t) => a + (b-a)*t
 export const smooth = (x,a=0,b=1) => { const k=clamp((x-a)/(b-a));return k*k*(3-2*k) }
 const bump = (x,a,b) => { const k=clamp((x-a)/(b-a));return 4*k*(1-k) }
 const tau=2*Math.PI
-export const duration=7.2
+export const duration=6
 const timings={
-  thread:[.73,1.98,4.99,6.38],
-  drum:[.82,2.6,4.81,6.52],
-  orbit:[.66,2.7,4.89,6.49],
-  freight:[1.04,2.58,4.68,6.24],
-  sail:[.89,2.48,4.73,6.53],
-  cloud:[.76,2.36,4.92,6.42],
-  sonar:[.91,2.44,4.61,6.24],
-  ember:[.66,2.17,5.12,6.46],
-  claw:[.92,2.59,4.91,6.32],
-  echo:[.71,2.41,4.69,6.21],
-  ink:[.78,2.31,4.94,6.57],
-  paper:[.72,2.68,4.88,6.58],
-  bubble:[.84,2.53,4.78,6.45]
+  thread:[.73,1.98,3.79,5.18],
+  drum:[.82,2.6,3.61,5.32],
+  orbit:[.66,2.7,3.69,5.29],
+  freight:[1.04,2.58,3.48,5.04],
+  sail:[.89,2.48,3.53,5.33],
+  sonar:[.91,2.44,3.41,5.04],
+  ember:[.66,2.17,3.92,5.26],
+  claw:[.92,2.59,3.71,5.12],
+  echo:[.71,2.41,3.49,5.01],
+  ink:[.78,2.31,3.74,5.37],
+  paper:[.72,2.68,3.68,5.38],
+  bubble:[.84,2.53,3.58,5.25]
 }
+// Share the floating entrance; the individual cloud and bubble effects still use their own keys.
+timings.cloud=timings.bubble
 export function cue(key,time){
-  const [a,b,c,d]=timings[key]??[.81,2.17,4.92,6.36]
+  const [a,b,c,d]=timings[key]??[.81,2.17,3.72,5.16]
   const back=time>=c
   const u=clamp(back?(time-c)/(d-c):(time-a)/(b-a))
   const stage=time<a?'ready':time<b?'dispatch':time<c?'work':time<d?'return':'rest'
@@ -32,12 +33,12 @@ export function cue(key,time){
 // Use the same take on stage and at the desk. Skip the work hold when a
 // real worker is dispatched. A return starts at the last instant of the hold.
 export function transferCue(key,back,elapsed){
-  const [,b,c,d]=timings[key]??[.81,2.17,4.92,6.36]
+  const [,b,c,d]=timings[key]??[.81,2.17,3.72,5.16]
   const t=back?c+Math.max(0,elapsed-.095):Math.max(0,elapsed)
   return {back,u:cue(key,t).u,t,done:t>=(back?d+.094:b+.065)}
 }
 export function gesture(key,t){
-  const [a,b,c,d]=timings[key]??[.81,2.17,4.92,6.36]
+  const [a,b,c,d]=timings[key]??[.81,2.17,3.72,5.16]
   const wake=smooth(t,.1,a-.12)*(1-smooth(t,d,d+.39))
   if(key==='drum'){
     const tap=1-smooth(t,a-.16,a+.04)+smooth(t,a+.17,a+.56)*.36
@@ -59,14 +60,13 @@ export function gesture(key,t){
   if(key==='echo')return {turn:wake,arm:wake*(1-smooth(t,a+.21,b-.36)+.774*bump(t,d-.932,d+.072)),quip:smooth(t,d-.096,d+.247)*(1-smooth(t,d+.493,d+.914)),nod:-.088*bump(t,a,b)}
   const offer=bump(t,a-.43,a+.41),beckon=bump(t,d-.63,d+.11)
   const maintain=smooth(t,a+.02,b-.16)*(1-smooth(t,c,d-.24))
-  if(key==='sail')return {turn:wake,arm:wake*(.715+.279*offer+.265*beckon),nod:.132*maintain}
-  if(key==='cloud')return {turn:wake,arm:wake*(.56+.31*Math.sin(11*t)*offer+.33*beckon),nod:-.126*offer+.103*beckon}
-  if(key==='ember')return {turn:wake,arm:wake*(.54+.46*offer+.26*maintain+.37*beckon),nod:.167*bump(t,a-.43,a-.01)-.135*bump(t,a,a+.52)}
-  if(key==='claw')return {turn:wake,arm:wake*(.59+.126*offer-.313*maintain+.075*beckon),nod:.15*maintain}
-  if(key==='sonar')return {turn:wake,arm:wake*(.42+.58*offer+.38*beckon),nod:-.12*bump(t,a-.35,b)+.076*maintain*Math.sin(3*t)}
-  if(key==='ink')return {turn:wake,arm:wake*(.48+.49*offer+.156*maintain*(1+Math.cos(5.1*t))+.28*beckon),nod:.268*offer-.066*maintain}
-  if(key==='paper')return {turn:wake,arm:wake*(.52+.45*bump(t,a-.26,a+.89)+.36*beckon),nod:-.146*bump(t,a-.24,b+.25)+.08*beckon}
-  if(key==='bubble')return {turn:wake,arm:wake*(.27+.64*offer+.49*beckon),nod:-.141*offer+.051*maintain*Math.sin(4.4*t)}
+  // Low handoff, upward release and a sharp stamp replace eight variations of a wave.
+  if(key==='sail'||key==='claw')
+    return {turn:wake,arm:wake*(.66+.31*offer-.24*maintain+.27*beckon),nod:.15*maintain}
+  if(key==='cloud'||key==='bubble'||key==='sonar'||key==='paper')
+    return {turn:wake,arm:wake*(.32+.64*offer+.44*beckon),nod:-.15*offer+.08*maintain*Math.sin(3*t)}
+  if(key==='ember'||key==='ink')
+    return {turn:wake,arm:wake*(.54+.46*offer+.26*maintain+.37*beckon),nod:.167*bump(t,a-.43,a-.01)-.135*bump(t,a,a+.52)}
   const wrist=wake*(1-.24*smooth(t,b-.09,b+.37)+.24*smooth(t,c-.2,c+.35))
   return {turn:wake,arm:wrist,nod:-.105*bump(t,a,a+.53)+.135*bump(t,d-.25,d+.18)}
 }
@@ -259,19 +259,6 @@ export function poseAt(state,key,back,u,time,sign,performing=false){
     rise=water*(.026+.022*Math.sin(4.72*time))
     roll=.104*water*Math.sin(time*3.76)
     depth=(back?.326:.178)*arc
-  }else if(key==='cloud'){
-    // Gather puffs around the letter. Leave in a staggered spiral.
-    const turn=back?smooth(u,.181,.939):smooth(u,.043,.746)
-    const open=smooth(f,.103,.61)
-    travel=back?1-smooth(u,.317,1):smooth(u,.016,.725)
-    size=smooth(f,.047,.47)
-    rise=.231*open+.089*open*Math.cos(time*3.3)+.312*arc
-    side=sign*(back?.183:-.135)*Math.sin(tau*turn)*arc
-    depth=.221*arc
-    width=.349+.651*open
-    height=.45+.55*open+.103*arc
-    yaw=sign*(.583*Math.sin(tau*turn)+.127*open*Math.sin(time*2.42))
-    roll=-.104*Math.sin(time*2.46)*open
   }else if(key==='sonar'){
     const surf=smooth(f,.34,.835)
     const flight=back?1-smooth(u,.097,.98):smooth(u,.018,.934)
@@ -325,7 +312,7 @@ export function poseAt(state,key,back,u,time,sign,performing=false){
     side=sign*.262*arc
     rise=.318*arc+.157*bump(f,.356,.834)+.026*fold*(1+Math.sin(4.91*time))
     depth=(back?.091:.363)*arc
-  }else if(key==='bubble'){
+  }else if(key==='cloud'||key==='bubble'){
     // The bell opens under a bubble. Soft down-stroke followed by a long drift.
     const fill=back?1-smooth(u,.25,.784):smooth(u,.26,.713)
     const fwd=back?1-smooth(u,.34,.974):smooth(u,.02,.923)
