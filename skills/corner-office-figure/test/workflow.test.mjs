@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -168,7 +168,7 @@ test('token render adds a PNG size sheet beside the original WebPs', t => {
     return t.skip('token rendering requires a browser with WebGL 2')
   }
   assert.equal(render.status, 0, render.stderr)
-  assert.ok(render.stdout.includes(join(dir, 'my-sizes-sizes.png')))
+  assert.ok(render.stdout.includes(join(realpathSync.native(dir), 'my-sizes-sizes.png')))
   for (const [file, width, height] of [
     ['my-sizes.webp', 128, 128],
     ['my-sizes-tile.webp', 128, 128],
