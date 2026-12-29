@@ -49,7 +49,17 @@ test('choosing a specialist, reopening and resetting keep the same helper', () =
     assert.equal(outfit(worker, team, m.models), helper)
     assert.equal(identity(bot), identity({ ...bot, skin: '' }))
   }
+  const chosen = members.find(m => m.id !== original)
+  bot.skin = chosen.id
+  const picked = outfit(worker, team, m.models)
+  bot.pair = chosen.id
+  bot.skin = 'growth'
+  learn(m, Object.fromEntries(memory))
+  allot(team)
+  assert.equal(outfit(worker, team, m.models), picked)
+  assert.equal(outfit(bot, team, m.models), 'growth')
   bot.skin = ''
+  assert.equal(outfit(worker, team, m.models), helper)
   assert.equal(outfit(bot, team, m.models), original)
   house.members = [{ bot: 'Sample', figure: 'painter' }]
   assert.equal(outfit(bot, team, m.models), 'painter')

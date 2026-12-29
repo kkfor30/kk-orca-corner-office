@@ -3,7 +3,7 @@
   "id": "kk-corner-office",
   "name": "Corner Office",
   "icon": "assets/store/icon.webp",
-  "version": "1.22.1",
+  "version": "1.22.2",
   "license": "MIT",
   "description": "把 Orca 里的 Bot 和它们派出的助手放进一间海边 3D 办公室：谁在忙、谁在等你，一眼看到。A 3D seaside office for the bots and helpers in Orca.",
   "author": {

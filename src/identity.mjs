@@ -71,7 +71,7 @@ export function identity(p) {
   if (p.kind !== 'bot') return ''
   const said = keyOf.get(named(p))
   if (house.fixedRoles) return said ?? ''
-  return keyOf.get(p.skin) ?? said ?? keyOf.get(memory.get(p.id)?.[0]) ?? ''
+  return keyOf.get(p.skin) ?? (p.skin ? keyOf.get(p.pair) : undefined) ?? said ?? keyOf.get(memory.get(p.id)?.[0]) ?? ''
 }
 // Ownership is the Orca parent id. A display name or an engine name is never enough.
 export function familyOf(p, people, models) {

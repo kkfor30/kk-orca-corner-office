@@ -14,7 +14,7 @@ import {headersFor} from './headers.mjs'
 import {loadHouse,publicHouse,unpairedSettings} from './house.mjs'
 import {orca as call} from './cli.mjs'
 import {meter} from './gpu.mjs'
-import {LANGS} from '../src/language.mjs'
+import {LANGS, spoken} from '../src/language.mjs'
 import {themeOf} from '../src/themes.mjs'
 import {valid,tidy,savedScene,SHAPES} from '../src/calendar.mjs'
 import {execFile} from 'node:child_process'
@@ -114,7 +114,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     seating:seatView,
     eventsAvailable:seating.headers()&&live.eventsAvailable===true,events:seating.headers()?live.events??[]:[],
     pendingSources:live.pendingSources,unknownHosts:live.unknownHosts,lastSync:live.lastSync,
-    people:live.people.map(p=>desktopPerson(p,settings.skins[p.id],hosts)),
+    people:live.people.map(p=>({...desktopPerson(p,settings.skins[p.id],hosts),pair:settings.pairs?.[p.id]})),
     busy:live.people.filter(p=>p.busy).length,asks:live.people.reduce((n,p)=>n+p.asks,0),
     memory:settings.cast,why:live.why,...unpairedSettings(house,live),
     layouts:settings.layouts,tokens:settings.tokens,theme:settings.theme,lang:settings.lang,scene:settings.scene,partial:!!live.pendingSources||live.lost.length>0,lost:live.lost
@@ -130,7 +130,8 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   handle('browser',()=>browser.open())
   const deliver=createDelivery({cli:command,storage:orca.storage})
   const people=()=>live?.people??[]
-  const inbox=confirmations({cli:command,storage:orca.storage,deliver,people,hosts,permissions,invalidate,approvePrivate,
+  let locale = 'zh'
+  const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,invalidate,approvePrivate,
     changed})
   const desk={cli:command,deliver:assignmentDelivery(deliver),people,hosts}
   const jump=destinations({...desk,openLink,reminderRefs})
@@ -188,7 +189,8 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     await (live?all:Promise.race([all,firstRoster.promise]))
     return snapshot()
   })
-  handle('presence',async({id,state})=>{
+  handle('presence',async({id,state,locale:language})=>{
+    if (typeof language === 'string' && language) locale=language
     if(state==='hidden'){
       panels.delete(id)
       if(!visible())gpu.stop()
@@ -247,6 +249,9 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
       else if(kind==='lang'&&LANGS.includes(input.lang))draft.lang=input.lang
       else if(kind==='skin'&&live?.people.some(p=>p.id===input.id)&&typeof input.skin==='string'&&/^[a-z0-9_-]{0,55}$/.test(input.skin)){
         if(input.skin)draft.skins[input.id]=input.skin;else delete draft.skins[input.id]
+        draft.pairs={...settings.pairs}
+        if(input.skin && typeof input.pair==='string' && /^[a-z0-9_-]{1,55}$/.test(input.pair))draft.pairs[input.id]=input.pair
+        else delete draft.pairs[input.id]
       }else if(kind==='scene'&&valid(input))draft.scene=tidy({...settings.scene,...input})
       else throw Error('无效的办公室选项')
       await orca.storage.set('preferences',draft)

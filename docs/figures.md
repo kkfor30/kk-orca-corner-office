@@ -74,7 +74,7 @@ Open a member card and choose **Outfit → Specialists**. Your bot keeps its hel
 <tr>
 <td align="center" width="25%"><img src="../casts/roles/portraits/growth.webp" alt="Growth" width="96"><br><b>Growth</b><br>figure <code>growth</code></td>
 <td align="center" width="25%"><img src="../casts/roles/portraits/search.webp" alt="Search" width="96"><br><b>Search</b><br>figure <code>search</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/ops.webp" alt="tender" width="96"><br><b>tender</b><br>figure <code>ops</code></td>
+<td align="center" width="25%"><img src="../casts/roles/portraits/ops.webp" alt="Tender" width="96"><br><b>Tender</b><br>figure <code>ops</code></td>
 <td align="center" width="25%"><img src="../casts/roles/portraits/image.webp" alt="Illustration" width="96"><br><b>Illustration</b><br>figure <code>image</code></td>
 </tr>
 <tr>

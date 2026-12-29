@@ -32,7 +32,7 @@ export function bayDock(renderer,source,manifest,canvas,redraw,beforeOpen,discus
       if(closed)return false
       if(!module){
         launch.removeAttribute('aria-busy')
-        launch.title='展台加载失败，请再试一次'
+        launch.title=tr('展台加载失败，请再试一次','Could not load the gallery. Try again.')
         return false
       }
       if(!panel){
@@ -56,14 +56,12 @@ export function bayDock(renderer,source,manifest,canvas,redraw,beforeOpen,discus
 function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,beforeOpen,still){
   const shell=document.createElement('section')
   const casts=lineup(manifest)
-  for(const row of Object.values(casts))for(const field of ['actor','name','title','steps'])row[field]=tr(row[field].zh,row[field].en)
   shell.id='plinth'
   shell.hidden=true
-  shell.setAttribute('aria-label','手办展台 · 动作演示')
-  shell.innerHTML='<div class="plinth-title"><div><small>Orca　/　手办展台</small><h2></h2></div><div class="actions"><button class="edition"></button><button class="back">回'+house.place+' '+icon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></div></div>'+
-    '<div class="plinth-motion" aria-label="拖动旋转手办，滚轮缩放"></div>'+
-    '<div class="plinth-controls"><div class="catalogs" role="group" aria-label="手办分类"><button data-kind="crews">成员搭档</button><button data-kind="pets">模型伙伴</button></div><div class="cuebar"><button class="play">'+pause+'</button><b></b><input type="range" min="0" max="'+Math.round(duration*1000)+'" step="10" value="0" aria-label="动作进度"><button class="reset" title="恢复初始视角" aria-label="恢复初始视角">'+spin+'</button></div>'+
-    '<div class="cast-scroll"><button class="prev" aria-label="上一组">'+icon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="cast-tabs" role="group" aria-label="切换搭档"></div><button class="next" aria-label="下一组">'+icon('<path d="m9 5 7 7-7 7"/>')+'</button></div></div>'
+  shell.innerHTML='<div class="plinth-title"><div><small></small><h2></h2></div><div class="actions"><button class="edition"></button><button class="back"> '+icon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></div></div>'+
+    '<div class="plinth-motion"></div>'+
+    '<div class="plinth-controls"><div class="catalogs" role="group"><button data-kind="crews"></button><button data-kind="pets"></button></div><div class="cuebar"><button class="play">'+pause+'</button><b></b><input type="range" min="0" max="'+Math.round(duration*1000)+'" step="10" value="0"><button class="reset">'+spin+'</button></div>'+
+    '<div class="cast-scroll"><button class="prev">'+icon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="cast-tabs" role="group"></div><button class="next">'+icon('<path d="m9 5 7 7-7 7"/>')+'</button></div></div>'
   document.body.append(shell)
   const find=s=>shell.querySelector(s)
   const slider=find('input'),playback=find('.play'),action=find('.cuebar b')
@@ -71,7 +69,7 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
   function paint(key,time,phase,paused){
     if(hasPaused!==paused){
       playback.innerHTML=paused?play:pause
-      playback.title=paused?'继续播放':'暂停'
+      playback.title=paused?tr('继续播放','Resume'):tr('暂停','Pause')
       playback.setAttribute('aria-label',playback.title)
       hasPaused=paused
     }
@@ -85,7 +83,6 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
   const events=document.createElement('div')
   events.className='event-switch'
   events.setAttribute('role','group')
-  events.setAttribute('aria-label','技能演示')
   find('.catalogs').after(events)
   let selection=''
   function choose(kind){
@@ -95,9 +92,9 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     slider.max=String((kind?seconds:duration)*1000)
     return stand.action(kind)
   }
-  for(const [kind,title] of Object.entries({'':'派助手',...kinds})){
+  for(const kind of ['',...Object.keys(kinds)]){
     const b=document.createElement('button')
-    b.dataset.event=kind;b.textContent=title;b.onclick=()=>choose(kind)
+    b.dataset.event=kind;b.onclick=()=>choose(kind)
     events.append(b)
   }
   const groups={
@@ -105,7 +102,7 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     pets:Object.keys(casts).filter(key=>casts[key].solo&&manifest.models.some(m=>m.id===casts[key].solo))
   }
   let order=groups.crews
-  const last={crews:'frame',pets:groups.pets[0]}
+  const last={crews:groups.crews[0],pets:groups.pets[0]}
   for(const b of shell.querySelectorAll('[data-kind]')){
     const key=b.dataset.kind
     b.hidden=!groups[key].length
@@ -132,7 +129,7 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     const ok=await stand.open(key,editionFlag)
     if(mine!==ticket)return true
     launch.removeAttribute('aria-busy')
-    if(!ok){launch.title='模型加载失败，请再试一次';return false}
+    if(!ok){launch.title=tr('模型加载失败，请再试一次','Could not load this figure. Try again.');return false}
     current=key
     const group=casts[key].solo?'pets':'crews'
     events.hidden=!!casts[key].solo
@@ -145,7 +142,6 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     for(const b of shell.querySelectorAll('[data-cast]'))b.hidden=!order.includes(b.dataset.cast)
     classic=!!(editionFlag&&manifest.skills[key]?.classic)
     edition.hidden=!manifest.skills[key]?.classic
-    edition.textContent=classic?'看新版':'看旧版'
     edition.setAttribute('aria-pressed',String(classic))
     canvas.dataset.edition=classic?'classic':'signature'
     const c=casts[key]
@@ -154,12 +150,10 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     canvas.dataset.stand=key
     delete canvas.dataset.phase
     shell.style.setProperty('--hue',c.ink)
-    find('h2').textContent=c.actor+(c.solo?' · ':'　×　')+c.name
-    if(selection&&!events.hidden)find('h2').textContent=c.actor+' · '+c.title
+    caption()
     for(const b of shell.querySelectorAll('[data-cast]'))b.setAttribute('aria-pressed',String(b.dataset.cast===key))
     const tab=find('[data-cast="'+key+'"]')
     tabs.scrollLeft=tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)*.5
-    find('small').textContent='Orca　/　'+(classic?'旧版':'手办展台')+'　'+String(order.indexOf(key)+1).padStart(2,'0')+' / '+order.length
     if(!shell.contains(document.activeElement))find('.back').focus({preventScroll:true})
     redraw()
     return true
@@ -179,11 +173,50 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
     const photo=document.createElement('img')
     photo.width=36;photo.height=36;photo.alt='';photo.loading='lazy'
     photo.src=new URL('../'+manifest.models.find(m=>m.id===(c.solo??manifest.skills[key].lead)).portrait,import.meta.url).href
-    b.append(photo,document.createTextNode(c.actor))
-    b.title=c.title+' · '+c.name
+    b.append(photo,document.createTextNode(''))
     b.onclick=()=>show(key)
     find('.cast-tabs').append(b)
   }
+  function caption(){
+    if(!current)return
+    const c=casts[current]
+    find('h2').textContent=c.actor+(selection&&!c.solo?' · '+c.title:(c.solo?' · ':'　×　')+c.name)
+    const heading=classic?tr('旧版','Classic'):tr('手办展台','Figures')
+    find('small').textContent='Orca　/　'+heading+'　'+String(order.indexOf(current)+1).padStart(2,'0')+' / '+order.length
+    edition.textContent=classic?tr('看新版','Show current'):tr('看旧版','Show classic')
+  }
+  const release=spokenBy(()=>{
+    for(const [key,row] of Object.entries(lineup(manifest))){
+      for(const field of ['actor','name','title','steps'])casts[key][field]=tr(row[field].zh,row[field].en)
+    }
+    const label=(el,cn,en)=>el.setAttribute('aria-label',tr(cn,en))
+    label(shell,'手办展台 · 动作演示','Figures and moves')
+    label(find('.plinth-motion'),'拖动旋转手办，滚轮缩放','Drag to rotate. Scroll to zoom.')
+    label(find('.catalogs'),'手办分类','Collections')
+    label(find('.prev'),'上一组','Previous pair')
+    label(find('.next'),'下一组','Next pair')
+    label(tabs,'切换搭档','Select a pair')
+    label(slider,'动作进度','Playback position')
+    label(events,'技能演示','Preview a move')
+    label(find('.reset'),'恢复初始视角','Reset view')
+    find('.reset').title=find('.reset').getAttribute('aria-label')
+    find('.back').firstChild.textContent=tr('回'+house.place,'Back to office')+' '
+    find('[data-kind=crews]').textContent=tr('成员搭档','Pairs')
+    find('[data-kind=pets]').textContent=tr('模型伙伴','Model pets')
+    const helpers=find('.catalogs button:not([data-kind])')
+    if(helpers)helpers.textContent=tr('助手小人','Helper figures')
+    for(const b of events.children)b.textContent=kinds[b.dataset.event]||tr('派助手','Dispatch')
+    for(const b of tabs.children){
+      const c=casts[b.dataset.cast]
+      b.lastChild.textContent=c.actor
+      b.title=c.title+' · '+c.name
+    }
+    caption()
+    const phase=canvas.dataset.phase
+    hasPaused=null
+    delete canvas.dataset.phase
+    if(current&&phase)paint(current,Number(slider.value)/1000,phase,stand.paused)
+  })
   launch.onclick=()=>show(last.crews,false)
   find('.back').onclick=hide
   find('.reset').onclick=()=>stand.home()
@@ -214,7 +247,7 @@ function mount({lineup,plinth},launch,renderer,source,manifest,canvas,redraw,bef
   glass.ondblclick=()=>stand.home()
   glass.addEventListener('wheel',e=>{e.preventDefault();stand.scale(e.deltaY)},{passive:false})
   return Object.assign(stand,{show,hide,destroy(){
-    ++ticket;stand.close();shell.remove()
+    ++ticket;release();stand.close();shell.remove()
     window.removeEventListener('keydown',keydown)
   }})
 }

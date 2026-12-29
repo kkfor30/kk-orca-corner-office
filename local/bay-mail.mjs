@@ -8,7 +8,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const home = { win32: process.env.APPDATA ?? '', darwin: join(homedir(), 'Library/Application Support') }[process.platform] ?? process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config')
-export const DB = join(home, 'orca', 'orchestration.db')
+export const orcaData = home && join(home, 'orca')
+export const DB = join(orcaData || 'orca', 'orchestration.db')
 export const QUESTION_SECONDS = 900
 
 // Every column this file may touch.

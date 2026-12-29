@@ -5,12 +5,12 @@ import { chime } from './chime.mjs'
 const restricted = (p) => !!p.private
 const canAssign = (p) => !restricted(p) && !p.unknown && !p.offline && !p.paused
 const message = {
-  accepted: '已送到聊天',
-  sent: '之前已送到聊天，没有重复发送',
-  unknown: '结果不明，请到聊天核对，未自动重发',
-  pending: '正在投递，请勿重复发送',
-  unavailable: '暂时无法投递，未发送',
-  invalid: '请检查收件人和内容',
+  accepted: ['已送到聊天', 'Sent to chat'],
+  sent: ['之前已送到聊天，没有重复发送', 'Already sent. No duplicate was sent.'],
+  unknown: ['结果不明，请到聊天核对，未自动重发', 'Check the chat. Delivery is uncertain and will not be retried.'],
+  pending: ['正在投递，请勿重复发送', 'Sending. Please wait.'],
+  unavailable: ['暂时无法投递，未发送', 'Could not deliver. Nothing was sent.'],
+  invalid: ['请检查收件人和内容', 'Check the recipient and message.'],
 }
 export function rollPanel({ el, button, tr, portrait, people, state, request, stage, notify, review, received, helperLink }) {
   const desktop = !!document.documentElement.dataset.desktop
@@ -46,7 +46,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       return
     }
     if (editor?.node.querySelector('textarea')?.value.trim()) {
-      notify('请先发出或取消正在写的内容')
+      notify(tr('请先发出或取消正在写的内容', 'Send or cancel your draft first.'))
       editor.node.querySelector('textarea').focus()
       return
     }
@@ -60,24 +60,24 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     const draft = (editor = { node, id: p.id, busy: false })
     input.rows = 2
     input.maxLength = 1000
-    input.placeholder = '给' + p.name + '派一句话'
+    input.placeholder = tr('给' + p.name + '派一句话', 'Give ' + p.name + ' a task')
     input.setAttribute('aria-label', input.placeholder)
-    const cancel = button('取消', () => {
+    const cancel = button(tr('取消', 'Cancel'), () => {
       node.remove()
       editor = null
     })
     const send = button(
-      '发出',
+      tr('发出', 'Send'),
       async () => {
         const text = input.value.trim(),
           recipient = people().find((m) => m.id === p.id)
         if (!text || draft.busy || !recipient || !canAssign(recipient)) return
         dismiss.disabled = draft.busy = true
         send.disabled = cancel.disabled = input.disabled = true
-        receipt.textContent = '投递中…'
+        receipt.textContent = tr('投递中…', 'Sending…')
         const status = await request('assign', { id: p.id, text, requestId }).catch(() => 'unknown')
         dismiss.disabled = draft.busy = false
-        receipt.textContent = message[status] ?? message.unknown
+        receipt.textContent = tr(...(message[status] ?? message.unknown))
         if (status === 'invalid' || status === 'unavailable') {
           send.disabled = cancel.disabled = input.disabled = false
           return
@@ -90,7 +90,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
         action.disabled = true
         editor = null
         if (status === 'accepted' || status === 'sent') {
-          action.textContent = '已交代'
+          action.textContent = tr('已交代', 'Sent')
           if (status === 'accepted') received(p.id, origin)
         }
       },
@@ -114,7 +114,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       duty(p) === 'idle' && !restricted(p) ? (details.get(p.id)?.planned ? 0 : 1) : canAssign(p) ? 2 : 3
     const rows = bots.sort((a, b) => rank(a) - rank(b) || (elapsed(b, now) ?? -1) - (elapsed(a, now) ?? -1))
     const free = rows.filter((p) => duty(p) === 'idle').length
-    subtitle.textContent = rows.length + ' 位成员 · ' + free + ' 位空闲' + (desktop ? '' : ' · 网页只读')
+    subtitle.textContent = tr(rows.length + ' 位成员 · ' + free + ' 位空闲' + (desktop ? '' : ' · 网页只读'), rows.length + (rows.length===1?' member':' members') + ' · ' + free + ' idle' + (desktop ? '' : ' · Read only'))
     const cache = new Map([...list.children].map((r) => [r.dataset.id, r]))
     for (const [i, p] of rows.entries()) {
       const data = details.get(p.id)
@@ -124,8 +124,8 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
         row.dataset.id = p.id
         row.append(portrait(p.model, 36), el('div', '', 'roll-words'))
         if (desktop && !restricted(p)) {
-          row.append(button('派一句话', () => compose(p, row), 'roll-write'))
-          row.append(button('去确认', () => {
+          row.append(button(tr('派一句话', 'Assign'), () => compose(p, row), 'roll-write'))
+          row.append(button(tr('去确认', 'Review'), () => {
             if (editor?.busy) return
             review(p.id)
           }, 'roll-review'))
@@ -136,11 +136,11 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       const status = el('span', idleText(p, now) || state(p), 'roll-state')
       row.dataset.duty = duty(p)
       words.replaceChildren(name, status)
-      if (restricted(p)) words.append(el('small', '在 '+called(p.computer??p.host)+' 上查看'))
+      if (restricted(p)) words.append(el('small', tr('在 '+called(p.computer??p.host)+' 上查看', 'View on '+called(p.computer??p.host))))
       else if (desktop && canAssign(p)) {
         const info = [
-          data?.done ? '上次完成 · ' + data.done : '',
-          data?.planned ? '计划中 ' + data.planned + ' 项' : '',
+          data?.done ? tr('上次完成 · ', 'Last done · ') + data.done : '',
+          data?.planned ? tr('计划中 ' + data.planned + ' 项', data.planned + ' planned') : '',
         ]
           .filter(Boolean)
           .join('　')

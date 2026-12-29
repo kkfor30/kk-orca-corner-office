@@ -22,7 +22,7 @@ import { gathering } from './bay-gather.mjs'
 import { watchMail } from './bay-dialogue.mjs'
 import { layered } from './still.mjs'
 import { lanternTurn, mayTurn } from './lantern-turn.mjs'
-import { repaint } from './models.mjs'
+import { model as loadOutfit, repaint } from './models.mjs'
 import { clarity, STEPS } from './clarity.mjs'
 import { navigator, assignDesks, floorY, SHADOW_DEPTH } from './plan.mjs'
 import { angle, axes, choosePlan, dot, framePlan, layouts, limitBay, officeAngle, officeFrame, shapeOf } from './panel-shape.mjs'
@@ -1284,7 +1284,7 @@ export function stage(
   let resumePending=document.hidden,lastActive=Date.now()
   const reconnect = () => { resumePending = true }
   addEventListener('tide-reconnected', reconnect)
-  function show(list,nextScope='all|',signal=null,reported=list,floor=list,fresh=true,stats,events=null,welcome=false) {
+  function show(list,nextScope='all|',signal=null,reported=list,floor=list,fresh=true,stats,events=null,welcome=false,outfit) {
     if (visiting !== welcome) addresses = undefined
     visiting = welcome
     summary=stats
@@ -1370,7 +1370,10 @@ export function stage(
         if(p.model.id!==a.p.model.id||p.model.personal&&p.model.file!==a.p.model.file){
           calls.finish(a)
           outfits = true
-          a.dress(p.model)
+          if (outfit?.id === id && outfit.spec.id === p.model.id && outfit.spec.file === p.model.file) {
+            a.dress(p.model, outfit.mesh)
+            outfit.mesh = null
+          } else a.dress(p.model)
         }
         continue
       }
@@ -1440,6 +1443,27 @@ export function stage(
     dirty = true
     schedule()
   }
+  async function prepareBody(body) {
+    if (closed || lost) throw Error('Scene unavailable')
+    layers.prepare(body)
+    await renderer.compileAsync(body, camera, scene)
+    if (closed || lost) throw Error('Scene unavailable')
+    body.traverse(o => {
+      if (o.isMesh && o.material.map) renderer.initTexture(o.material.map)
+    })
+  }
+  // A fallback can stand in at arrival, but must not become a saved outfit.
+  async function prepareOutfit(id, spec) {
+    const mesh = await loadOutfit(spec, manifest)
+    try {
+      if (spec.file && !mesh.file) throw Error('Outfit unavailable')
+      await prepareBody(mesh.body)
+      return { id, spec, mesh }
+    } catch (error) {
+      mesh.dispose()
+      throw error
+    }
+  }
   function enter(p) {
     const a = person(scene, manifest, p, () => {
       a.mesh.warm(light)
@@ -1449,14 +1473,7 @@ export function stage(
       renderer.shadowMap.needsUpdate = true
       ready()
       schedule()
-    }, async body => {
-      // Keep the old body on its anchor while the GPU prepares the new one.
-      layers.prepare(body)
-      await renderer.compileAsync(body, camera, scene)
-      if (!closed && !lost) body.traverse(o => {
-        if (o.isMesh && o.material.map) renderer.initTexture(o.material.map)
-      })
-    })
+    }, prepareBody)
     a.arrival = p.justStarted===true
     delete p.justStarted
     a.pin = document.createElement('div')
@@ -2299,7 +2316,7 @@ export function stage(
     renderer.forceContextLoss()
   }
   return {
-    show,
+    show, prepareOutfit,
     warmBottle,
     warmFestival,
     get bottleMotion(){return !manual && !reduced.matches && shown()},

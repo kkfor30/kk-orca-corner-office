@@ -1563,4 +1563,6 @@ header #tools #wide[aria-expanded=true]{color:white}
 .seat-default{display:block;margin:1px auto 0;font-weight:400}
 .seat-offer{position:fixed;bottom:54px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--ink);box-shadow:var(--shade);padding:12px 12px 2px;border-radius:15px;width:min(310px,90vw);font-size:13px;text-align:center;z-index:8}
 .seating :focus-visible,.seat-offer button:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
-body:has(main.loading,.seating[open]) .seat-offer{display:none}
+body.on-plinth .seat-offer,
+body:has(main.loading,.seating[open],.pop[data-open=true]:not(#toast),#confirm[open],#roll[open],#skill-preview:not([hidden]),#bay-board:not([hidden]),.spyglass) .seat-offer{display:none}
+.skin[aria-busy=true]{cursor:progress;opacity:.68}

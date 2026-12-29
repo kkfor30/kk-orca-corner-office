@@ -23,7 +23,7 @@ const saved = {
   theme: themeOf(stored.theme).id,
   lang: LANGS.includes(stored.lang) ? stored.lang : setup.language,
   scene: savedScene(stored.scene),
-  skins: { ...stored.skins },
+  skins: { ...stored.skins }, pairs: { ...stored.pairs },
   seating:stored.seating||{},
   cast: stored.cast,
   tokens: stored.tokens,
@@ -57,7 +57,7 @@ function seating(){
 }
 const snapshot = () => ({
   seating:seating(),
-  people: team.people.map(({ link, ...p }) => ({ ...p, ...(local && {canOpen:false}), skin: saved.skins[p.id] ?? '' })),
+  people: team.people.map(({ link, ...p }) => ({ ...p, ...(local && {canOpen:false}), pair:saved.pairs[p.id], skin: saved.skins[p.id] ?? '' })),
   busy: team.people.filter((p) => p.busy).length,
   asks: team.people.reduce((n, p) => n + p.asks, 0),
   partial: team.lost.length > 0,
@@ -135,10 +135,12 @@ const answers = {
     changed()
     return true
   },
-  'office.skin': ({ id, skin }) => {
+  'office.skin': ({ id, skin, pair }) => {
     if (!team?.people.some((p) => p.id === id)) throw Error('Unknown member')
     if (skin) saved.skins[id] = skin
     else delete saved.skins[id]
+    if (skin && pair) saved.pairs[id] = pair
+    else delete saved.pairs[id]
     changed()
     return snapshot()
   },

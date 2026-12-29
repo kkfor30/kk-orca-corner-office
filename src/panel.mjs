@@ -515,6 +515,7 @@ function wardrobe(id) {
 }
 /** The card says what the last snapshot says. The rack is only hung again when the choice in
  * it changes, so a status that ticks over neither scrolls it nor takes the focus. */
+const fittings = new Map()
 let hung = ''
 function fillCard() {
   const id = shown, p = lookup(id)
@@ -598,28 +599,44 @@ function fillCard() {
   rack(tr('模型伙伴','Model pets'),tiled(groups.partners))
   rack(tr('通用岗位', 'Specialists'),tiled(groups.roles))
   async function choose(value) {
-    const mark = (v) =>
-      racks
-        .querySelectorAll('.skin')
-        .forEach((b) => b.setAttribute('aria-checked', b.dataset.skin === v))
-    const before = racks.querySelector('[aria-checked=true]')?.dataset.skin ?? ''
-    if (value === before) return
-    mark(value)
-    content.querySelector('.who .portrait').src = portrait(manifest.models.find((m) => m.id === value) ?? auto, 60).src
+    const person = lookup(id)
+    if (!person || (value === (person.skin || '') && !fittings.has(id))) return
+    const ticket = {}
+    fittings.set(id, ticket)
+    const latest = () => fittings.get(id) === ticket
+    const spec = value ? selectedSkin(manifest.models, value) : auto
+    const pair = spec?.pack === 'roles' && !house.fixedRoles ? manifest.skills[identity(person)]?.lead : undefined
+    const tile = [...racks.querySelectorAll('.skin')].find(b => b.dataset.skin === value)
+    tile?.setAttribute('aria-busy','true')
+    card.querySelector('.skin-feedback')?.remove()
+    let prepared
     try {
-      await host.plugin.request('office.skin', { id, skin: value })
-      await refresh()
-      notify(tr('已换外观，身份和技能不变','Look changed. Identity and skills stay the same.'))
+      prepared = await office.prepareOutfit(id, spec)
+      if (!latest() || !lookup(id)) return
+      const saved = await host.plugin.request('office.skin', { id, skin: value, ...(pair && {pair}) })
+      if (!latest()) return
+      // Consume the prepared mesh together with its acknowledged roster.
+      snapshot = saved
+      lastText = JSON.stringify(saved)
+      render(false, prepared)
+      const result = tr('已换外观','Look updated')
+      notify(result)
       if(shown===id){
-        const message=el('p',tr('已换外观，身份和技能不变','Look changed. Identity and skills stay the same.'),'skin-feedback')
+        const message=el('p',result,'skin-feedback')
         message.setAttribute('role','status')
         card.querySelector('.skin-feedback')?.remove()
         card.append(message)
         setTimeout(()=>message.remove(),2800)
       }
     } catch {
-      if (shown) fillCard()
-      notify(tr('保存失败', 'Save failed'))
+      if (!latest()) return
+      if (shown === id) fillCard()
+      notify(prepared ? tr('保存失败，请重试','Could not save. Try again.') :
+        tr('形象加载失败，保留原外观。点同一格重试','Could not load this look. Select the same tile to retry.'))
+    } finally {
+      prepared?.mesh?.dispose()
+      if (latest()) fittings.delete(id)
+      tile?.removeAttribute('aria-busy')
     }
   }
   const restore = content.contains(document.activeElement) && document.activeElement.matches('.skin')
@@ -1328,7 +1345,7 @@ function missing(absent,why) {
   return tr('读不到这台电脑上的 Orca，请确认它开着','Cannot reach Orca on this computer. Is it running?')
 }
 /** `fresh` marks a snapshot that has just come in, as opposed to a repaint of the last. */
-function render(fresh = false) {
+function render(fresh = false, prepared) {
   if (!snapshot) return
   speak(snapshot.lang)
   applySeating(snapshot.seating)
@@ -1376,7 +1393,7 @@ function render(fresh = false) {
   // Keep the final status envelope even after a completed helper leaves
   // the floor. A missing member on its own never proves completion.
   const stats=totals()
-  office.show(visible,district+'|'+focusState,signal,people,members,fresh===true,stats,snapshot.eventsAvailable===true?snapshot.events:null,visit.empty || visit.active)
+  office.show(visible,district+'|'+focusState,signal,people,members,fresh===true,stats,snapshot.eventsAvailable===true?snapshot.events:null,visit.empty || visit.active, prepared)
   threads.refresh()
   inbox.update()
   roll.update()

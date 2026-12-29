@@ -1720,7 +1720,7 @@
    "desk": "server",
    "seat": "lounge",
    "name": "运维",
-   "en": "tender",
+   "en": "Tender",
    "collection": "general",
    "file": "casts/roles/models/ops.gltf",
    "portrait": "casts/roles/portraits/ops.webp",

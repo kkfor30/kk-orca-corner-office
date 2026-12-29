@@ -42,7 +42,7 @@ function listen(server, port) {
 async function file(path,res) {
   if(path==='/src/wide.html'){
     const html=(await readFile(new URL('../src/wide.html',import.meta.url),'utf8'))
-      .replace('<head>','<head><script src="/local/browser-client.js"></script>')
+      .replace('<head>','<head><link rel="icon" href="/assets/store/icon.webp"><script src="/local/browser-client.js"></script>')
       .replace('<script type="module" src="./view.mjs"></script>','')
     return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html)
   }
