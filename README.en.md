@@ -18,6 +18,14 @@ orca plugin install kkfor30/kk-orca-corner-office
 
 Requires Orca Desktop `1.4.315+`. Follow the terminal prompt to approve access on first install, then open **Corner Office** in Orca’s right sidebar.
 
+### Manual update (GitHub installs only)
+
+Only needed later when upgrading an existing GitHub install—first-time installs do not need to run this:
+
+```sh
+orca plugin update kkfor30.kk-corner-office
+```
+
 ## Live status, handoffs & reviews
 
 <p align="center">

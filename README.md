@@ -18,6 +18,14 @@ orca plugin install kkfor30/kk-orca-corner-office
 
 需要 Orca 桌面版 `1.4.315+`；首次安装按终端提示确认授权，装好后在 Orca 右侧栏打开 **Corner Office**。
 
+### 手动更新（仅已从 GitHub 安装的版本）
+
+已通过上方命令安装过、日后需要升级到最新版本时再运行；新用户首次安装无需执行：
+
+```sh
+orca plugin update kkfor30.kk-corner-office
+```
+
 ## 实时状态、协作流向与待确认处理
 
 <p align="center">
