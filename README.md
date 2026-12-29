@@ -4,6 +4,11 @@
 
 <p align="center">简体中文 · <a href="README.en.md">English</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/figures.zh-CN.md">形象图鉴</a></p>
 
+<p align="center">
+  <a href="https://kkfor30.github.io/kk-orca-corner-office/"><strong>▶ 在线试玩 3D 海湾办公室</strong></a><br>
+  <sub>无需安装，浏览器直接打开，内置模拟团队。</sub>
+</p>
+
 **Corner Office** 是面向 [Orca](https://github.com/stablyai/orca) 桌面版（`1.4.315+`）的 3D 海湾办公室插件。同时运行多个 Bot 和它们派出的助手时，它把团队的实时工作状态、任务交接与待确认事项统一放进两层办公场景，方便随时掌握谁在忙、谁空闲、谁在等你拍板，并直接在面板里回复决策、派发任务或发消息。插件默认驻留在 Orca 右侧栏，支持 `Ctrl+Shift+X`（macOS `⌘⇧X`）展开宽屏、配对多台电脑分楼层查看，以及不依赖 3D 的简洁视图。
 
 https://github.com/user-attachments/assets/5fe251d0-7291-45c7-8a71-1627cb85b366

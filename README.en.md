@@ -4,6 +4,11 @@
 
 <p align="center"><a href="README.md">简体中文</a> · English · <a href="docs/guide.md">User guide</a> · <a href="docs/figures.md">Figure gallery</a></p>
 
+<p align="center">
+  <a href="https://kkfor30.github.io/kk-orca-corner-office/"><strong>▶ Try the live 3D demo</strong></a><br>
+  <sub>No install needed. Runs in your browser with a simulated team.</sub>
+</p>
+
 **Corner Office** is a 3D coastal office plugin for [Orca](https://github.com/stablyai/orca) Desktop (`1.4.315+`). When you run multiple Bots and their dispatched helper agents, it puts live work status, task handoffs, and pending decisions into one two-story workspace—so you can see who is busy, who is idle, and who needs your input, then confirm decisions, assign tasks, or send chat messages without leaving the panel. It lives in Orca’s right sidebar, expands to wide view with `⌘⇧X` (`Ctrl+Shift+X`), supports paired multi-PC floors, and includes a non-3D Simple view.
 
 https://github.com/user-attachments/assets/5fe251d0-7291-45c7-8a71-1627cb85b366
