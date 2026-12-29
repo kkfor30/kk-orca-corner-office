@@ -1,0 +1,360 @@
+{
+  "format": 1,
+  "id": "buddies",
+  "name": {
+    "zh": "通用伙伴",
+    "en": "Buddies"
+  },
+  "author": "kkfor30",
+  "license": "MIT",
+  "origin": "original",
+  "needs": [
+    "wild"
+  ],
+  "shelf": "buddy",
+  "figures": [
+    {
+      "lead": {
+        "id": "buddy-coral",
+        "name": {
+          "zh": "橘壳寄居蟹",
+          "en": "Hermit"
+        },
+        "file": "models/buddy-coral.gltf",
+        "portrait": "portraits/buddy-coral.webp",
+        "height": 1.52,
+        "color": "#ff8146",
+        "rig": "buddy",
+        "gait": "scuttle"
+      },
+      "helperId": "call-rudder",
+      "skill": {
+        "motion": "claw",
+        "name": {
+          "zh": "巧手机修",
+          "en": "Quick repair"
+        },
+        "steps": {
+          "zh": [
+            "转动齿轮",
+            "打开钳臂",
+            "横移检修",
+            "归拢钳臂",
+            "关机"
+          ],
+          "en": [
+            "Turn the gear",
+            "Open the claws",
+            "Inspect sideways",
+            "Fold the claws",
+            "Power down"
+          ]
+        }
+      },
+      "desk": "arm",
+      "seat": "lounge",
+      "engine": "claude",
+      "stage": {
+        "ink": "#632838",
+        "rim": "#ffb651",
+        "floor": "#f5e2c8",
+        "paper": "#bb7974",
+        "glow": "#fff1cf"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-capsule",
+        "name": {
+          "zh": "潜航终端",
+          "en": "Diver"
+        },
+        "file": "models/buddy-capsule.gltf",
+        "portrait": "portraits/buddy-capsule.webp",
+        "height": 1.52,
+        "color": "#3f86e8",
+        "rig": "buddy",
+        "gait": "hover"
+      },
+      "helperId": "call-orca",
+      "skill": {
+        "motion": "bubble",
+        "name": {
+          "zh": "吹出气泡",
+          "en": "Blow a bubble"
+        },
+        "steps": {
+          "zh": [
+            "换气",
+            "吹出气泡",
+            "脉动巡游",
+            "沉入水滴",
+            "浮出水面"
+          ],
+          "en": [
+            "Take a breath",
+            "Blow a bubble",
+            "Drift and pulse",
+            "Sink into a drop",
+            "Surface"
+          ]
+        }
+      },
+      "desk": "globe",
+      "seat": "lounge",
+      "engine": "codex",
+      "stage": {
+        "ink": "#154655",
+        "rim": "#58e2f9",
+        "floor": "#d7eaec",
+        "paper": "#5e9eb6",
+        "glow": "#e9fbf0"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-spectra",
+        "name": {
+          "zh": "星绒蛾",
+          "en": "Moth"
+        },
+        "file": "models/buddy-spectra.gltf",
+        "portrait": "portraits/buddy-spectra.webp",
+        "height": 1.66,
+        "color": "#a2a0ee",
+        "rig": "buddy",
+        "gait": "flutter"
+      },
+      "helperId": "call-star",
+      "skill": {
+        "motion": "orbit",
+        "name": {
+          "zh": "点亮星图",
+          "en": "Chart the stars"
+        },
+        "steps": {
+          "zh": [
+            "展翼",
+            "星环展开",
+            "校准星位",
+            "合环",
+            "收回胸前"
+          ],
+          "en": [
+            "Spread the wings",
+            "Open the ring",
+            "Align the stars",
+            "Close the ring",
+            "Tuck it away"
+          ]
+        }
+      },
+      "desk": "globe",
+      "seat": "lounge",
+      "engine": "gemini",
+      "stage": {
+        "ink": "#552532",
+        "rim": "#f45d4f",
+        "floor": "#e8dce0",
+        "paper": "#ad7889",
+        "glow": "#ffedda"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-azure",
+        "name": {
+          "zh": "小蓝鲸",
+          "en": "Little whale"
+        },
+        "file": "models/buddy-azure.gltf",
+        "portrait": "portraits/buddy-azure.webp",
+        "height": 1.46,
+        "color": "#3468ed",
+        "rig": "buddy",
+        "gait": "glide"
+      },
+      "helperId": "call-polar",
+      "skill": {
+        "motion": "sail",
+        "name": {
+          "zh": "扬帆起航",
+          "en": "Set sail"
+        },
+        "steps": {
+          "zh": [
+            "托起罗盘",
+            "升帆",
+            "巡航",
+            "驶回",
+            "落帆"
+          ],
+          "en": [
+            "Check the compass",
+            "Raise the sail",
+            "Cruise",
+            "Head home",
+            "Furl"
+          ]
+        }
+      },
+      "desk": "books",
+      "seat": "lounge",
+      "engine": "deepseek",
+      "stage": {
+        "ink": "#173654",
+        "rim": "#f4c368",
+        "floor": "#d1dfea",
+        "paper": "#749ab3",
+        "glow": "#efeefa"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-anti",
+        "name": {
+          "zh": "零重力飞鱼",
+          "en": "Flying fish"
+        },
+        "file": "models/buddy-anti.gltf",
+        "portrait": "portraits/buddy-anti.webp",
+        "height": 1.08,
+        "color": "#6659e5",
+        "rig": "buddy",
+        "gait": "soar"
+      },
+      "helperId": "call-surf",
+      "skill": {
+        "motion": "sonar",
+        "name": {
+          "zh": "回响探测",
+          "en": "Echo sounding"
+        },
+        "steps": {
+          "zh": [
+            "抬鳍",
+            "破浪",
+            "展翼探测",
+            "滑翔折返",
+            "收声"
+          ],
+          "en": [
+            "Raise a fin",
+            "Break the wave",
+            "Sweep the bay",
+            "Glide back",
+            "Go quiet"
+          ]
+        }
+      },
+      "desk": "server",
+      "seat": "lounge",
+      "engine": "antigravity",
+      "stage": {
+        "ink": "#174631",
+        "rim": "#ecc054",
+        "floor": "#cee6df",
+        "paper": "#65a488",
+        "glow": "#fff9c9"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-kimi",
+        "name": {
+          "zh": "月兔",
+          "en": "Moon rabbit"
+        },
+        "file": "models/buddy-kimi.gltf",
+        "portrait": "portraits/buddy-kimi.webp",
+        "height": 1.67,
+        "color": "#193849",
+        "rig": "buddy",
+        "gait": "march"
+      },
+      "helperId": "call-beat",
+      "skill": {
+        "motion": "drum",
+        "name": {
+          "zh": "小鼓开场",
+          "en": "Drum roll"
+        },
+        "steps": {
+          "zh": [
+            "抬爪",
+            "两次弹跳",
+            "踏拍",
+            "翻滚回弹",
+            "收鼓"
+          ],
+          "en": [
+            "Lift a paw",
+            "Two bounces",
+            "Keep the beat",
+            "Roll back",
+            "Rest"
+          ]
+        }
+      },
+      "desk": "server",
+      "seat": "lounge",
+      "engine": "kimi",
+      "stage": {
+        "ink": "#49334c",
+        "rim": "#ffc268",
+        "floor": "#efe2d3",
+        "paper": "#d69b76",
+        "glow": "#fff0c6"
+      }
+    },
+    {
+      "lead": {
+        "id": "buddy-open",
+        "name": {
+          "zh": "方糖机",
+          "en": "Sugar cube"
+        },
+        "file": "models/buddy-open.gltf",
+        "portrait": "portraits/buddy-open.webp",
+        "height": 1.49,
+        "color": "#424356",
+        "rig": "buddy",
+        "gait": "march"
+      },
+      "helperId": "call-cargo",
+      "skill": {
+        "motion": "freight",
+        "name": {
+          "zh": "稳稳装运",
+          "en": "Special delivery"
+        },
+        "steps": {
+          "zh": [
+            "抬手",
+            "放下包裹",
+            "搬运",
+            "倒车归位",
+            "收工"
+          ],
+          "en": [
+            "Raise a claw",
+            "Set down the parcel",
+            "Carry",
+            "Back into place",
+            "Done"
+          ]
+        }
+      },
+      "desk": "parcel",
+      "seat": "lounge",
+      "engine": "opencode",
+      "stage": {
+        "ink": "#153953",
+        "rim": "#60e2db",
+        "floor": "#d7ebef",
+        "paper": "#68a5b4",
+        "glow": "#eefdfa"
+      }
+    }
+  ]
+}

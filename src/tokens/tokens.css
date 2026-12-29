@@ -1,0 +1,167 @@
+#menu.theme {
+  max-height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #528c8b66 transparent;
+}
+#menu.theme .token-picker {
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+:is(#roll, #confirm) .helper-link {
+  min-height: 29px;
+  padding: 5px 8px;
+  border: 1px solid var(--edge);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--green);
+  white-space: nowrap;
+  border-radius: 16px;
+}
+:is(#roll, #confirm) .helper-link:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+@media (max-width: 440px) {
+  :is(#roll, #confirm) .helper-link { font-size: 11px; padding: 4px 6px; }
+  #roll .roll-head { gap: 6px; padding-inline: 10px; }
+}
+#slip .group-helpers {
+  font-size: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  margin-left: auto;
+  margin-right: 5px;
+}
+#slip .group-helpers[aria-pressed='true'] {
+  color: white;
+  background: #14646c;
+}
+#slip .helper-owner {
+  font-size: 12px;
+  border-left: 4px solid;
+  margin: 7px 3px 0;
+  padding: 2px 8px;
+}
+
+.token-picker .dial-head {
+  align-items: center;
+  padding: 0 1px 7px 4px;
+}
+.token-picker select {
+  max-width: 56%;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 5px 8px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.token-picker option {
+  background: var(--base);
+}
+.token-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.token-options button,
+.token-picker .token-mode {
+  background: var(--soft);
+  padding: 4px 1px;
+  font-size: 12px;
+  gap: 2px;
+  border: 1px solid transparent;
+}
+.token-picker .token-mode {
+  width: 100%;
+  margin: 5px auto;
+}
+.token-picker button[aria-pressed='true'] {
+  border-color: #38b7a4;
+  background: #1aa59d1a;
+  color: var(--green);
+  font-weight: 700;
+}
+.token-picker button:hover {
+  border-color: #38b7a4;
+}
+.token-picker small {
+  display: block;
+  text-align: center;
+  color: var(--text);
+}
+.token-dialog {
+  width: min(345px, 96vw);
+  background: var(--card);
+  color: var(--ink);
+  border: none;
+  border-radius: 22px;
+  padding: 18px;
+}
+.token-dialog::backdrop {
+  background: #08253577;
+}
+.token-dialog > button {
+  display: flex;
+  margin: 13px auto 0;
+  border-radius: 20px;
+  background: #145364;
+  color: white;
+  width: 100%;
+}
+#plinth .catalogs button {
+  padding-inline: clamp(6px, 2vw, 14px);
+}
+@media (max-width: 340px) {
+  .token-options button {
+    flex-direction: column;
+  }
+}
+
+/* The projected counter is only a few dozen pixels across in the overview. */
+.hot[data-act='handoff'] {
+  container-type: inline-size;
+}
+.hot[data-act='handoff'] .counter-total {
+  display: none;
+}
+@container (width < 190px) {
+  .hot[data-act='handoff'] .counter-total:not(:empty) {
+    display: flex;
+    position: absolute;
+    bottom: 34%;
+    left: 50%;
+    transform: translateX(-50%);
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 12px;
+    color: #f5fffc;
+    background: #103a4bf5;
+    border: 1px solid #91ece3;
+    box-shadow: 0 2px 5px #18385044;
+    font:
+      650 11px/1.15 'Microsoft YaHei',
+      sans-serif;
+  }
+}
+.counter-total b {
+  color: #a5f4e9;
+}
+.counter-total i {
+  font: 700 12px/15px Arial;
+  border-radius: 9px;
+  color: #122f41;
+  width: 15px;
+  height: 15px;
+  text-align: center;
+}
+.counter-total i[data-tone='ask'] {
+  background: #ffad33;
+}
+.counter-total i[data-tone='failed'] {
+  background: #ff6786;
+}

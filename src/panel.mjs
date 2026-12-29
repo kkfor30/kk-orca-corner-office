@@ -1,0 +1,1614 @@
+import {makeFigure} from './make-figure.mjs'
+import {portraitURL,collection} from './personal.mjs'
+import { seating } from './seating.mjs'
+import { storageKey } from './storage-key.mjs'
+import { house, settle, applySeating, decks, called, shorten, envWarning } from './house.mjs'
+import { arrive, translate } from './roster.mjs'
+import { zone, updateDistricts } from './topbar.mjs'
+import { chooseView, lostView } from './view.mjs'
+import { bottleBox } from './bottles.mjs'
+import { welcome } from './welcome.mjs'
+import { navigation } from './jump.mjs'
+import { connection } from './connection.mjs'
+import { tokenPicker, installStandPicker } from './tokens/picker.mjs'
+import { styleOf } from './tokens/preferences.mjs'
+import { handoffRows, groupRows } from './tokens/board.mjs'
+import { interactions } from './bay-dialogue.mjs'
+import { rollPanel } from './roll.mjs'
+import { chime } from './chime.mjs'
+import { confirmPanel } from './confirm.mjs'
+import { withHelpers, related, threadOverlay } from './relations.mjs'
+import { identity, outfit, familyOf, learn, memory } from './identity.mjs'
+import { registry } from './models.mjs'
+import { stage } from './stage.mjs'
+import { tally, unknown, recentSample } from './presence.mjs'
+import { places, idleText, duty } from './whereabouts.mjs'
+import { assignModels, selectedSkin, onSite, skinGroups } from './registry.mjs'
+import { windowShape } from './panel-shape.mjs'
+import { browserButton } from './browser-button.mjs'
+import { themeOf } from './themes.mjs'
+import { TIMES, FESTIVALS, SHAPES, moment, tidy } from './calendar.mjs'
+import { LANGS, spoken } from './language.mjs'
+const $ = (s) => document.querySelector(s)
+const host = window.cornerDemo
+// Newer host bridges expose document on panels too. The two entry points identify their own view.
+const sidebar = document.documentElement.dataset.view !== 'wide'
+const locale = host?.locale || navigator.language
+let chinese = spoken('auto', locale) === 'zh'
+const tr = (cn, en) => (chinese ? cn : en)
+const icons = {
+  skin: 'M8 3 3 6.5 5 11l2.500-1V21h9V10l2.500 1 2-4.500L16 3a4 4 0 0 1-8 0Z',
+  close: 'M6 6l12 12M6 18 18 6',
+  wide: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  go: 'M7 17 17 7M9 7h8v8',
+  next: 'M9.500 6l6 6-6 6',
+  bottle:
+    'M10 3h4M10.500 3v4L8 10.300V19a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-8.700L13.500 7V3M8 14.800c1.300-1.100 2.700-1.100 4 0s2.700 1.100 4 0',
+  skill: 'M11 4l2 5.500 5.500 2-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2ZM19 3v4M17 5h4M19 17v3M17.500 18.500h3',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  roster:
+    'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.300M18 14.500c2 .8 3.200 2.700 3.500 5.500',
+  theme:
+    'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.700-2.200-.4-1.500.5-2.800 2.100-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10ZM7.500 12.500v.01M9.500 8v.01M14.500 7.500v.01',
+  treats:
+    'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S9 2.500 12 7ZM12 7c3 0 5-1 5-2.500S15 2.500 12 7Z',
+}
+function el(tag, text, css) {
+  const e = document.createElement(tag)
+  if (text) e.textContent = text
+  if (css) e.className = css
+  return e
+}
+const svg = (icon) =>
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  icons[icon] +
+  '"/></svg>'
+function control(id, icon, title, show = false) {
+  const b = $('#' + id)
+  b.title = title
+  b.setAttribute('aria-label', title)
+  b.innerHTML = svg(icon)
+  if (show) b.append(el('span', title))
+  b.dataset.icon = icon
+  return b
+}
+function button(label, action, css) {
+  const b = el('button', label, css)
+  b.onclick = action
+  return b
+}
+// Every layer opens and closes the same way: CSS animates `data-open`, and
+// `inert` keeps the closing one out of reach.
+function open(node, on) {
+  node.dataset.open = on
+  node.inert = !on
+}
+// What a screen, the hand-off counter or a slip on a desk has to say.
+const board = el('section', '', 'pop')
+board.id = 'slip'
+document.body.append(board)
+for (const node of document.querySelectorAll('.pop')) open(node, false)
+const card = $('#card'),
+  content = $('#content'),
+  quick = $('#quick')
+let timeout
+function notify(text, bottle=false) {
+  const node = $('#toast')
+  node.classList.toggle('bottle-notice', bottle===true)
+  node.textContent = text
+  open(node, true)
+  clearTimeout(timeout)
+  timeout = setTimeout(() => open(node, false), 2600)
+}
+// One line while the graphics card starts over. It lies above everything, the stand included.
+const mending = el('div')
+mending.id = 'mending'
+mending.setAttribute('role', 'status')
+mending.hidden = true
+document.body.append(mending)
+let patience
+function interrupted(on) {
+  clearTimeout(patience)
+  mending.hidden = !on
+  mending.textContent = on ? tr('画面中断，正在恢复…', 'The picture was interrupted. Restoring it…') : ''
+  if (on)
+    patience = setTimeout(() => {
+      lostView()
+    }, 15000)
+}
+// Everything the room says. The stage keeps these very objects, so a change of
+// language fills them again instead of replacing them.
+const treats = [],
+  lines = {},
+  spotNames = {},
+  remarks = {}
+function phrases() {
+  document.documentElement.lang = tr('zh-CN', 'en')
+  if (house.title) document.title = house.title + (document.documentElement.dataset.view === 'wide' ? tr(' · 全景', ' · Wide') : '')
+  dispatchEvent(new Event('tide:language'))
+  treats.splice(
+    0,
+    treats.length,
+    ...[
+      ['roll', 'treat-bell.svg', '集合', '叫空闲的成员回大厅', 'Gather', 'Call idle teammates to the lobby'],
+      ['delivery', 'treat-delivery.svg', '海鸥外卖', '每人一袋，当心海鸥', 'Gull delivery', 'Watch out for a hungry courier'],
+      ['periscope', 'treat-periscope.svg', '潜望镜', '看看谁在等你确认', 'Periscope', 'Find who needs your attention'],
+      ['crown', 'treat-crown.svg', '庆功', '鲸跃出海，金雨满楼', 'Celebrate', 'A whale leap and golden rain'],
+      ['bottle', 'treat-bottle.svg', '漂流瓶', '给一位成员留句话', 'Message in a bottle', 'A note for a teammate'],
+      ['swell', 'treat-swell.svg', '起浪', '扶稳桌子，浪来了', 'Make waves', 'Hold tight, here comes the swell'],
+    ].filter(([id])=>!host.preview || id!=='bottle').map(([id, file, cn, cnNote, en, enNote]) => ({
+      id,
+      file,
+      name: tr(cn, en),
+      note: tr(cnNote, enNote),
+    })),
+  )
+  Object.assign(
+    lines,
+    tr(
+      {
+        vinyl: ['这首好听', '有品位', '跟着摇', '灵感来了', '再放一遍'],
+        christmas: [
+          '圣诞快乐 🎄',
+          '平安夜来杯热红酒！',
+          '树下有我的礼物吗？',
+          '铃儿响叮当～',
+          '今天可以早点下班吗',
+          'Merry Christmas！',
+        ],
+        cny: [
+          '新年快乐！',
+          '恭喜发财，红包拿来 🧧',
+          '万事如意！',
+          '龙马精神！',
+          '代码无 bug！',
+          '早生贵子……发错群了',
+        ],
+        halloween: [
+          '不给糖就捣蛋 🎃',
+          '南瓜在看我',
+          '今晚谁值夜班？',
+          '生产环境闹鬼了',
+          '那只幽灵也要咖啡',
+        ],
+        newyear: ['新年快乐 ✨', '三、二、一！', '明年一定不加班', '干杯！', '新的一年，新的 bug'],
+      },
+      {
+        vinyl: ['Great track', 'Good taste', 'This one again', 'Ideas incoming'],
+        christmas: [
+          'Merry Christmas 🎄',
+          'Mulled wine, anyone?',
+          'Is one of those for me?',
+          'Jingle all the way',
+          'Early finish today?',
+        ],
+        cny: [
+          'Happy New Year!',
+          'Red envelopes, please 🧧',
+          'Prosperity to all!',
+          'May your builds be green',
+        ],
+        halloween: [
+          'Trick or treat 🎃',
+          'That pumpkin blinked',
+          'Production is haunted',
+          'The ghost wants coffee too',
+        ],
+        newyear: ['Happy New Year ✨', 'Three, two, one!', 'Cheers!', 'New year, new bugs'],
+      },
+    ),
+  )
+  Object.assign(
+    spotNames,
+    Object.fromEntries([
+      ...treats.map((t) => [t.id, t.name]),
+      ['vinyl', tr('播放黑胶', 'Play the record')],
+      ['lan', tr('全员开黑', 'LAN party')],
+      ['board', tr('指挥屏 · 等你确认的事', 'Command screen · waiting for you')],
+      ['review', tr('审片屏 · 正在做的事', 'Review screen · in progress')],
+      ['handoff', tr('交接台 · 派出去的助手', 'Hand-off counter · helpers out')],
+      ['out', tr('看看派出去的助手', 'See the helpers sent out')],
+      ['slip', tr('查看完成回执', 'Read the finished slip')],
+      ['boat', tr('小船 · 出海绕一圈', 'Dinghy · take it for a spin')],
+      ['tide', tr('潮位尺 · 忙的人越多，海面越高', 'Tide staff · the busier it is, the higher the sea')],
+    ]),
+  )
+  Object.assign(
+    remarks,
+    Object.fromEntries(
+      [
+        ['game', '偷偷打游戏', 'Gaming'],
+        ['cats', '看猫猫', 'Cat pictures'],
+        ['video', '刷视频', 'Scrolling'],
+        ['stocks', '看行情', 'Watching stocks'],
+        ['compile', '假装编译', '"Compiling"'],
+        ['boss', '认真工作中！', 'Working hard!'],
+        ['pair', '一起看屏', 'Pairing'],
+        ['arcade', '玩街机', 'At the arcade'],
+        ['coffee', '喝咖啡', 'Coffee'],
+        ['window', '看风景', 'Sightseeing'],
+        ['rail', '发呆', 'Daydreaming'],
+        ['sofa', '躺平', 'On the sofa'],
+        ['board', '看指挥屏', 'At the board'],
+        ['review', '看审片屏', 'At the review screen'],
+        ['handoff', '在交接台', 'At the counter'],
+        ['boardAsks', '待确认', 'Waiting'],
+        ['boardBusy', '正在做', 'Doing'],
+        ['boardClear', '没有等你的事', 'Nothing for you'],
+        ['boardIdle', '大家都空着', 'Everybody is free'],
+        ['beacon', '查房', 'Inspect homes'],
+        ['stopInspect', '结束查房', 'Stop inspection'],
+        ['inspectHome', '在家', 'At home'],
+        ['inspectAway', '不在家', 'Away'],
+        ['playBusy', '等这一出演完再来', 'One at a time, let this one finish'],
+        ['playAway', 'TA 现在不方便，换个人试试', 'Not available right now, try somebody else'],
+        ['playEmpty', '先写一句话', 'Write a few words first'],
+        ['playNowhere', '这个道具要在「潮汐」里用', 'This one needs the Tide theme'],
+        ['caught', '被抓包！老板键已按下', 'Caught! Boss key pressed'],
+        ['asks', '待确认 ', 'Review '],
+        ['working', '工作中', 'Busy'],
+        ['helpers', '等助手 ', 'Awaiting helpers '],
+        ['idle', '空闲', 'Idle'],
+        ['offline', '离线', 'Offline'],
+      ['unknown', '状态未知', 'Unknown'],
+        ['paused', '已暂停', 'Paused'],
+        ['failed', '出错', 'Error'],
+      ].map(([key, cn, en]) => [key, tr(cn, en)]),
+    ),
+  )
+}
+phrases()
+let office,
+  manifest,
+  snapshot,
+  mode = 0,
+  drawer = false,
+  menu = '',
+  assigned = new Map(),
+  shown = '',
+  hovered = '',
+  pinned = false
+let rosterPeople=[]
+function state(p){
+  if(p.unknown||p.offline)return p.unknown?remarks.unknown:tr('设备离线','Offline')
+  const work=p.paused?remarks.paused:p.busy?remarks.working:p.waitingHelpers?remarks.helpers+p.waitingHelpers:p.failed?remarks.failed:''
+  return [p.asks?remarks.asks+p.asks:p.askUnknown?remarks.asks+'—':'',work,p.busy&&p.activity!==work?p.activity:''].filter(Boolean).join(' · ')||remarks.idle
+}
+const pauseNote = p => duty(p) === 'paused' ? tr('你在 Orca 里暂停了 TA', 'You paused this bot in Orca') : ''
+const lookup = (id) => rosterPeople.find((p) => p.id === id)
+const owner = (p) => lookup(p.owner)?.name || ''
+const personName = p=>members.find(m=>m.id===p.id)?.display || p.name
+const fullName = p=>p.owner&&owner(p)?personName(p)+' · '+owner(p)+tr('派出',' sent it'):personName(p)
+const relations = id=>related(members,id)
+const threads=threadOverlay(relations,id=>office?.anchor(id))
+let selectionTimer
+function markRelations(id){
+  clearTimeout(selectionTimer)
+  threads.select(id)
+  if(id)selectionTimer=setTimeout(()=>threads.select(''),4500)
+}
+const portrait = (model, size) => {
+  const img = el('img', '', 'portrait')
+  img.loading = 'lazy'
+  img.src = portraitURL(model)
+  img.alt = ''
+  img.width = img.height = size
+  img.draggable = false
+  return img
+}
+const tone = (p) => (p.asks ? 'ask' : p.busy ? 'busy' : p.waitingHelpers?'delegated':'')
+const jump = navigation({tr, button, notify, request:(name,input)=>host.plugin.request('office.'+name,input)})
+const messageMember=id=>()=>{
+  closeQuick()
+  closeCard()
+  if(drawer)toggleDrawer(false)
+  choosePerson('bottle',id)
+}
+const openMember = id => async event => {
+  if (await jump.open('open', {id}, event.currentTarget)) {
+    closeCard()
+    closeQuick()
+  }
+}
+
+// ---- The menu over somebody's head. It follows them, holds still under the
+// pointer and allows a moment to cross the gap.
+let opening, closing, following
+function hover(id, pin = false) {
+  if (inbox.open || document.body.classList.contains('watch-show') || !$('#brief').hidden && !pin) return
+  clearTimeout(opening)
+  clearTimeout(closing)
+  if (pin) {
+    pinned = true
+    return openQuick(id)
+  }
+  if (!id) {
+    if (!pinned) closing = setTimeout(closeQuick, 340)
+    return
+  }
+  if (id === hovered) return
+  if (!pinned) opening = setTimeout(() => openQuick(id), hovered ? 220 : 110)
+}
+quick.onpointerenter = () => {
+  clearTimeout(opening)
+  clearTimeout(closing)
+  quick.dataset.held = true
+}
+quick.onpointerleave = () => {
+  delete quick.dataset.held
+  hover('')
+}
+function openQuick(id) {
+  const p = lookup(id)
+  if (!p) return
+  const fresh = hovered !== id
+  hovered = id
+  office.expandName(id)
+  threads.hover(id)
+  if (fresh) fillQuick(p)
+  open(quick, true)
+  cancelAnimationFrame(following)
+  follow()
+}
+function personalPair(p){
+  const lead=selectedSkin(manifest.models,p.skin)
+  if(!lead?.personal || !lead.partner)return
+  const helper=manifest.models.find(m=>m.id===lead.partner&&m.junior)
+  if(helper)return {lead,helper}
+}
+function skillOf(p){
+  const skill=manifest.skills?.[identity(p)]
+  const duo=personalPair(p)
+  if((!skill&&!duo) || p.offline || p.unknown)return null
+  const helper=duo?.helper??manifest.models.find(m=>m.id===skill.helper)
+  const name=tr(duo?'召唤'+helper.name:skill.action,'Summon '+helper.en)
+  return {helper,name,play:async()=>{
+    closeQuick()
+    closeCard()
+    try{
+      const ok=await office.showSkill(p.id,helper,name)
+      if(!ok)notify(tr('先切回这位成员所在的分区','Show this member in the room first'))
+    }catch{notify(tr('暂时无法加载搭档','Could not load companion'))}
+  }}
+}
+function skillButton(p){
+  const skill=skillOf(p)
+  if(!skill)return null
+  const b=button('',skill.play,'summon')
+  b.append(portrait(skill.helper,28),el('span',skill.name),el('small',tr('演示','Preview')))
+  b.title=tr('只播放动画，不会派发实际任务','Play the animation without creating a task')
+  return b
+}
+function fillQuick(p) {
+  const head = el('div', '', 'who ' + tone(p)),
+    text = el('div'),
+    line = el('small'),
+    asking = p.asks && steady(p)
+  line.append(
+    el('i'),
+    // The amber row below already counts what is waiting.
+    el('span', pauseNote(p) || [asking ? '' : idleText(p)||state(p), places[office.location(p.id)], p.agent].filter(Boolean).join(' · ')),
+  )
+  text.append(el('strong', fullName(p)), line)
+  if(house.showSource && !p.private)text.append(el('small',called(p.computer)))
+  const model = assigned.get(p.id)
+  if (model) head.append(portrait(model, 42))
+  head.append(text)
+  const acts = el('div', '', 'acts')
+  const add = (label, icon, action) => {
+    const b = button('', action)
+    b.setAttribute('role', 'menuitem')
+    b.innerHTML = svg(icon)
+    b.append(el('span', label))
+    acts.append(b)
+    return b
+  }
+  const helper = p.kind === 'agent'
+  if (p.canOpen && p.contact==='message') add(jump.messageLabel(),'bottle',messageMember(p.id))
+  else if (p.canOpen && p.contact!=='sidebar') add(host.actionLabel(), 'go', openMember(p.id))
+  if (!helper) {
+    add(tr('换装', 'Outfit'), 'skin', () => {
+      closeQuick()
+      wardrobe(p.id)
+    })
+  }
+  if (!host.preview && !helper && seaside() && steady(p) && !p.paused && (!p.contact||p.contact==='direct')) {
+    if(p.kind==='bot')add(tr('漂流瓶', 'Bottle'), 'bottle', () => {
+      closeQuick()
+      choosePerson('bottle', p.id)
+    })
+  }
+  const skill = !helper && skillOf(p)
+  if (skill) add(tr('技能', 'Skill'), 'skill', skill.play).title =
+    skill.name + tr(' · 只播放动画，不会派任务', ' · Animation only, no task is created')
+  // The tail hangs outside, so only this inner sheet may scroll.
+  const body = el('div', '', 'quick-body')
+  const dismiss=button('',closeQuick,'sheet-close')
+  dismiss.innerHTML=svg('close')
+  dismiss.setAttribute('aria-label',tr('关闭成员卡','Close member'))
+  head.append(dismiss)
+  body.append(head)
+  if(asking){
+    const ask=button('',()=>review(p.id),'quick-review')
+    ask.setAttribute('role','menuitem')
+    ask.append(el('b',String(p.asks)),el('span',tr('件事等你确认',p.asks===1?'item needs you':'items need you')))
+    ask.insertAdjacentHTML('beforeend',svg('next'))
+    body.append(ask)
+  }
+  if (acts.childElementCount) body.append(acts)
+  if(p.canOpen&&p.contact&&p.contact!=='direct')body.append(el('small',jump.chatHint(),'open-why'))
+  const peers=relations(p.id)
+  if(peers.length){
+    const links=el('div','','helper-links')
+    for(const other of peers){
+      const link=button('',()=>{closeQuick();visitRow(other.id)})
+      link.append(el('strong',(p.owner?tr('派出者 · ','From · '):'')+personName(other)),el('small',state(other)))
+      links.append(link)
+    }
+    body.append(links)
+  }
+  if(!p.canOpen)body.append(el('small',!!document.documentElement.dataset.desktop
+    ?tr('当前会话不可用，暂时无法打开','This session is unavailable')
+    :tr('网页只读，请在 Orca 里打开会话','Read-only web view. Open chats in Orca.'),'open-why'))
+  quick.replaceChildren(body)
+}
+function follow() {
+  if (!hovered) return
+  const at = office.anchor(hovered)
+  if (!at) return closeQuick()
+  if (!quick.dataset.held) {
+    const w = quick.offsetWidth,
+      h = quick.offsetHeight
+    const x = Math.max(10, Math.min(innerWidth - w - 10, at.x - w / 2))
+    // Without room above the head, sit beside it instead of on the face.
+    const above = at.y - h - 12,
+      roomy = above > 58
+    const side = at.x + at.half + 12 + w < innerWidth ? at.x + at.half + 12 : at.x - at.half - 12 - w
+    quick.style.translate =
+      Math.round(roomy ? x : Math.max(10, side)) +
+      'px ' +
+      Math.round(roomy ? above : Math.min(innerHeight-h-10, Math.max(58, at.y - 6))) +
+      'px'
+    quick.style.setProperty('--tip', roomy ? at.x - x + 'px' : '-99px')
+  }
+  following = requestAnimationFrame(follow)
+}
+function closeQuick() {
+  clearTimeout(opening)
+  clearTimeout(closing)
+  cancelAnimationFrame(following)
+  hovered = ''
+  office?.expandName('')
+  threads.hover('')
+  pinned = false
+  delete quick.dataset.held
+  open(quick, false)
+}
+
+// ---- Wardrobe and details, in one card beside the room.
+let personal, shelfTimer
+async function refreshShelf(watch=false) {
+  clearTimeout(shelfTimer)
+  if (!shown || !personal || visit.active || document.hidden) return
+  try {
+    if (await personal(watch) && shown) {
+      hung = ''
+      render()
+    }
+  } catch {
+    if (!watch) notify(tr('暂时读不到个人形象，请重新打开换装','Reopen Outfit to try loading your figures again.'))
+  }
+  clearTimeout(shelfTimer)
+  if (shown && !document.hidden) shelfTimer=setTimeout(()=>refreshShelf(true),4000)
+}
+function closeCard() {
+  clearTimeout(shelfTimer)
+  shown = ''
+  open(card, false)
+}
+function wardrobe(id) {
+  const p = lookup(id)
+  if (!p) return
+  if (menu) openMenu(menu)
+  if (narrow()) toggleDrawer(false)
+  shown = id
+  hung = ''
+  fillCard()
+  open(card, true)
+  void refreshShelf()
+}
+/** The card says what the last snapshot says. The rack is only hung again when the choice in
+ * it changes, so a status that ticks over neither scrolls it nor takes the focus. */
+let hung = ''
+function fillCard() {
+  const id = shown, p = lookup(id)
+  if (!p) return closeCard()
+  const current = selectedSkin(manifest.models, p.skin)?.id ?? ''
+  const auto = assignModels(
+    manifest.models,
+    snapshot.people.map((x) => ({ ...x, skin:outfit(x.id === id ? {...x,skin:''}:x,snapshot.people,manifest.models) })),
+  ).get(id)
+  const head = el('div', '', 'who large ' + tone(p)),
+    text = el('div'),
+    line = el('small'),
+    face = portrait(assigned.get(id) ?? auto, 60)
+  line.append(el('i'), el('span', pauseNote(p) || [state(p), p.agent, p.group].filter(Boolean).join(' · ')))
+  text.append(el('strong', fullName(p)), line)
+  head.append(face, text)
+  if (p.canOpen && p.contact!=='sidebar') {
+    const message=p.contact==='message'
+    const go = button('', message?messageMember(id):openMember(id), 'go')
+    go.title = message?jump.messageLabel():tr('查看模拟任务', 'Open workspace')
+    go.setAttribute('aria-label', go.title)
+    go.innerHTML = svg(message?'bottle':'go')
+    head.append(go)
+  }
+  if(p.canOpen&&p.contact&&p.contact!=='direct')text.append(el('small',jump.chatHint(),'open-why'))
+  const family=personalPair(p)?.lead??familyOf(p,snapshot.people,manifest.models)
+  const duo=family&&pairing(p,family)
+  const archived = manifest.hiddenSkins?.includes(current) && selectedSkin(manifest.models,current)
+  const rail=JSON.stringify([id,auto.id,chinese,archived?.id])
+  const kept=hung===rail&&content.querySelector('.racks')
+  hung=rail
+  if(kept){
+    // Replacing a node drops the focus and the scroll, so only what says something else goes.
+    const swap=(old,next)=>{if(old?.outerHTML!==next?.outerHTML)old?next?old.replaceWith(next):old.remove():kept.before(next)}
+    swap(content.querySelector('.who'),head)
+    swap(content.querySelector('.family-photo'),duo)
+    for(const b of kept.querySelectorAll('.skin'))b.setAttribute('aria-checked',String(b.dataset.skin===current))
+    return
+  }
+  const racks = el('div', '', 'racks')
+  racks.setAttribute('role', 'group')
+  if(house.figureSource && p.kind==='bot' && !visit.active && !p.private) {
+    const prior=content.querySelector('.make-figure')
+    const key=JSON.stringify([id,fullName(p),chinese])
+    const maker=prior?.dataset.owner===key ? prior : makeFigure({bot:fullName(p),source:house.figureSource,el,notify})
+    maker.dataset.owner=key
+    racks.append(maker)
+  }
+  if(manifest.skipped)racks.append(el('p',tr('部分形象包无法使用，请让 AI 重新检查。','Some packs were skipped. Ask your AI to check them.'),'figure-notice'))
+  racks.setAttribute('aria-label', tr('角色外观', 'Appearance'))
+  const tile = (model, value, name) => {
+    const b = button('', () => choose(value), 'skin')
+    b.setAttribute('role', 'radio')
+    b.setAttribute('aria-checked', value === current)
+    b.dataset.skin = value
+    b.append(portrait(model, 58), el('span', name))
+    b.insertAdjacentHTML('beforeend', svg('check'))
+    return b
+  }
+  const rack = (title, tiles) => {
+    const grid = el('div', '', 'rack')
+    grid.setAttribute('role','radiogroup')
+    grid.setAttribute('aria-label',title)
+    grid.append(...tiles)
+    if (tiles.length) racks.append(el('h3', title), grid)
+  }
+  const short = (m) => tr(m.name, m.en ?? m.name).split(' · ')[0]
+  const groups = skinGroups(manifest)
+  const tiled=(models,caption=short)=>models.map(m=>{
+    const cell=tile(m,m.id,caption(m))
+    cell.title=[tr(m.title,m.titleEn??m.title),short(m)].filter(Boolean).join(' · ')
+    return cell
+  })
+  if (archived) rack(tr('正在使用','Currently wearing'),tiled([archived]))
+  if (groups.custom.length) rack(tr('我的形象','My creations'),tiled(groups.custom))
+  rack(tr('Orca 成员','Orca crew'),[
+    tile(auto,'',tr('恢复默认外观','Reset look')),
+    ...tiled(groups.members,m=>tr(m.title,short(m))),
+  ])
+  rack(tr('萌宠','Pets'),tiled(groups.pets))
+  rack(tr('模型伙伴','Model pets'),tiled(groups.partners))
+  rack(tr('通用岗位', 'Specialists'),tiled(groups.roles))
+  async function choose(value) {
+    const mark = (v) =>
+      racks
+        .querySelectorAll('.skin')
+        .forEach((b) => b.setAttribute('aria-checked', b.dataset.skin === v))
+    const before = racks.querySelector('[aria-checked=true]')?.dataset.skin ?? ''
+    if (value === before) return
+    mark(value)
+    content.querySelector('.who .portrait').src = portrait(manifest.models.find((m) => m.id === value) ?? auto, 60).src
+    try {
+      await host.plugin.request('office.skin', { id, skin: value })
+      await refresh()
+      notify(tr('已换外观，身份和技能不变','Look changed. Identity and skills stay the same.'))
+      if(shown===id){
+        const message=el('p',tr('已换外观，身份和技能不变','Look changed. Identity and skills stay the same.'),'skin-feedback')
+        message.setAttribute('role','status')
+        card.querySelector('.skin-feedback')?.remove()
+        card.append(message)
+        setTimeout(()=>message.remove(),2800)
+      }
+    } catch {
+      if (shown) fillCard()
+      notify(tr('保存失败', 'Save failed'))
+    }
+  }
+  const restore = content.contains(document.activeElement) && document.activeElement.matches('.skin')
+  content.replaceChildren(...[head,duo,racks].filter(Boolean))
+  if (restore) racks.querySelector('[aria-checked=true]')?.focus()
+}
+/** The pair on the photo, and the button that lets them show their act. */
+function pairing(p,family){
+    const label=tr(family.title??family.name, family.en)
+    const duo=el('figure','','family-photo')
+    const skill=manifest.skills[family.role]
+    const mini=personalPair(p)?.helper??manifest.models.find(m=>m.id===skill.helper)
+    const image=family.photo?el('img'):el('span','','pairing')
+    if(family.photo){
+      image.src='../'+family.photo
+      image.alt=label+' · '+tr(mini.name,mini.en)
+      image.width=780
+      image.height=522
+    }else image.append(portrait(family,72),portrait(mini,46))
+    const text=el('figcaption')
+    text.append(el('small',tr('技能搭档','Default summon')),el('strong',label+' × '+tr(mini.name,mini.en)))
+    const summon=skillButton(p)
+    if(summon)text.append(summon)
+    duo.append(image,text)
+    return duo
+}
+// Two small menus hang under the header. Only one is open at a time.
+function openMenu(kind) {
+  menu = menu === kind ? '' : kind
+  const node = $('#menu')
+  open(node, !!menu)
+  for (const id of ['treats', 'theme', 'wide']) $('#' + id).setAttribute('aria-expanded', menu === id || (menu === 'pick' && id === 'treats'))
+  if (!menu) return
+  node.className = 'pop ' + menu + (menu === 'treats' && seaside() ? ' bay' : '')
+  toggleDrawer(false)
+  closeCard()
+  closeQuick()
+  node.replaceChildren(...entries())
+  if (menu === 'treats' || menu === 'pick') office?.warmBottle()
+  if (menu === 'theme') office?.warmFestival()
+}
+// ---- The bottle keeps its own recipient picker and delivery path.
+const seaside = () => themeOf(snapshot?.theme).id === 'harbor'
+const bottles=bottleBox({tr,el,button,jump,notify:text=>notify(text,true),stage:()=>office,person:lookup,
+  choose:id=>choosePerson('bottle',id),close:()=>openMenu('pick'),
+  shown:()=>mode3d!=='hidden'&&!document.hidden,
+  request:(name,input)=>host.plugin.request('office.'+name,input)})
+let picking = { kind: '', who: '' }
+function choosePerson(kind, who = '') {
+  picking = { kind, who }
+  if (menu) openMenu(menu)
+  openMenu('pick')
+  const first = $('#menu ' + (who ? 'textarea:not([hidden])' : '.mate:not(:disabled)'))
+  // A phone would answer a focused field with its keyboard, over the very faces to pick from.
+  if (first && (who || matchMedia('(hover: hover)').matches)) first.focus()
+}
+function pickRows() {
+  const { kind } = picking,
+    treat = treats.find((t) => t.id === kind)
+  const head = el('div', '', 'pick-head'),
+    img = el('img'),
+    words = el('div'),
+    back = button('', () => {
+      openMenu('pick')
+      openMenu('treats')
+    })
+  img.src = '../assets/treats/' + treat.file
+  img.alt = ''
+  words.append(
+    el('strong', treat.name),
+    el('small', tr('模拟投递 · 选一位收件人','Choose a demo recipient')),
+  )
+  back.innerHTML = svg('next')
+  back.className='bottle-back'
+  back.title = tr('返回', 'Back')
+  back.setAttribute('aria-label', back.title)
+  const exit = button('',()=>openMenu('pick'),'sheet-close')
+  exit.innerHTML=svg('close')
+  exit.setAttribute('aria-label',tr('关闭','Close'))
+  head.append(back,img,words,exit)
+  const crowd = el('div', '', 'mates')
+  crowd.setAttribute('role', 'radiogroup')
+  crowd.setAttribute('aria-label', tr('选一个人', 'Choose somebody'))
+  const list = members.filter((p) => p.kind === 'bot' && steady(p) && !p.paused && p.model)
+  if (!list.some((p) => p.id === picking.who)) picking.who = ''
+  for (const p of list) {
+    const b = button('', () => {
+      picking.who = p.id
+      for (const m of crowd.children) m.setAttribute('aria-checked', m === b)
+      const next=bottles.compose(p.id)
+      editor.replaceWith(next)
+      editor=next
+    }, 'mate')
+    b.setAttribute('role', 'radio')
+    b.setAttribute('aria-checked', p.id === picking.who)
+    b.title = p.name
+    b.append(portrait(p.model, 44), el('span', shorten(label(p).replace(/\s*负责人(?=\s|$)/, ''))))
+    crowd.append(b)
+  }
+  if (!list.length) crowd.append(el('p', tr('现在没有状态可靠的成员', 'Nobody with a known state right now')))
+  let editor=bottles.compose(picking.who)
+  return [head,crowd,editor,bottles.rows()]
+}
+function entries() {
+  if (menu === 'wide') {
+    const browser = browserButton(tr,notify,()=>openMenu('wide'))
+    if (!sidebar) return [browser]
+    const entry=button(tr('在 Orca 内展开','Open in Orca'),()=>{openMenu('wide');void widen()})
+    entry.insertAdjacentHTML('afterbegin',svg('wide'))
+    return [entry,browser]
+  }
+  if (menu === 'pick') return pickRows()
+  const strip = el('div','','sheet-title')
+  const dismiss = button('',()=>openMenu(menu),'sheet-close')
+  dismiss.setAttribute('aria-label',tr('关闭','Close'))
+  dismiss.innerHTML = svg('close')
+  strip.append(el('h2',menu==='treats'?tr('老板道具','Perks'):tr('主题','Theme')),dismiss)
+  const rows = menu === 'treats'
+    ? treats.map((t) => {
+        const b = button('', () => act(t.id), 'treat')
+        b.dataset.treat = t.id
+        const img = el('img')
+        img.src = '../assets/treats/' + t.file
+        img.alt = ''
+        img.width = img.height = 92
+        b.append(img, el('strong', t.name), el('small', t.note))
+        b.title=t.note
+        return b
+      }).concat(el('p',!!document.documentElement.dataset.desktop?tr('模拟团队 · 所有消息和回信仅在本页演示。','Simulated team. Messages stay on this page.'):tr('网页只读，不会发消息。','Read only. No messages are sent.'),'perk-scope'))
+    : wardrobeOfTheHouse()
+  return [strip,...rows]
+}
+const words = {
+  calm: ['精简', 'Compact'],
+  all: ['全部', 'All'],
+  auto: ['自动', 'Auto'],
+  landscape: ['横版', 'Wide'],
+  square: ['方版', 'Square'],
+  portrait: ['竖版', 'Tall'],
+  day: ['白天', 'Day'],
+  dusk: ['夕阳', 'Sunset'],
+  night: ['夜晚', 'Night'],
+  morning: ['清晨', 'Morning'],
+  afternoon: ['午后', 'Afternoon'],
+  christmas: ['圣诞', 'Xmas'],
+  cny: ['春节', 'Lunar'],
+  halloween: ['万圣', 'Spooky'],
+  newyear: ['跨年', 'New Year'],
+  off: ['关闭', 'Off'],
+  on: ['打开', 'On'],
+  zh: ['中文', 'ZH'],
+  en: ['EN', 'EN'],
+}
+const word = (key) => tr(...words[key])
+// Theme, hour and holiday. It stays open while you try things on.
+const tokenOptions = {
+  get: () => snapshot, button, el, tr,
+  async save(input) {
+    const tokens = await host.plugin.request('office.tokens', input)
+    snapshot.tokens = tokens
+    render()
+  },
+}
+const holidayTitles = {
+  cny: ['看龙灯表演', 'Watch the dragon lanterns'],
+  christmas: ['看极光雪橇', 'Watch the aurora sleigh'],
+  halloween: ['看幽灵船', 'Watch the ghost ship'],
+  newyear: ['看倒数烟花', 'Watch the countdown fireworks'],
+}
+function showButton(play, holiday) {
+  if (!play) return
+  play.hidden = !holidayTitles[holiday]
+  if (play.hidden) return
+  const stop = office.playingFestival === holiday
+  play.dataset.stop = String(stop)
+  play.querySelector('span').textContent = stop ? tr('停止', 'Stop') : tr(...holidayTitles[holiday])
+}
+function wardrobeOfTheHouse() {
+  const segment = (key, label, values) => {
+    const row = el('div', '', 'dial'),
+      head = el('div', '', 'dial-head'),
+      track = el('div', '', 'track')
+    head.append(el('span', label), el('small'))
+    track.setAttribute('role', 'radiogroup')
+    track.setAttribute('aria-label', label)
+    track.dataset.key = key
+    track.style.setProperty('--n', values.length)
+    track.append(el('i', '', 'thumb'))
+    for (const value of values) {
+      const b = button(word(value), () => (key === 'lang' ? talk(value) : tune(key, value)))
+      b.setAttribute('role', 'radio')
+      b.dataset.value = value
+      track.append(b)
+    }
+    row.append(head, track)
+    if (key === 'festival') {
+      const play = button('', () => {
+        openMenu('theme')
+        if (office.playingFestival === moment(snapshot.scene).festival) office.stopFestival()
+        else if (roll.stop()) office.replayNewYear()
+      }, 'newyear-replay')
+      play.append(el('span'))
+      row.append(play)
+    }
+    return row
+  }
+  const rows = [
+    segment('shape', tr('画面', 'Layout'), SHAPES),
+    segment('time', tr('时间', 'Time'), TIMES),
+    segment('festival', tr('节日', 'Holiday'), FESTIVALS),
+    segment('names', tr('名牌', 'Nameplates'), ['calm', 'all']),
+    segment('chime', tr('铃声', 'Bell sound'), ['on', 'off']),
+  ]
+  const tongue = segment('lang', tr('语言 / Language', 'Language'), LANGS)
+  tongue.classList.add('quiet')
+  const plain = button(tr('简洁视图', 'Simple view'), () => chooseView('plain'))
+  plain.insertAdjacentHTML('afterbegin', svg('roster'))
+  rows.unshift(plain)
+  rows.push(tokenPicker(tokenOptions), tongue)
+  mark(rows)
+  return rows
+}
+function mark(rows = [...$('#menu').children]) {
+  if (!snapshot) return
+  const scene = tidy(snapshot.scene),
+    now = moment(scene)
+  for (const row of rows) {
+    if (row.sync) { row.sync(); continue }
+    const track = row.querySelector('.track')
+    if (!track) continue
+    const chosen = track.dataset.key === 'lang' ? (snapshot.lang ?? 'auto')
+      : track.dataset.key === 'names' ? office.nameMode
+      : track.dataset.key === 'chime' ? (chime.on ? 'on' : 'off')
+      : track.dataset.key === 'shape' ? office.shapeMode ?? scene.shape : scene[track.dataset.key]
+    const all = [...row.querySelectorAll('[role=radio]')]
+    for (const b of all) b.setAttribute('aria-checked', b.dataset.value === chosen)
+    const key = track.dataset.key
+    if (key === 'festival') showButton(row.querySelector('.newyear-replay'), now.festival)
+    track.style.setProperty(
+      '--at',
+      all.findIndex((b) => b.dataset.value === chosen),
+    )
+    if (key === 'shape') {
+      row.querySelector('small').textContent = chosen === 'auto' ? tr('跟随窗口大小', 'Fits the panel')
+        : chosen === 'landscape' ? tr('左右拖动查看', 'Drag to pan') : ''
+      continue
+    }
+    row.querySelector('small').textContent =
+      chosen !== 'auto'
+          ? ''
+          : key === 'lang'
+            ? tr('跟随 Orca', 'Same as Orca')
+            : tr('现在是', 'Now: ') +
+              (key === 'time'
+                ? word(now.phase)
+                : now.festival
+                  ? word(now.festival)
+                  : tr('平常日子', 'an ordinary day'))
+  }
+}
+function act(kind, who, near) {
+  if (menu) openMenu(menu)
+  if (kind==='roll'||kind==='whistle'){closeQuick();closeBoard();return roll.start()}
+  if (kind==='board') return review(who,'scene')
+  if (kind==='bottle') return choosePerson('bottle',who)
+  if (kind==='helper') return visitRow(who)
+  if (facts[kind]) return openBoard(kind, who, near)
+  office.perform(kind)
+}
+
+// ---- One small card for everything that can be read in the room. Rows lead to the
+// person. It repeats known states and never offers a link to a result.
+let reading = null,
+  members = []
+const ago = (at) => {
+  const m = Math.floor((Date.now() - at) / 60_000)
+  return m < 1 ? tr('刚刚', 'just now') : m + tr(' 分钟前', ' min ago')
+}
+const steady = (p) => !p.offline && !p.unknown
+const label = (p) => p.display || p.name
+const line = (p) => ({
+  id: p.id,
+  model: p.model,
+  name: label(p),
+  text: [state(p), p.kind === 'agent' && owner(p) ? owner(p) + tr(' 派出', ' sent it') : ''].filter(Boolean).join(' · '),
+  tone: p.asks ? 'ask' : p.busy ? 'busy' : 'failed',
+})
+/** A single deck answers for itself, the overview for everybody. */
+const here = (p) => p && (district === 'all' || zone(p.host)===district)
+let lastSync=0
+const totals=()=>tally(members,snapshot,district)
+function syncNote(stats=totals()) {
+  const unavailable=[...new Set([...stats.missing,...stats.uncertain])].map(called)
+  const when=snapshot.lastSync||lastSync
+  const time=when?new Date(when).toLocaleTimeString(tr('zh-CN','en-US'),{hour12:false}):''
+  if(snapshot.pendingSources)return unavailable.join(' / ')+tr(' · 正在连接',' · Connecting')
+  const reason=stats.missing.length&&snapshot.why?.length?missing(stats.missing,snapshot.why):unavailable.length?unavailable.join(' / ')+tr(' 暂无数据',' unavailable'):''
+  if(!stats.noData)return reason
+  return [reason,time?tr('正在重连','Reconnecting'):tr('正在准备海湾','Preparing the bay'),time && tr('上次同步于 ','Last sync ')+time].filter(Boolean).join(' · ')
+}
+// Every entry opens the same list, including helpers beyond the scene limit.
+function helperLink(close) {
+  const link = button('', () => {
+    const anchor = link.getBoundingClientRect()
+    if (close() === false) return
+    openBoard('handoff', null, anchor)
+  }, 'helper-link')
+  updateHelperLink(link)
+  return link
+}
+function updateHelperLink(link) {
+  const count = office?.handoff.length ?? 0
+  link.hidden = !count
+  const text = tr('派出去的助手', 'Helpers') + ' · ' + count
+  if (link.textContent !== text) link.textContent = text
+}
+const roll=rollPanel({el,button,tr,portrait,helperLink,people:()=>members,state,notify,stage:()=>office,review,
+  received:(id,origin)=>inbox.receipt(id,origin),
+  request:(name,input)=>host.plugin.request('office.'+name,input)})
+const inbox = confirmPanel({
+  tr,el,svg,portrait,...jump.confirmation,
+  member(id) {
+    if (!office.anchor(id)) return wardrobe(id)
+    hover(id,true)
+    quick.querySelector('button')?.focus({preventScroll:true})
+  },
+  project:id=>office.reviewBounds(id),
+  compose:bottles.compose,
+  person:id=>members.find(p=>p.id===id)??lookup(id),
+  scope:id=>here(lookup(id)),
+  totals,syncNote,
+  event:({type,id,area,answer})=>{
+    if(type==='locate'){
+      if (office.focus(id,area)) markRelations(id)
+      else return false
+    }
+    if(type==='close'){office.leaveReview();markRelations('')}
+    if(type==='received'){
+      office.received(id,tr('已模拟送达','Sent to chat'),answer)
+      return office.anchor(id)
+    }
+  },
+})
+function review(who,origin=who?'scene':'bar') {
+  if (!roll.stop()) return
+  office.stopScan()
+  closeQuick()
+  closeBoard()
+  closeCard()
+  if(menu)openMenu(menu)
+  if(drawer)toggleDrawer(false)
+  void inbox.show(who,origin)
+}
+/** "Nothing" may only be said by somebody whose state is known. */
+const none = (text) => syncNote()||text
+const facts = {
+  review: () => ({
+    title: tr('正在做', 'In progress'),
+    rows: members.filter((p) => here(p) && steady(p) && p.busy).map(line),
+    empty: none(tr('现在没有人在忙', 'Nobody is busy right now')),
+  }),
+  handoff: () => ({
+    title: tr('交接台', 'Helpers')+(office.handoff.length?' · '+office.handoff.length:''),
+    rows: handoffRows(office.handoff, null, tr, ago),
+    empty: none(tr('现在没有派出去的助手', 'No helpers are out')),
+  }),
+  out: (who) => ({
+    title: (lookup(who)?.name ?? '') + tr(' 的助手', ' · helpers'),
+    rows: handoffRows(office.handoff, who, tr, ago),
+    empty: tr('助手已经回来了', 'All helpers are back'),
+  }),
+  slip: (who) => facts.out(who),
+  // The sea is the same for everybody, so its staff counts both decks.
+  tide: () => {
+    const stats=tally(members,snapshot)
+    return {
+      title: tr('潮位 · ' + stats.busyCount + ' 人在忙', 'Tide · ' + stats.busyCount + ' at work'),
+      rows: stats.busy.map(line),
+      empty: syncNote(stats)||tr('没有人在忙，海面退到最低', 'Nobody is busy, so the sea is at its lowest'),
+    }
+  },
+}
+function visitRow(id) {
+  closeBoard()
+  if (!office.anchor(id)) return notify(tr('当前范围里找不到这位成员','This member is outside the current view.'))
+  markRelations(id)
+  hover(id,true)
+}
+function openBoard(kind, who, near) {
+  closeQuick()
+  const same = reading && reading.kind === kind && reading.who === who
+  closeBoard()
+  if (same) return
+  reading = { kind, who, near }
+  fillBoard()
+  open(board, true)
+  const { offsetWidth: w, offsetHeight: h } = board,
+    gap = 10
+  const x = Math.max(gap, Math.min(innerWidth - w - gap, near.left + near.width / 2 - w / 2))
+  // A slip opens above its owner, who stays in view. A screen opens its card below, so
+  // both can be read. The header stays clear either way.
+  const top = innerWidth < 700 ? 104 : 64,
+    above = near.top - h - 8,
+    below = near.bottom + 8
+  const y = (who ? above >= top : below + h > innerHeight - gap) ? Math.max(top, above) : below
+  board.style.left = x + 'px'
+  board.style.top = Math.min(y, innerHeight - h - gap) + 'px'
+}
+function closeBoard() {
+  if (!reading) return
+  reading = null
+  open(board, false)
+}
+function fillBoard() {
+  const { title, rows, empty } = facts[reading.kind](reading.who)
+  const text = JSON.stringify([title, reading.grouped, rows.map((r) => [r.id, r.name, r.text, r.tone, r.owner])])
+  if (board.dataset.text === text) return
+  board.dataset.text = text
+  const head = el('div', '', 'title')
+  const close = button('', closeBoard)
+  close.innerHTML = svg('close')
+  close.title = tr('关闭', 'Close')
+  close.setAttribute('aria-label', close.title)
+  head.append(el('h2', title), close)
+  const list = el('div', '', 'rows')
+  const shown = reading.kind === 'handoff' && rows.length
+    ? groupRows(rows, head, reading, fillBoard, tr, button, el)
+    : reading.kind === 'out' || reading.kind === 'slip' ? rows : rows.slice(0, 30)
+  for (const r of shown) {
+    if (r instanceof HTMLElement) { list.append(r); continue }
+    const b = button('', () => visitRow(r.id), 'row')
+    b.dataset.tone = r.tone
+    if (r.model) b.append(portrait(r.model, 34))
+    const words = el('span')
+    words.append(el('strong', r.name), el('small', r.text))
+    b.append(words, el('i'))
+    list.append(b)
+  }
+  if (!rows.length) list.append(el('p', empty))
+  board.setAttribute('aria-label', title)
+  board.replaceChildren(head, list)
+}
+function dress(id) {
+  const theme = themeOf(id),
+    now = moment(snapshot?.scene)
+  document.body.dataset.theme = theme.id
+  document.body.dataset.night = !!theme.dark || now.phase === 'night'
+  if (document.documentElement.dataset.desktop && !visit.active && !visit.empty) {
+    try { localStorage.setItem(storageKey('tide-loading-time'), snapshot?.scene?.time || 'auto') } catch {}
+  }
+  office.dress(theme.id, now, snapshot?.scene?.shape, snapshot?.layouts)
+}
+/** Change one dial at once, then save it. */
+async function tune(key, value) {
+  if (key === 'shape' && office.setShapeMode) {
+    office.setShapeMode(value)
+    if (!!document.documentElement.dataset.desktop) {
+      const shape = windowShape($('#art').clientWidth, $('#art').clientHeight)
+      snapshot.layouts = {...snapshot.layouts, [shape]:value}
+      void host.plugin.request('office.layout',{shape,mode:value}).catch(()=>void refresh())
+    }
+    mark()
+    return
+  }
+  if (key === 'chime') {
+    chime.on = value === 'on'
+    mark()
+    return
+  }
+  if (key === 'names') {
+    office.setNameMode(value)
+    mark()
+    return
+  }
+  const before = tidy(snapshot.scene)
+  if (before[key] === value) return
+  snapshot.scene = { ...before, [key]: value }
+  mark()
+  dress(snapshot.theme)
+  try {
+    await host.plugin.request('office.scene', { [key]: value })
+  } catch {
+    snapshot.scene = { ...tidy(snapshot.scene), [key]: before[key] }
+    mark()
+    dress(snapshot.theme)
+    notify(tr('没有保存成功', 'That was not saved'))
+  }
+}
+/** Speak another language on the spot. Nobody loses their seat over it. */
+function speak(choice) {
+  const next = spoken(choice, locale) === 'zh'
+  if (next === chinese) return
+  chinese = next
+  phrases()
+  labels()
+  office.relabel()
+  if (menu) $('#menu').replaceChildren(...entries())
+  if (shown) wardrobe(shown)
+  if (hovered && lookup(hovered)) fillQuick(lookup(hovered))
+  closeBoard()
+  roster()
+}
+async function talk(choice) {
+  const before = snapshot.lang ?? 'auto'
+  if (before === choice) return
+  snapshot.lang = choice
+  speak(choice)
+  mark()
+  try {
+    await host.plugin.request('office.lang', { lang: choice })
+  } catch {
+    snapshot.lang = before
+    speak(before)
+    mark()
+    notify(tr('没有保存成功', 'That was not saved'))
+  }
+}
+// The view has no buttons, so mention the way back once.
+let told = false
+function moved() {
+  if (!pinned) closeQuick()
+  closeBoard()
+  if (told) return
+  told = true
+  notify(tr('双击空白处，回到办公室', 'Double-click empty space to return to the office'))
+}
+const chord = /mac/i.test(navigator.platform) ? '⌘⇧X' : 'Ctrl+Shift+X'
+function labels() {
+  $('#skip-scene').textContent=tr('跳过场景，查看同步状态','Skip scene to sync status')
+  control('close', 'close', tr('关闭', 'Close'))
+  control('treats', 'treats', tr('老板道具', 'Perks'), true)
+  control('theme', 'theme', tr('主题', 'Theme'), true)
+  control('roster', 'roster', tr('名册', 'Roster'), true)
+  control('wide', 'wide', tr('宽屏展开', 'Open wide view') + ' (' + chord + ')')
+  control('drawer-close', 'close', tr('关闭名册', 'Close roster'))
+  $('#drawer-title').textContent = tr('成员名册', 'Roster')
+  $('#card-title').textContent = tr('换装', 'Outfit')
+  $('#search').placeholder = tr('搜索成员、工作区或项目', 'Search people, workspaces, projects')
+  $('#search').setAttribute('aria-label', $('#search').placeholder)
+}
+async function widen() {
+  if (await host.plugin.request('office.wide').catch(() => false)) return
+  notify(
+    tr('未能展开，稍后再试', 'Could not open it. Try New File → Orca'),
+  )
+}
+function controls() {
+  labels()
+  $('#skip-scene').onclick=()=>$('#readout')?.focus()
+  $('#close').onclick = () => closeCard()
+  $('#treats').onclick = () => openMenu('treats')
+  $('#theme').onclick = () => openMenu('theme')
+  const local = !!document.documentElement.dataset.desktop && !host.browser
+  $('#wide').hidden = true
+  if (local) {
+    $('#wide').setAttribute('aria-haspopup','true')
+    $('#wide').onclick = () => openMenu('wide')
+  } else $('#wide').onclick = widen
+  $('#roster').onclick = () => {
+    if (menu) openMenu(menu)
+    closeCard()
+    closeQuick()
+    toggleDrawer(!drawer)
+  }
+  $('#drawer-close').onclick = () => {toggleDrawer(false);$('#roster').focus()}
+  $('#search').oninput = roster
+  addEventListener('pointerdown', (e) => {
+    if (menu && !e.target.closest('#menu, #tools, #quick')) openMenu(menu)
+    if (hovered && !e.target.closest('#quick')) closeQuick()
+    if (reading && !e.target.closest('#slip, .hot')) closeBoard()
+    if (shown && !e.target.closest('#card, #quick, #drawer')) closeCard()
+  })
+  // Rings on the screens are for people who move with Tab, not for the mouse.
+addEventListener('keydown', (e) => { if (e.key === 'Tab') document.documentElement.dataset.keys = '' }, true)
+addEventListener('pointerdown', () => { delete document.documentElement.dataset.keys }, true)
+addEventListener('keydown', (e) => {
+    if (visit.active || inbox.open||roll.open) return
+    if (e.key === 'Escape') {
+      if (hovered) closeQuick()
+      else if (reading) closeBoard()
+      else if (shown) closeCard()
+      else if (menu) {
+        openMenu(menu)
+        $('#treats').focus()
+      } else if (drawer) {toggleDrawer(false);$('#roster').focus()}
+    }
+    if (e.target.closest('input,textarea')) return
+    if (!host.preview && sidebar && (e.ctrlKey || e.metaKey) && e.shiftKey && e.code==='KeyX') {
+      e.preventDefault()
+      void widen()
+      return
+    }
+    if (e.ctrlKey || e.metaKey) return
+    if (e.key === '0') office.magnify(0)
+    if (e.key === '+' || e.key === '=') office.magnify(1.2)
+    if (e.key === '-') office.magnify(0.83)
+  })
+}
+const narrow = () => innerWidth < 720
+// Walk the camera to somebody in the office. Quiet workspaces open their details.
+function find(id) {
+  if(lookup(id)&&!inScope(lookup(id))){
+    district='all'
+    focusState=''
+    render()
+  }
+  if (!office.focus(id)) return wardrobe(id)
+  markRelations(id)
+  if (narrow()) toggleDrawer(false)
+}
+let seatingPanel
+function toggleDrawer(on, next = mode) {
+  drawer = on
+  mode = next
+  open($('#drawer'), on)
+  $('#roster').setAttribute('aria-expanded', on)
+  if (!on) {
+    $('#search').value = ''
+    searchAll=false
+    return
+  }
+  roster()
+  if (!narrow()) $('#search').focus()
+}
+let district='all', focusState='', searchAll=false
+const floorRoster=people=>onSite(people.filter(p=>p.kind!=='agent'||!p.owner||p.busy||p.asks||p.failed||
+  (!p.finished&&(p.unknown||p.recent))))
+const inScope=p=>(district==='all'||zone(p.host)===district) &&
+  (!focusState||(!p.offline && !p.unknown && (focusState==='busy'?p.busy||p.waitingHelpers:p.asks>0)))
+function chooseZone(key) {
+  searchAll=false
+  if(key==='asks')return review(totals().waiting[0]?.id,'bar')
+  if(key==='busy')focusState=focusState===key?'':key
+  else {district=key;focusState=''}
+  closeQuick()
+  closeBoard()
+  if(menu)openMenu(menu)
+  render()
+}
+function roster() {
+  if (!drawer || !snapshot) return
+  const scoped=!searchAll&&(district!=='all'||focusState)
+  const reset=()=>{searchAll=true;mode=0;roster();$('#search').focus()}
+  const chip=$('#scope-filter')
+  chip.hidden=!scoped
+  if(scoped){
+    const filter=[district==='all'?'':called(district.slice(3)),focusState==='busy'?tr('工作中','busy'):focusState==='asks'?tr('待确认','pending'):''].filter(Boolean).join(' · ')
+    chip.textContent=tr('仅'+filter,filter+' only')+' ×'
+    chip.onclick=reset
+  }
+  const everyone = scoped?rosterPeople.filter(inScope):rosterPeople
+  const site = floorRoster(rosterPeople).filter(p=>!scoped||inScope(p))
+  const lists = [
+    site,
+    everyone.filter((p) => p.kind === 'agent'),
+    everyone.filter((p) => p.kind !== 'bot' && !site.includes(p)),
+  ]
+  const filters = $('#filters')
+  filters.replaceChildren(
+    ...tr(['办公室里', 'Agent', '历史工作区'], ['In office', 'Agents', 'Quiet']).map((name, i) => {
+      const b = button(name + ' ' + lists[i].length, () => {
+        mode = i
+        $('#people').scrollTop = 0
+        roster()
+      })
+      b.setAttribute('aria-pressed', mode === i)
+      return b
+    }),
+  )
+  const query = $('#search').value.trim().toLowerCase()
+  // A search covers everybody, whichever tab is open.
+  const list = (query ? everyone : lists[mode])
+    .filter((p) => !query || [fullName(p),p.name, p.agent, p.group, assigned.get(p.id)?.name, owner(p)].join(' ').toLowerCase().includes(query))
+    .sort((a, b) => b.asks - a.asks || Number(b.busy) - Number(a.busy))
+  const node = $('#people'),
+    top = node.scrollTop
+  node.replaceChildren(
+    ...list.slice(0, 200).map((p) => {
+      const line = el('div', '', 'person ' + tone(p))
+      const main = button('', () => p.asks ? review(p.id) : find(p.id), 'row')
+      const text = el('span')
+      text.append(
+        el('strong', fullName(p)),
+        el('small', [state(p), p.agent, p.group].filter(Boolean).join(' · ')),
+      )
+      const model = assigned.get(p.id)
+      if (model) main.append(portrait(model, 34))
+      main.append(text)
+      line.append(main)
+      if (p.canOpen && p.contact!=='sidebar') {
+        const message=p.contact==='message'
+        const go = button('', message?messageMember(p.id):openMember(p.id), 'go')
+        go.title = message?jump.messageLabel():tr('查看模拟任务', 'Open workspace')
+        go.setAttribute('aria-label', go.title + ' ' + p.name)
+        go.innerHTML = svg(message?'bottle':'go')
+        line.append(go)
+      }
+      return line
+    }),
+  )
+  if (!list.length) node.append(el('p', tr('没有匹配的成员', 'No matches')))
+  if (!list.length && scoped)node.append(button(tr('搜全部 '+rosterPeople.length+' 人','Search all '+rosterPeople.length+' people'),reset,'search-all'))
+  node.scrollTop = top
+}
+/** Whose status cannot be read, and what to do about it where that is known. */
+function missing(absent,why) {
+  const alone=house.computers.length<2, who=absent.map(called).join(tr('、',', '))
+  if(why.length&&why.every(w=>w==='missing'))return tr('找不到 orca 命令。装好 Orca 桌面版，或在 tide.config.json 的 orca 里写上它的完整路径','The orca command was not found. Install Orca Desktop, or give its full path as "orca" in tide.config.json')
+  const error=envWarning(snapshot,absent)
+  if(error)return error
+  const stray=absent.filter((_,i)=>why[i]==='unpaired')
+  if(stray.length)return tr(`Orca 里没有配对过叫 ${stray.join('、')} 的电脑，核对 tide.config.json 里的 env`,`Orca is not paired with ${stray.join(', ')}. Check "env" in tide.config.json`)
+  if(!alone)return who+tr(' 离线',' offline')
+  if(why[0]==='slow')return tr('Orca 这次没来得及回应，稍后会自动再试','Orca took too long to answer. The office will ask again')
+  if(why[0]==='failed')return tr('Orca 没能给出名单，请确认它是 1.4.315 或更新的版本','Orca did not give a list of bots. It has to be 1.4.315 or newer')
+  return tr('读不到这台电脑上的 Orca，请确认它开着','Cannot reach Orca on this computer. Is it running?')
+}
+/** `fresh` marks a snapshot that has just come in, as opposed to a repaint of the last. */
+function render(fresh = false) {
+  if (!snapshot) return
+  speak(snapshot.lang)
+  applySeating(snapshot.seating)
+  if(district.startsWith('at:')&&!decks.some(d=>'at:'+d.id===district))district='all'
+  const wasDemo = visit.active
+  const people = rosterPeople = withHelpers(visit.roster(snapshot, manifest.models))
+  seatingPanel ??= seating($('#search'),(key,value)=>host.plugin.request('office.'+key,value),refresh,notify)
+  seatingPanel(visit.active ? null : snapshot.seating)
+  if (visit.empty || wasDemo) { district = 'all'; focusState = '' }
+  if(!visit.active && arrive(people) && !snapshot.pendingSources)void host.plugin.request('office.remember',Object.fromEntries(memory)).catch(()=>{})
+  translate(people)
+  // Models are assigned over everybody, before choosing who is in the room.
+  assigned = assignModels(manifest.models, people.map(p=>({...p,skin:outfit(p,people,manifest.models)})))
+  const all=floorRoster(people)
+  const status=tally(all,snapshot)
+  if(fresh&&!status.noData&&!status.missing.length&&!status.uncertain.length)lastSync=Date.now()
+  const warning=$('#lost')
+  warning.textContent=syncNote(status)
+  office.sync(status.noData?tr('未同步','Not synced'):warning.textContent?tr('部分同步','Partial sync'):tr('已同步','Synced'),!!warning.textContent)
+  updateDistricts({all,stats:tally(all,snapshot,district),district,focusState,tr,el,button,choose:chooseZone})
+  const site=all.filter(inScope)
+  // When the view is empty its central message already describes the connection.
+  const configNote=house.figureNotes?.[0]?.[tr('zh','en')]
+  if (configNote) warning.textContent = [site.length && warning.textContent,configNote].filter(Boolean).join(' · ')
+  warning.hidden=!warning.textContent||(!site.length&&!configNote)
+  dress(snapshot.theme)
+  if (menu === 'theme') mark()
+  if (menu === 'pick' && !seaside()) openMenu(menu)
+  const counts=new Map()
+  for(const p of all)if(p.owner)counts.set(p.owner,(counts.get(p.owner)||0)+1)
+  const sequence=new Map()
+  members=all.map(p=>{
+    const model=assigned.get(p.id)
+    const n=(sequence.get(p.owner)||0)+1
+    if(p.owner)sequence.set(p.owner,n)
+    const display=p.kind==='agent' && p.owner
+      ? tr(model.name,model.en)+(counts.get(p.owner)>1?' '+n:''):''
+    return {...p,display,roleKey:identity(p),motion:model.motion??manifest.skills[identity(p)]?.motion,lead:p.owner,model,tokenStyle:p.kind==='bot'?styleOf(snapshot.tokens,p.id):undefined}
+  })
+  const visible=members.filter(inScope)
+  let signal=null
+  if(snapshot.eventsAvailable===true&&Array.isArray(snapshot.events)){
+    signal=interactions(snapshot.events,members)
+  }
+  // Keep the final status envelope even after a completed helper leaves
+  // the floor. A missing member on its own never proves completion.
+  const stats=totals()
+  office.show(visible,district+'|'+focusState,signal,people,members,fresh===true,stats,snapshot.eventsAvailable===true?snapshot.events:null,visit.empty || visit.active)
+  threads.refresh()
+  inbox.update()
+  roll.update()
+  bottles.update()
+  if (reading) fillBoard()
+  if(!site.length && !visit.empty)reveal(syncNote()||(focusState==='busy'?tr('这里暂时没有成员在工作','No one is working here right now'):
+    focusState==='asks'?tr('这里没有待确认的事项','Nothing here needs review'):
+    people.length?tr('这里暂时没有在线成员','No members here yet'):tr('这里还没有成员。在 Orca 新建一个 Bot 就能看到它。','Create a bot in Orca to see it here.')))
+  else if(!$('main').classList.contains('loading'))$('#message').hidden=true
+  roster()
+  if (hovered && lookup(hovered)) {
+    if (!quick.dataset.held) fillQuick(lookup(hovered))
+  } else if (hovered) closeQuick()
+  if (shown) fillCard()
+}
+// Fade the finished room in once, rather than showing an empty floor first.
+function reveal(note = '') {
+  loading.stop()
+  $('main').classList.remove('loading')
+  $('#load').hidden = true
+  $('#message').hidden = !note
+  if (note || !$('main').classList.contains('arriving')) $('#note').textContent = note
+  setTimeout(attach, 700)
+  setTimeout(claim, 500)
+}
+/** Somebody ordered a perk from the command palette. The first office on screen serves it. */
+async function claim() {
+  if (visit.active || mode3d === 'hidden' || $('main').classList.contains('loading')) return
+  const kind = await host.plugin.request('office.take').catch(() => '')
+  if (!treats.some(t=>t.id===kind)) return
+  const serve = () => office.perform(kind) || setTimeout(serve, 300)
+  serve()
+}
+// Orca treats an editor as drawn once it asks for its document. The office never
+// reads the file, so it asks when the room is on screen, or after 3.5 seconds.
+let attached = false
+function attach() {
+  if (attached) return
+  attached = true
+  if (!sidebar) host?.document?.onDidChange(() => {})
+}
+const loading = connection(tr)
+const visit = welcome(tr, () => {
+  closeQuick()
+  closeBoard()
+  if (menu) openMenu(menu)
+  if (drawer) toggleDrawer(false)
+  render()
+})
+function progress(count, total) {
+  if (!total && !visit.empty) return
+  loading.progress(count, total, () => {
+    reveal()
+    const view=new URLSearchParams(location.search).get('view')
+    if(view&&(view==='talk'||Object.hasOwn(manifest.skills,view)||manifest.models.some(m=>m.collection==='buddy'&&m.agent===view)))void office.tour(view)
+  })
+}
+let inFlight = false,
+  again = false,
+  lastText = ''
+// Out of sight nothing is fetched or drawn. Coming back starts with a fetch.
+let mode3d = 'live',
+  behind = false,
+  waiting
+const frameId = crypto.randomUUID()
+function attend(state) {
+  const back = mode3d === 'hidden'
+  mode3d = state
+  void host.plugin.request('office.presence', { id: frameId, state, locale }).catch(() => {})
+  if (state === 'hidden') {
+    bottles.pause()
+    clearTimeout(waiting)
+    behind ||= !!waiting
+    waiting = undefined
+    closeQuick()
+  } else if (back) {
+    void bottles.sync()
+    dress(snapshot?.theme)
+    if (menu === 'theme') mark()
+    if (behind) void refresh()
+  }
+}
+/** Gather a burst of changes, more patiently when nobody is looking closely. */
+function changed() {
+  if (mode3d === 'hidden') behind = true
+  else
+    waiting ??= setTimeout(
+      () => {
+        waiting = undefined
+        void refresh()
+      },
+      mode3d === 'live' ? 84 : 132,
+    )
+}
+async function refresh() {
+  behind = false
+  if (inFlight) {
+    again = true
+    return
+  }
+  inFlight = true
+  try {
+    const next = await host.plugin.request('office.get').catch(()=>{
+      if(!document.hidden)waiting=setTimeout(()=>{waiting=undefined;void refresh()},6000)
+      if(snapshot && recentSample(lastSync))return snapshot
+      return {...snapshot,people:(snapshot?.people??[]).map(unknown),unavailable:true,eventsAvailable:false,events:[]}
+    }), text = JSON.stringify(next)
+    // The first successful snapshot after a pause is the baseline, even
+    // when nobody changed jobs. Later dispatches should play normally.
+    if (text === lastText && !office.awaitingResume) return
+    if(personal && next.people.some(p=>p.skin?.startsWith('custom-')&&!selectedSkin(manifest.models,p.skin)))
+      await personal().catch(()=>false)
+    lastText = text
+    snapshot = {...next,people:next.people.map(p=>p.unknown?unknown(p):p)}
+    render(true)
+  } catch (e) {
+    if (snapshot) throw e
+    loading.fail(tr('连接 Orca 失败', 'Connection failed'))
+  } finally {
+    inFlight = false
+    if (again) {
+      again = false
+      void refresh()
+    }
+  }
+}
+async function boot() {
+  $('#note').textContent = tr('正在连接','Connecting')
+  const first = host.plugin.request('office.get').then(data=>{
+    document.body.dataset.night = moment(data.scene).phase === 'night'
+    return data
+  }).catch(()=>null)
+  const [figures, setup] = await Promise.all([registry(), host.plugin.request('office.house')])
+  manifest = figures
+  settle(setup)
+  const data=await first
+  if(setup.personalOutfits){
+    personal=collection(manifest)
+    if(data?.people.some(p=>p.skin?.startsWith('custom-')))await personal().catch(()=>false)
+    addEventListener('focus',()=>void refreshShelf())
+    document.addEventListener('visibilitychange',()=>void refreshShelf())
+  }
+  learn(manifest, data?.memory)
+  $('h1').lastChild.textContent = house.title
+  office = stage(manifest, {
+    standReady(){installStandPicker(tokenOptions)},
+    showChanged() {
+      if (menu === 'theme') showButton($('#menu .newyear-replay'), moment(snapshot.scene).festival)
+    },
+    placeBottles:bottles.place,
+    placeReview:inbox.follow,
+    helpersChanged(){
+      document.querySelectorAll('.helper-link').forEach(updateHelperLink)
+      if (reading && ['handoff','out','slip'].includes(reading.kind)) fillBoard()
+    },
+    hover,
+    spotNames,
+    remarks,
+    lines,
+    act,
+    moved,
+    notify,
+    interrupted,
+    progress,
+    failed:()=>loading.fail(tr('海湾没有加载成功','The bay could not load')),
+    attend,
+    tourScope(mode){
+      district='all'
+      focusState=mode==='reviews'?'asks':''
+      closeQuick()
+      render()
+    },
+  })
+  controls()
+  host.connect({
+    office, review, closeReview:inbox.close,
+    avatar:id=>assigned.get(id)?.portrait && '../'+assigned.get(id).portrait,
+    everyone() {
+      if (drawer) toggleDrawer(false)
+      if (menu) openMenu(menu)
+      closeQuick()
+      closeBoard()
+      closeCard()
+      if (district !== 'all' || focusState) {
+        district = 'all'
+        focusState = ''
+        render()
+      }
+    },
+  })
+  setTimeout(attach, 3500)
+  // The house keeps its own time, and tells the worker it is still on screen.
+  setInterval(() => {
+    if (!snapshot || mode3d === 'hidden') return
+    dress(snapshot.theme)
+    office.timeChanged()
+    if (menu === 'theme') mark()
+    attend(mode3d)
+  }, 60_000)
+  addEventListener('pagehide', () => {
+    attend('hidden')
+    office.close()
+  })
+  attend(mode3d)
+  host.plugin.on('office.changed', changed)
+  host.plugin.on('office.perk', claim)
+  window.addEventListener('resize', () => render())
+  if (!data || (data.unavailable && !data.people?.length)) {
+    loading.fail(tr('连接 Orca 失败','Connection failed'))
+    return
+  }
+  snapshot ??= data
+  render(true)
+  // The second machine may have arrived while this frame was importing the scene.
+  if(data.pendingSources)void refresh()
+  void bottles.sync()
+}
+boot().catch((e) => {
+  lostView()
+  console.error(e)
+})

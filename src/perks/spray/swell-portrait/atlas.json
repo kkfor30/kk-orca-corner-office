@@ -1,0 +1,29 @@
+{
+  "src": "foam.webp",
+  "kind": "swell",
+  "view": "portrait",
+  "cols": 4,
+  "rows": 13,
+  "count": 52,
+  "frame": [
+    300,
+    116
+  ],
+  "padding": 2,
+  "size": [
+    1216,
+    1560
+  ],
+  "fps": 24,
+  "duration": 2.1,
+  "at": 2.55,
+  "cropXYWH": [
+    48,
+    582,
+    485,
+    188
+  ],
+  "mips": false,
+  "bytes": 1257368,
+  "rgbaBytes": 7587840
+}

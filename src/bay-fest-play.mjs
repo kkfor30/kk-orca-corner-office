@@ -1,0 +1,197 @@
+import { storageKey } from './storage-key.mjs'
+import { springDay } from './calendar.mjs'
+import { ease } from './bay-eve.mjs'
+import { audience } from './bay-watch.mjs'
+import { dress, frame, layout, designers } from './bay-fest.mjs'
+import { paintChannel } from './bay-fest-water.mjs'
+
+const nights = {
+  cny: { holiday: springDay, enter: 3.3, exit: 3.35 },
+  christmas: { holiday: (d) => d.getMonth() === 11 && d.getDate() === 25, enter: 4.15, exit: 3.1 },
+  halloween: { holiday: (d) => d.getMonth() === 9 && d.getDate() === 31, enter: 5.2, exit: 3.8 },
+}
+const length = 30
+function firstOpen(state, fest, date) {
+  const year = date.getFullYear(),
+    day = year * 10000 + 100 * (date.getMonth() + 1) + date.getDate()
+  const seen = (state.festivalDays ??= {})
+  if (seen[fest] === day) return false
+  seen[fest] = day
+  if (!nights[fest].holiday(date)) return false
+  const key = storageKey('tide.' + fest + '.seen.1')
+  try {
+    if (localStorage.getItem(key) === String(year)) return false
+    localStorage.setItem(key, String(year))
+  } catch {} // When storage is disabled, still remember a resize in the current session.
+  return true
+}
+
+export const overview = (stage) => frame(stage, false)
+export async function program(festival) {
+  const designer = await designers[festival]()
+  return { overview, backdrop: festival === 'christmas' ? paintChannel : null,
+    performance: (...args) => play(designer, ...args) }
+}
+function play(designer, stage, state, atDoor, redraw) {
+  const { room, plan } = stage
+  const fest = stage.theme.festival
+  const { enter, exit } = nights[fest]
+  const harbor = dress(stage, designer)
+  const crowd = audience(plan, atDoor)
+  let cue = {},
+    show,
+    request,
+    source,
+    prepared,
+    saved,
+    where,
+    still = false,
+    quietLast = false
+  let stopped = false,
+    start = 0
+  function stopCamera() {
+    stopped = true
+    saved = null
+  }
+  function release() {
+    show?.dispose()
+    show = null
+    cue = {}
+  }
+  function build(mod, view, fit, w, h) {
+    const target = layout({ ...stage, view, fit, w, h }, true)
+    const model = mod.createShow(room, target)
+    return { model, target, peak: mod.stillTime }
+  }
+  function begin() {
+    stopped = false
+    if (!request) {
+      const pending = designer.show().then((mod) => {
+        if (request !== pending) return
+        source = mod
+        redraw()
+      })
+      request = pending
+    }
+  }
+  function restore(view, goal) {
+    if (saved) {
+      Object.assign(view, saved)
+      Object.assign(goal, saved)
+    }
+    stopCamera()
+  }
+  return {
+    get active() {
+      return !!request || (!!show && !still)
+    },
+    get presenting() { return !!request || !!show },
+    cancel(view, goal, quiet) {
+      if (saved) {
+        Object.assign(goal, saved)
+        if (quiet) Object.assign(view, saved)
+      }
+      stopCamera()
+      request = source = null
+      release()
+      still = false
+      state.silenced = quiet
+    },
+    get playing() {
+      return !!show
+    },
+    get riding() {
+      return !!saved || (!!request && !stopped)
+    },
+    get cue() {
+      return cue
+    },
+    stopCamera,
+    // Keep the prepared scene off the live graph. Never add it to the house cache.
+    async prepare(valid, { view, fit, w, h }, compile) {
+      if (prepared || request || show) return
+      const mod = await designer.show()
+      if (!valid() || prepared || request || show) return
+      prepared = build(mod, view, fit, w, h)
+      const root = prepared.model.root
+      root.removeFromParent()
+      compile(root)
+    },
+    holdStroll: (a) => a.p.waitingHelpers || !!show,
+    carried: crowd.carried,
+    clockDue: () => false,
+    dismiss(director) {
+      prepared?.model.dispose()
+      prepared = null
+      request = null
+      source = null
+      stopCamera()
+      release()
+      crowd.dismiss(director)
+    },
+    before(t, quiet, view, goal, fit, w, h, blocked, perkActive) {
+      const now = new Date()
+      const first = !perkActive && firstOpen(state, fest, now)
+      const replay = state.replay
+      state.replay = false
+      if (replay || !quiet) state.silenced = false
+      const pause = quiet && !quietLast && !state.silenced
+      quietLast = quiet
+      if (!quiet && still) {
+        restore(view, goal)
+        release()
+        still = false
+      }
+      const enterShow = first || replay || pause
+      if (enterShow) {
+        if (show) {
+          start = +now
+          if (!quiet) cue.at = 0
+        } else if (prepared && prepared.target.w === w && prepared.target.h === h) {
+          stopped = false
+        } else {
+          prepared?.model.dispose()
+          prepared = null
+          begin()
+        }
+      }
+      if (blocked) stopCamera()
+      if (source || (enterShow && prepared)) {
+        const { model, target, peak } = prepared ?? build(source, view, fit, w, h)
+        // Leave the festival tower inside the right edge without changing the boat paths.
+        const margin = fest === 'christmas' ? 1 : w/h < .76 ? .78 : .84
+        where = { ...target.view, zoom:target.view.zoom * margin }
+        show = model
+        if (prepared) room.world.add(model.root)
+        cue = { length, at: 0, peak }
+        prepared = source = request = null
+        start = +now
+        if (!stopped) saved = { ...goal }
+      }
+      harbor(t, now, quiet, !!show)
+      if (!show) return
+      still = quiet
+      const elapsed = quiet ? cue.peak : (+now - start) / 1000
+      if (elapsed >= length) {
+        restore(view, goal)
+        release()
+        harbor(t, now, quiet, false)
+        return
+      }
+      Object.assign(cue, { at: elapsed, still, watch: elapsed < 25.2 })
+      if (saved) {
+        const k = ease(elapsed / enter) * (1 - ease((elapsed - length + exit) / exit))
+        for (const a of Object.keys(where)) view[a] = goal[a] = saved[a] + (where[a] - saved[a]) * k
+      }
+    },
+    pose(crew, director, nav, time) {
+      crowd.pose(crew, director, nav, time, cue)
+    },
+    tick() {
+      if (!show) return
+      crowd.react()
+      const viewers = [...crowd.group.keys()].sort((a, b) => a.y - b.y || a.x - b.x)
+      show.paint(cue.at, viewers)
+    },
+  }
+}

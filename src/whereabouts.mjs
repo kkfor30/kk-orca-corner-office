@@ -1,0 +1,100 @@
+// One answer per resident, independent of desks, cameras, routes or frame rate.
+export const minute = 60_000
+export const stops = ['cafeSeat', 'fishingSpot', 'kayakRail', 'seawall', 'gangway']
+export const places = {
+  cafeSeat: '喝咖啡',
+  fishingSpot: '钓鱼中',
+  kayakRail: '玩皮划艇',
+  seawall: '看海',
+  gangway: '散步',
+  tv: '在家',
+  sleep: '睡觉中',
+  porch: '看烟花',
+  paused: '暂停中',
+}
+
+export function duty(p) {
+  if (p.unknown || p.offline || p.lost) return 'absent'
+  if (p.paused) return 'paused'
+  if (p.asks > 0) return 'review'
+  if (p.busy) return 'working'
+  if (p.waitingHelpers > 0) return 'helpers'
+  if (p.askUnknown || p.failed) return 'hold'
+  return 'idle'
+}
+export function elapsed(p, now) {
+  const at = p.idleSince
+  return duty(p) === 'idle' && Number.isSafeInteger(at) && at > 0 && at <= now ? now - at : null
+}
+
+export function idleText(p, now = Date.now()) {
+  const age = elapsed(p, now)
+  if (age === null) return ''
+  const m = Math.floor(age / minute)
+  const time =
+    m < 1
+      ? '不足 1 分钟'
+      : m < 60
+        ? m + ' 分钟'
+        : Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分钟' : '')
+  return p.observed ? (m ? '已观察空闲 ' + time : '') : '空闲 ' + time
+}
+
+// Remote feeds don't contain start times. Count only unbroken, observed idle
+// samples. Never put this estimate in storage or send it back to the server.
+export function observations() {
+  let last = 0,
+    starts = new Map()
+  return (people, now) => {
+    if (now < last || now - last > 15000) starts.clear()
+    last = now
+    const next = new Map()
+    const rows = people.map((p) => {
+      if (p.kind !== 'bot' || duty(p) !== 'idle') return p
+      const idleSince = starts.get(p.id) ?? now
+      next.set(p.id, idleSince)
+      return { ...p, idleSince, observed: true }
+    })
+    starts = next
+    return rows
+  }
+}
+
+export function whereabouts(people, { now, night = false, previous = new Map(), stayUntil = 0 }) {
+  const result = new Map(),
+    visitors = []
+  for (const p of people) {
+    if (p.kind !== 'bot') continue
+    const age = elapsed(p, now)
+    let why = duty(p),
+      where = why === 'paused' ? 'paused' : 'office'
+    const last = previous.get(p.id)
+    if (last?.resting && age != null && now >= stayUntil && age < 60 * minute && !(night && age >= 30 * minute)) {
+      result.set(p.id, { where: last.where, why, age, resting: true })
+      continue
+    }
+    if (age != null && now >= stayUntil && age >= 10 * minute) {
+      if ((night && age >= 30 * minute) || age >= 4 * 60 * minute) where = 'sleep'
+      else if (age >= 60 * minute) where = 'tv'
+      else visitors.push(p.id)
+    }
+    result.set(p.id, { where, why, age })
+  }
+  // Each of these five places has one physical seat. Retain occupied seats
+  // before assigning arrivals, even if the feed was reordered or filtered.
+  const open = new Set(stops)
+  for (const id of visitors) {
+    const seat = previous.get(id)?.where
+    if (open.delete(seat)) result.get(id).where = seat
+  }
+  for (const id of visitors) {
+    const row = result.get(id)
+    if (row.where !== 'office') continue
+    const seat = open.values().next().value
+    if (seat) {
+      row.where = seat
+      open.delete(seat)
+    } else row.why = 'full'
+  }
+  return result
+}

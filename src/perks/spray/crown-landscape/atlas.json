@@ -1,0 +1,24 @@
+{
+  "src": "foam.webp",
+  "kind": "crown",
+  "view": "landscape",
+  "cols": 10,
+  "rows": 10,
+  "count": 97,
+  "frame": [
+    156,
+    119
+  ],
+  "padding": 2,
+  "size": [
+    1600,
+    1230
+  ],
+  "fps": 24,
+  "duration": 4.0,
+  "at": 0,
+  "cropXYWH": null,
+  "mips": false,
+  "bytes": 833832,
+  "rgbaBytes": 7872000
+}
