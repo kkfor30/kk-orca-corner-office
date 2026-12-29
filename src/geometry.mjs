@@ -143,6 +143,55 @@ function bake(p, cast = true) {
   }
   return p
 }
+// Only solid, baked batches use these three fixed materials. They have no
+// sampled UVs. Index after lamplight and picking, before the first upload.
+// Compare every shader input exactly; hash collisions only miss a saving.
+// Keep the original triangle order so the swell can hide its suffix.
+export function indexScenery({ material, geometry:g }) {
+  if (material !== clay && material !== gloss && material !== glowing) return
+  const { position, normal, color } = g.attributes
+  if (g.index || !position || position.count < 4096 || Object.keys(g.morphAttributes).length ||
+      [position, normal, color].some(a => !a || a.isInterleavedBufferAttribute || a.itemSize !== 3 ||
+        a.count !== position.count || a.array.length !== 3 * position.count) ||
+      Object.keys(g.attributes).some(k => !['position','normal','color','uv'].includes(k))) return
+  const p = position.array, n = normal.array, c = color.array
+  // Mix the whole position. Masking off integer coordinates made parallel
+  // walls, floors and regularly spaced chairs evict each other.
+  const count = position.count, slots = new Uint32Array(count < 32768 ? 4096 : 32768)
+  const indices = count <= 65535 ? new Uint16Array(count) : new Uint32Array(count)
+  let used = 0
+  for (let i = 0; i < count; i++) {
+    const a = 3*i
+    const key = Math.imul(p[a]*4096, 73856093) ^ Math.imul(p[a+1]*4096, 19349663) ^
+      Math.imul(p[a+2]*4096, 83492791) ^ Math.imul(n[a+1]*97, 59)
+    const hash = (key ^ key >>> 16) & (slots.length - 1)
+    const last = slots[hash]-1, b = last*3
+    if (last >= 0 && p[a] === p[b] && p[a+1] === p[b+1] && p[a+2] === p[b+2] &&
+        n[a] === n[b] && n[a+1] === n[b+1] && n[a+2] === n[b+2] &&
+        c[a] === c[b] && c[a+1] === c[b+1] && c[a+2] === c[b+2]) {
+      indices[i] = last
+      continue
+    }
+    const dst = used*3
+    for (let k = 0; k < 3; k++) {
+      p[dst+k] = p[a+k]
+      n[dst+k] = n[a+k]
+      c[dst+k] = c[a+k]
+    }
+    indices[i] = used++
+    slots[hash] = used
+  }
+  g.deleteAttribute('uv')
+  for (const attr of [position, normal, color]) {
+    attr.array = attr.array.subarray(0, used*3)
+    attr.count = used
+  }
+  // The largest index, not the number of corners, determines its width.
+  // WebGL reserves 0xffff for primitive restart.
+  g.setIndex(new T.BufferAttribute(used <= 65535 && indices.BYTES_PER_ELEMENT === 4
+    ? new Uint16Array(indices) : indices, 1))
+  return true
+}
 /**
  * Paint lamplight into baked vertices, so a room full of lamps costs nothing to
  * draw. Lamps are { x, y, z, reach, power, color }. Many small ones are fine.

@@ -10,7 +10,7 @@ import { bottleBox } from './bottles.mjs'
 import { welcome } from './welcome.mjs'
 import { navigation } from './jump.mjs'
 import { connection } from './connection.mjs'
-import { tokenPicker, installStandPicker } from './tokens/picker.mjs'
+import { tokenPicker } from './tokens/picker.mjs'
 import { styleOf } from './tokens/preferences.mjs'
 import { handoffRows, groupRows } from './tokens/board.mjs'
 import { interactions } from './bay-dialogue.mjs'
@@ -23,7 +23,7 @@ import { registry } from './models.mjs'
 import { stage } from './stage.mjs'
 import { tally, unknown, recentSample } from './presence.mjs'
 import { places, idleText, duty } from './whereabouts.mjs'
-import { assignModels, selectedSkin, onSite, skinGroups } from './registry.mjs'
+import { assignModels, selectedSkin, onSite, skinGroups, matchesFigure } from './registry.mjs'
 import { windowShape } from './panel-shape.mjs'
 import { browserButton } from './browser-button.mjs'
 import { themeOf } from './themes.mjs'
@@ -411,6 +411,10 @@ function fillQuick(p) {
       closeQuick()
       wardrobe(p.id)
     })
+    if(p.kind==='bot')add(tr('助手小人','Helper figures'),'skin',()=>{
+      closeQuick()
+      wardrobe(p.id,true)
+    })
   }
   if (!host.preview && !helper && seaside() && steady(p) && !p.paused && (!p.contact||p.contact==='direct')) {
     if(p.kind==='bot')add(tr('漂流瓶', 'Bottle'), 'bottle', () => {
@@ -506,7 +510,9 @@ function closeCard() {
   shown = ''
   open(card, false)
 }
-function wardrobe(id) {
+let helpersTab=false
+function wardrobe(id, helpers=false) {
+  helpersTab=helpers
   const p = lookup(id)
   if (!p) return
   if (menu) openMenu(menu)
@@ -521,14 +527,17 @@ function wardrobe(id) {
  * it changes, so a status that ticks over neither scrolls it nor takes the focus. */
 const fittings = new Map()
 let hung = ''
+function defaultLook(id){
+  return assignModels(
+    manifest.models,
+    snapshot.people.map((x) => ({ ...x, skin:outfit(x.id === id ? {...x,skin:''}:x,snapshot.people,manifest.models) })),
+  ).get(id)
+}
 function fillCard() {
   const id = shown, p = lookup(id)
   if (!p) return closeCard()
   const current = selectedSkin(manifest.models, p.skin)?.id ?? ''
-  const auto = assignModels(
-    manifest.models,
-    snapshot.people.map((x) => ({ ...x, skin:outfit(x.id === id ? {...x,skin:''}:x,snapshot.people,manifest.models) })),
-  ).get(id)
+  const auto = defaultLook(id)
   const head = el('div', '', 'who large ' + tone(p)),
     text = el('div'),
     line = el('small'),
@@ -546,17 +555,29 @@ function fillCard() {
   }
   if(p.canOpen&&p.contact&&p.contact!=='direct')text.append(el('small',jump.chatHint(),'open-why'))
   const family=personalPair(p)?.lead??familyOf(p,snapshot.people,manifest.models)
-  const duo=family&&pairing(p,family)
+  const duo=pairing(p,family,assigned.get(id)??auto)
   const archived = manifest.hiddenSkins?.includes(current) && selectedSkin(manifest.models,current)
-  const rail=JSON.stringify([id,auto.id,chinese,archived?.id])
-  const kept=hung===rail&&content.querySelector('.racks')
+  const rail=JSON.stringify([id,auto.id,chinese,archived?.id,helpersTab])
+  const kept=hung===rail&&content.querySelector('.racks,.personal-tokens')
   hung=rail
   if(kept){
     // Replacing a node drops the focus and the scroll, so only what says something else goes.
     const swap=(old,next)=>{if(old?.outerHTML!==next?.outerHTML)old?next?old.replaceWith(next):old.remove():kept.before(next)}
     swap(content.querySelector('.who'),head)
+    if(helpersTab)return kept.sync()
     swap(content.querySelector('.family-photo'),duo)
-    for(const b of kept.querySelectorAll('.skin'))b.setAttribute('aria-checked',String(b.dataset.skin===current))
+    for(const b of kept.querySelectorAll('.skin'))b.setAttribute('aria-checked',String(b.dataset.skin===(current||assigned.get(id)?.id)))
+    return
+  }
+  const switches=el('div','','look-tabs')
+  for(const [i,label] of [tr('主角外观','Appearance'),tr('助手小人','Helper figures')].entries()){
+    if(i && p.kind!=='bot')continue
+    const b=button(label,()=>{helpersTab=!!i;fillCard()})
+    b.setAttribute('aria-pressed',String(helpersTab===!!i))
+    switches.append(b)
+  }
+  if(helpersTab){
+    content.replaceChildren(head,switches,tokenPicker({...tokenOptions,fixedOwner:id}))
     return
   }
   const racks = el('div', '', 'racks')
@@ -571,9 +592,9 @@ function fillCard() {
   if(manifest.skipped)racks.append(el('p',tr('部分形象包无法使用，请让 AI 重新检查。','Some packs were skipped. Ask your AI to check them.'),'figure-notice'))
   racks.setAttribute('aria-label', tr('角色外观', 'Appearance'))
   const tile = (model, value, name) => {
-    const b = button('', () => choose(value), 'skin')
+    const b = button('', () => choose(id,value,auto), 'skin')
     b.setAttribute('role', 'radio')
-    b.setAttribute('aria-checked', value === current)
+    b.setAttribute('aria-checked', value === (selectedSkin(manifest.models,lookup(id)?.skin)?.id??assigned.get(id)?.id))
     b.dataset.skin = value
     b.append(portrait(model, 58), el('span', name))
     b.insertAdjacentHTML('beforeend', svg('check'))
@@ -593,79 +614,96 @@ function fillCard() {
     cell.title=[tr(m.title,m.titleEn??m.title),short(m)].filter(Boolean).join(' · ')
     return cell
   })
-  if (archived) rack(tr('正在使用','Currently wearing'),tiled([archived]))
-  if (groups.custom.length) rack(tr('我的形象','My creations'),tiled(groups.custom))
-  rack(tr('Orca 成员','Orca crew'),[
-    tile(auto,'',tr('恢复默认外观','Reset look')),
-    ...tiled(groups.members,m=>tr(m.title,short(m))),
-  ])
-  rack(tr('萌宠','Pets'),tiled(groups.pets))
-  rack(tr('模型伙伴','Model pets'),tiled(groups.partners))
-  rack(tr('通用岗位', 'Specialists'),tiled(groups.roles))
-  async function choose(value) {
-    const person = lookup(id)
-    if (!person || (value === (person.skin || '') && !fittings.has(id))) return
-    const ticket = {}
-    fittings.set(id, ticket)
-    const latest = () => fittings.get(id) === ticket
-    const spec = value ? selectedSkin(manifest.models, value) : auto
-    const pair = spec?.pack === 'roles' && !house.fixedRoles ? manifest.skills[identity(person)]?.lead : undefined
-    const tile = [...racks.querySelectorAll('.skin')].find(b => b.dataset.skin === value)
-    tile?.setAttribute('aria-busy','true')
-    card.querySelector('.skin-feedback')?.remove()
-    let prepared
-    try {
-      prepared = await office.prepareOutfit(id, spec)
-      if (!latest() || !lookup(id)) return
-      const saved = await host.plugin.request('office.skin', { id, skin: value, ...(pair && {pair}) })
-      if (!latest()) return
-      // Consume the prepared mesh together with its acknowledged roster.
-      snapshot = saved
-      lastText = JSON.stringify(saved)
-      render(false, prepared)
-      const result = tr('已换外观','Look updated')
-      notify(result)
-      if(shown===id){
-        const message=el('p',result,'skin-feedback')
-        message.setAttribute('role','status')
-        card.querySelector('.skin-feedback')?.remove()
-        card.append(message)
-        setTimeout(()=>message.remove(),2800)
-      }
-    } catch {
-      if (!latest()) return
-      if (shown === id) fillCard()
-      notify(prepared ? tr('保存失败，请重试','Could not save. Try again.') :
-        tr('形象加载失败，保留原外观。点同一格重试','Could not load this look. Select the same tile to retry.'))
-    } finally {
-      prepared?.mesh?.dispose()
-      if (latest()) fittings.delete(id)
-      tile?.removeAttribute('aria-busy')
-    }
+  const tools=el('div','','look-tools'), search=el('input'), filters=el('div','','look-tabs filters')
+  search.type='search'
+  search.placeholder=tr('搜索名字、岗位或关键词','Search name or role')
+  search.setAttribute('aria-label',search.placeholder)
+  const status=el('span','','look-status')
+  status.setAttribute('role','status')
+  tools.append(search,status,button(tr('恢复默认','Reset'),()=>choose(id,'',auto)))
+  const pets=groups.members.filter(m=>m.collection==='buddy')
+  const sections=[
+    [tr('正在使用','Currently wearing'),archived?[archived]:[],0],
+    [tr('我的形象','My creations'),groups.custom,0],
+    [tr('原创成员','Originals'),groups.members.filter(m=>!pets.includes(m)),1],
+    [tr('模型宠物','Model pets'),[...pets,...groups.pets,...groups.partners],2],
+    [tr('通用岗位','Roles'),groups.roles,3],
+    ...(groups.moe.length ? [[tr('模型萌娘','Moe'),groups.moe,4]] : []),
+  ]
+  let active=0
+  function filter(){
+    for(const [i,b] of [...filters.children].entries())b.setAttribute('aria-pressed',String(i===active))
+    racks.querySelectorAll('h3,.rack,.no-hits').forEach(n=>n.remove())
+    for(const [title,models,index] of sections)
+      if(!active||active===index)rack(title,tiled(models.filter(m=>matchesFigure(m,search.value))))
+    if(!racks.querySelector('.skin'))racks.append(el('p',tr('没有匹配的形象','No matches'),'no-hits'))
+    racks.scrollTop=0
   }
-  const restore = content.contains(document.activeElement) && document.activeElement.matches('.skin')
-  content.replaceChildren(...[head,duo,racks].filter(Boolean))
-  if (restore) racks.querySelector('[aria-checked=true]')?.focus()
+  ;[tr('全部','All'),...sections.slice(2).map(row=>row[0])].forEach((label,i)=>
+    filters.append(button(label,()=>{active=i;filter()})))
+  search.oninput=filter
+  filter()
+  content.replaceChildren(head,switches,duo,tools,filters,racks)
 }
-/** The pair on the photo, and the button that lets them show their act. */
-function pairing(p,family){
-    const label=tr(family.title??family.name, family.en)
-    const duo=el('figure','','family-photo')
-    const skill=manifest.skills[family.role]
-    const mini=personalPair(p)?.helper??manifest.models.find(m=>m.id===skill.helper)
-    const image=family.photo?el('img'):el('span','','pairing')
-    if(family.photo){
-      image.src='../'+family.photo
-      image.alt=label+' · '+tr(mini.name,mini.en)
-      image.width=780
-      image.height=522
-    }else image.append(portrait(family,72),portrait(mini,46))
-    const text=el('figcaption')
-    text.append(el('small',tr('技能搭档','Default summon')),el('strong',label+' × '+tr(mini.name,mini.en)))
+async function choose(id,value,auto,priorPair) {
+  const person = lookup(id)
+  if (!person) return false
+  if(value === (person.skin || '') && priorPair===undefined && !fittings.has(id))return true
+  const ticket = {}
+  fittings.set(id, ticket)
+  const latest = () => fittings.get(id) === ticket
+  const spec = value ? selectedSkin(manifest.models, value) : auto
+  const pair = priorPair ?? (spec?.pack === 'roles' && !house.fixedRoles ? manifest.skills[identity(person)]?.lead : undefined)
+  const tile = shown===id && content.querySelectorAll('.skin')
+  const target = tile ? [...tile].find(b => b.dataset.skin===value) : null
+  target?.setAttribute('aria-busy','true')
+  let prepared
+  try {
+    prepared = await office.prepareOutfit(id, spec)
+    if (!latest() || !lookup(id)) return
+    const saved = await host.plugin.request('office.skin', { id, skin: value, ...(pair && {pair}) })
+    if (!latest()) return
+    // Consume the prepared mesh together with its acknowledged roster.
+    snapshot = saved
+    lastText = JSON.stringify(saved)
+    render(false, prepared)
+    const result = tr('已换外观','Look updated')
+    if(shown===id){
+      const message=content.querySelector('.look-status')
+      if(message){
+        message.textContent=result
+        clearTimeout(message.timer)
+        message.timer=setTimeout(()=>message.textContent='',2200)
+      }
+    }
+    return true
+  } catch {
+    if (!latest()) return
+    if (shown === id) fillCard()
+    notify(prepared ? tr('保存失败，请重试','Could not save. Try again.') :
+      tr('形象加载失败，保留原外观。点同一格重试','Could not load this look. Select the same tile to retry.'))
+  } finally {
+    prepared?.mesh?.dispose()
+    if (latest()) fittings.delete(id)
+    target?.removeAttribute('aria-busy')
+  }
+}
+
+function pairing(p,family,look){
+  const duo=el('figure','','family-photo')
+  const skill=manifest.skills[family?.role]
+  const mini=personalPair(p)?.helper??manifest.models.find(m=>m.id===skill?.helper)
+  const text=el('figcaption')
+  const label=m=>tr(m.title??m.name,m.titleEn??m.en??m.name)
+  text.append(el('strong',tr('当前外观 · ','Wearing · ')+label(look)))
+  if(mini){
+    const inherited=family.id!==look.id
+    text.append(el('small',(inherited?tr('沿用','Uses ')+label(family)+tr('动作 · ',' moves · '):tr('技能搭档 · ','Companion · '))+tr(mini.name,mini.en)))
     const summon=skillButton(p)
     if(summon)text.append(summon)
-    duo.append(image,text)
-    return duo
+  }
+  duo.append(portrait(look,92),text)
+  return duo
 }
 // Two small menus hang under the header. Only one is open at a time.
 function openMenu(kind) {
@@ -1553,7 +1591,12 @@ async function boot() {
   learn(manifest, data?.memory)
   $('h1').lastChild.textContent = house.title
   office = stage(manifest, {
-    standReady(){installStandPicker(tokenOptions)},
+    standReady(){return {
+      bots:()=>snapshot.people.filter(p=>p.kind==='bot'),
+      tokens:()=>snapshot.tokens,
+      save:tokenOptions.save,
+      choose:(id,value,pair)=>choose(id,value,defaultLook(id),pair),
+    }},
     showChanged() {
       if (menu === 'theme') showButton($('#menu .newyear-replay'), moment(snapshot.scene).festival)
     },

@@ -1,0 +1,509 @@
+{
+  "format": 1,
+  "id": "moe",
+  "name": {
+    "zh": "模型萌娘",
+    "en": "Moe"
+  },
+  "author": "kkfor30",
+  "license": "MIT",
+  "origin": "original",
+  "needs": [
+    "wild",
+    "makers"
+  ],
+  "shelf": "moe",
+  "figures": [
+    {
+      "lead": {
+        "id": "moe-claude",
+        "name": {
+          "zh": "Claude 娘 · 优等生",
+          "en": "Claude · Honor student"
+        },
+        "file": "models/moe-claude.gltf",
+        "portrait": "portraits/moe-claude.webp",
+        "height": 1.96,
+        "color": "#ef825c",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-ink",
+      "skill": {
+        "motion": "ink",
+        "name": {
+          "zh": "墨影分身",
+          "en": "Ink double"
+        },
+        "steps": {
+          "zh": [
+            "拈墨",
+            "墨滴成形",
+            "调色",
+            "潜入墨池",
+            "归拢"
+          ],
+          "en": [
+            "Dip the brush",
+            "A drop takes shape",
+            "Mix colours",
+            "Dive into the ink",
+            "Wash up"
+          ]
+        }
+      },
+      "desk": "books",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Claude娘",
+        "学院",
+        "书本",
+        "橘发",
+        "太阳"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-codex",
+        "name": {
+          "zh": "Codex 娘 · 小白龙",
+          "en": "Codex · Ivory dragon"
+        },
+        "file": "models/moe-codex.gltf",
+        "portrait": "portraits/moe-codex.webp",
+        "height": 2.05,
+        "color": "#c2c7ed",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-breeze",
+      "skill": {
+        "motion": "cloud",
+        "name": {
+          "zh": "云端信使",
+          "en": "Cloud post"
+        },
+        "steps": {
+          "zh": [
+            "招手",
+            "云朵聚拢",
+            "传信",
+            "穿云返回",
+            "散开"
+          ],
+          "en": [
+            "Wave",
+            "Gather the cloud",
+            "Deliver",
+            "Fly back",
+            "Drift apart"
+          ]
+        }
+      },
+      "desk": "arm",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Codex娘",
+        "银龙",
+        "龙角",
+        "白龙",
+        "代码"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-gemini",
+        "name": {
+          "zh": "Gemini 娘 · 异色瞳猫娘",
+          "en": "Gemini · Neon cat"
+        },
+        "file": "models/moe-gemini.gltf",
+        "portrait": "portraits/moe-gemini.webp",
+        "height": 2.02,
+        "color": "#b578ef",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-beat",
+      "skill": {
+        "motion": "drum",
+        "name": {
+          "zh": "小鼓开场",
+          "en": "Drum roll"
+        },
+        "steps": {
+          "zh": [
+            "抬爪",
+            "两次弹跳",
+            "踏拍",
+            "翻滚回弹",
+            "收鼓"
+          ],
+          "en": [
+            "Lift a paw",
+            "Two bounces",
+            "Keep the beat",
+            "Roll back",
+            "Rest"
+          ]
+        }
+      },
+      "desk": "microphone",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Gemini娘",
+        "猫耳",
+        "香蕉",
+        "耳机",
+        "双子"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-deepseek",
+        "name": {
+          "zh": "DeepSeek 娘 · 鲸鱼女仆",
+          "en": "DeepSeek · Whale maid"
+        },
+        "file": "models/moe-deepseek.gltf",
+        "portrait": "portraits/moe-deepseek.webp",
+        "height": 1.95,
+        "color": "#72acfa",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-orca",
+      "skill": {
+        "motion": "bubble",
+        "name": {
+          "zh": "吹出气泡",
+          "en": "Blow a bubble"
+        },
+        "steps": {
+          "zh": [
+            "换气",
+            "吹出气泡",
+            "脉动巡游",
+            "沉入水滴",
+            "浮出水面"
+          ],
+          "en": [
+            "Take a breath",
+            "Blow a bubble",
+            "Drift and pulse",
+            "Sink into a drop",
+            "Surface"
+          ]
+        }
+      },
+      "desk": "books",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "DeepSeek娘",
+        "蓝鲸",
+        "米饭",
+        "女仆",
+        "深度求索"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-kimi",
+        "name": {
+          "zh": "Kimi 娘 · 月相少女",
+          "en": "Kimi · Moon reader"
+        },
+        "file": "models/moe-kimi.gltf",
+        "portrait": "portraits/moe-kimi.webp",
+        "height": 1.96,
+        "color": "#4c579e",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-star",
+      "skill": {
+        "motion": "orbit",
+        "name": {
+          "zh": "点亮星图",
+          "en": "Chart the stars"
+        },
+        "steps": {
+          "zh": [
+            "展翼",
+            "星环展开",
+            "校准星位",
+            "合环",
+            "收回胸前"
+          ],
+          "en": [
+            "Spread the wings",
+            "Open the ring",
+            "Align the stars",
+            "Close the ring",
+            "Tuck it away"
+          ]
+        }
+      },
+      "desk": "books",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Kimi娘",
+        "月亮",
+        "月相",
+        "星星",
+        "书卷"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-grok",
+        "name": {
+          "zh": "Grok 娘 · 哥特双马尾",
+          "en": "Grok · Gothic twins"
+        },
+        "file": "models/moe-grok.gltf",
+        "portrait": "portraits/moe-grok.webp",
+        "height": 2.02,
+        "color": "#f9b76c",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-flare",
+      "skill": {
+        "motion": "echo",
+        "name": {
+          "zh": "回声侦听",
+          "en": "Listen in"
+        },
+        "steps": {
+          "zh": [
+            "竖起耳朵",
+            "展翼",
+            "倒挂偷听",
+            "翻身掠过",
+            "捂嘴偷笑"
+          ],
+          "en": [
+            "Prick up the ears",
+            "Spread the wings",
+            "Hang and listen",
+            "Flip past",
+            "Giggle"
+          ]
+        }
+      },
+      "desk": "camera",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Grok娘",
+        "哥特",
+        "双马尾",
+        "星环"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-anti",
+        "name": {
+          "zh": "Antigravity 娘 · 星轨宇航",
+          "en": "Antigravity · Star traveller"
+        },
+        "file": "models/moe-anti.gltf",
+        "portrait": "portraits/moe-anti.webp",
+        "height": 2.06,
+        "color": "#99a0ff",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-polar",
+      "skill": {
+        "motion": "sail",
+        "name": {
+          "zh": "扬帆起航",
+          "en": "Set sail"
+        },
+        "steps": {
+          "zh": [
+            "托起罗盘",
+            "升帆",
+            "巡航",
+            "驶回",
+            "落帆"
+          ],
+          "en": [
+            "Check the compass",
+            "Raise the sail",
+            "Cruise",
+            "Head home",
+            "Furl"
+          ]
+        }
+      },
+      "desk": "globe",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Antigravity娘",
+        "宇航",
+        "极光",
+        "四角星",
+        "反重力"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-qwen",
+        "name": {
+          "zh": "Qwen 娘 · 千问大小姐",
+          "en": "Qwen · Silk clouds"
+        },
+        "file": "models/moe-qwen.gltf",
+        "portrait": "portraits/moe-qwen.webp",
+        "height": 1.98,
+        "color": "#6676dc",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-sprout",
+      "skill": {
+        "motion": "ink",
+        "name": {
+          "zh": "一滴发芽",
+          "en": "Just add water"
+        },
+        "steps": {
+          "zh": [
+            "吸一口水",
+            "滴下一滴",
+            "破土发芽",
+            "缩回种子",
+            "等下一场雨"
+          ],
+          "en": [
+            "Take a sip",
+            "Let one drop fall",
+            "Up comes a sprout",
+            "Back to a seed",
+            "Wait for rain"
+          ]
+        }
+      },
+      "desk": "brushes",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "Qwen娘",
+        "江南",
+        "风车",
+        "云纹",
+        "通义千问"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-open",
+        "name": {
+          "zh": "OpenCode 娘 · 终端工装",
+          "en": "OpenCode · Terminal mechanic"
+        },
+        "file": "models/moe-open.gltf",
+        "portrait": "portraits/moe-open.webp",
+        "height": 1.91,
+        "color": "#787187",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-rudder",
+      "skill": {
+        "motion": "claw",
+        "name": {
+          "zh": "巧手机修",
+          "en": "Quick repair"
+        },
+        "steps": {
+          "zh": [
+            "转动齿轮",
+            "打开钳臂",
+            "横移检修",
+            "归拢钳臂",
+            "关机"
+          ],
+          "en": [
+            "Turn the gear",
+            "Open the claws",
+            "Inspect sideways",
+            "Fold the claws",
+            "Power down"
+          ]
+        }
+      },
+      "desk": "arm",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "OpenCode娘",
+        "护目镜",
+        "终端",
+        "扳手",
+        "积木"
+      ]
+    },
+    {
+      "lead": {
+        "id": "moe-glm",
+        "name": {
+          "zh": "GLM 娘 · 赛博清言娘",
+          "en": "GLM · Cyber bull"
+        },
+        "file": "models/moe-glm.gltf",
+        "portrait": "portraits/moe-glm.webp",
+        "height": 2.04,
+        "color": "#3859ff",
+        "rig": "animal",
+        "gait": "carry"
+      },
+      "helperId": "call-cargo",
+      "skill": {
+        "motion": "freight",
+        "name": {
+          "zh": "稳稳装运",
+          "en": "Special delivery"
+        },
+        "steps": {
+          "zh": [
+            "抬手",
+            "放下包裹",
+            "搬运",
+            "倒车归位",
+            "收工"
+          ],
+          "en": [
+            "Raise a claw",
+            "Set down the parcel",
+            "Carry",
+            "Back into place",
+            "Done"
+          ]
+        }
+      },
+      "desk": "server",
+      "seat": "lily",
+      "auto": false,
+      "keywords": [
+        "GLM娘",
+        "ZCode",
+        "清言",
+        "智谱",
+        "牛角",
+        "耳机",
+        "赛博"
+      ]
+    }
+  ]
+}

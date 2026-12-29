@@ -64,7 +64,7 @@
 }
 .token-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
 }
 .token-options button,
@@ -93,32 +93,17 @@
   text-align: center;
   color: var(--text);
 }
-.token-dialog {
-  width: min(345px, 96vw);
-  background: var(--card);
-  color: var(--ink);
-  border: none;
-  border-radius: 22px;
-  padding: 18px;
+.token-options button {
+  flex-direction: column;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.token-dialog::backdrop {
-  background: #08253577;
+.token-options span {
+  line-height: 1.25;
 }
-.token-dialog > button {
-  display: flex;
-  margin: 13px auto 0;
-  border-radius: 20px;
-  background: #145364;
-  color: white;
-  width: 100%;
-}
-#plinth .catalogs button {
-  padding-inline: clamp(6px, 2vw, 14px);
-}
-@media (max-width: 340px) {
-  .token-options button {
-    flex-direction: column;
-  }
+@media (max-width: 320px) {
+  .token-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* The projected counter is only a few dozen pixels across in the overview. */

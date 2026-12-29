@@ -28,9 +28,9 @@ export function companion(root,spec){
   const animal=spec.gait,swimmer=animal==='swim', spider=animal==='crawl', owl=animal==='wings'
   let sit=0,sleep=0,wave=0,active=0,hold=0,stretch=0
   const pet=spec.rig==='buddy'
-  const floatPet=pet&&['flutter','glide','hover','soar'].includes(animal)
-  const frog=animal==='hop'
-  const offset=swimmer?.896:frog?.371:spider?.5:pet?.58:.37
+  const floatPet=pet&&['flutter','glide','hover','soar','levitate'].includes(animal)
+  const frog=animal==='hop', carrying=animal==='carry', trot=animal==='trot'
+  const offset=swimmer?.896:frog?.371:spider?.5:trot?.386:animal==='levitate'?.44:pet?.58:.37
   const hand=bones.get('PawR').b
   const emitter=bones.get('Reel')?.b??hand
   if(spec.rig==='humanoid'){
@@ -304,7 +304,9 @@ export function companion(root,spec){
           pose('Foot'+l,-.4*foot*s,0,.07*s*cycle)
         }
         const hover=flies?.299+.062*cycle:(animal==='sail'?.049+.033*cycle:.061*Math.abs(foot))
-        return hover*(1-sit)+sit*(perch+.031*cycle)-sleep*.06
+        // Keep the low crab feet and the sail's oars clear during a stride.
+        const clearance=animal==='crab' ? .085 : animal==='sail' ? .065 : 0
+        return (hover+clearance*walk)*(1-sit)+sit*(perch+.031*cycle)-sleep*.06
       }}
   }
   return {hand,emitter,other:bones.get('PawL').b,joints:bones.size,seatDrop:-offset,
@@ -325,7 +327,9 @@ export function companion(root,spec){
       const tilt=groove*.111*Math.sin(t*4.83)+pace*.042
       pose('Hull',swimmer?.07*Math.sin(t*2.53)+nod+.1*sleep-.143*sit:focus+.083*walk,
         swimmer?yaw*.547+.067*Math.sin(2.5*t)+(mirror?1:-1)*.279*sit:yaw*.147,tilt+breathe*.4)
-      pose('Face',nod+breathe+.221*sleep-.105*wave,yaw*.88,.065*Math.sin(t*1.62)-wave*.14+tilt*.8)
+      // Keep the head clear of shoulder-mounted instruments.
+      if(carrying)pose('Face',nod*.32+breathe+.07*sleep,yaw*.27,.025*Math.sin(t*1.62)-wave*.03)
+      else pose('Face',nod+breathe+.221*sleep-.105*wave,yaw*.88,.065*Math.sin(t*1.62)-wave*.14+tilt*.8)
       pose('Tail',swimmer?.33*Math.sin(3*t+1)+.768*sit:.128*Math.cos(3*t),swimmer?.08*Math.cos(2*t)+.373*sit:.244*Math.sin(2.4*t),pace*.15)
       pose('Bulb',.08*Math.sin(3*t)+.099*pace)
       if(pet){
@@ -341,6 +345,17 @@ export function companion(root,spec){
       pose('Shutter',0,0,(.06+.196*active)*Math.max(0,Math.sin(t*4.6)))
       for(const side of [-1,1]){
         const l=side===1?'L':'R', reach=Math.max(side<0?wave:0,(mirror?side>0:side<0)?signal:0)+stretch*.65
+        if(trot){
+          // Opposite fore and hind legs move together, with a short forepaw salute.
+          pose('Foot'+l,-.31*pace*side-.16*sit)
+          pose('Paw'+l,.31*pace*side-.24*sit-.44*reach,0,.19*reach*side)
+          continue
+        }
+        if(carrying){
+          pose('Foot'+l,-.44*pace*side-.48*sit,.05*side)
+          pose('Paw'+l,-.09*side*pace-.09*reach-.042*active*Math.sin(t*6+side),0,.065*side*reach)
+          continue
+        }
         if(frog)pose('Foot'+l,-.358*pace*side-.062*sit,side*(.064+.208*sit),0)
         else pose('Foot'+l,-.562*pace*side-.519*sit,.056*side,0)
         let open=owl?.17+.099*Math.sin(2.83*t)+walk*.54:swimmer?.18*Math.sin(3.45*t):0
@@ -352,8 +367,13 @@ export function companion(root,spec){
           if(animal==='scuttle')open=.114*Math.sin(5.2*t+side*2)
         }
         if(owl)open+=work*.38+stretch*.45+signal*(.88+.114*Math.cos(t*4.15))
-        pose('Paw'+l,(frog?(-.552*sit-.032*active*Math.sin(t*7.21+side*1.57)):-work)-.252*side*pace-(side<0?hold*.94:0)+(frog?-.015:.182)*sleep,
-          -side*active*.16,side*(open+(owl?wave:reach)*(1.67+.18*Math.sin(t*5.95))+.095*groove))
+        // The claw and glove already point up at rest. A full shoulder
+        // swing sends them through the face during a summon.
+        const raised=pet&&(animal==='scuttle'||animal==='hover'||animal==='levitate')
+        const swing=raised ? (animal==='scuttle'?-.21:.24) : 1.67
+        const pitch=raised ? .37*reach-.19*work : frog ? -.552*sit-.032*active*Math.sin(t*7.21+side*1.57) : -work
+        pose('Paw'+l,pitch-.252*side*pace-(side<0?hold*(raised?-.35:.94):0)+(frog?-.015:.182)*sleep,
+          -side*active*.16,side*(open+(owl?wave:reach)*(swing+(raised?.05:.18)*Math.sin(t*5.95))+.095*groove))
         if(spider)for(let j=0;j<4;j++){
           const clock=a+Math.PI*(j%2)+(side<0?Math.PI:0)
           const up=Math.max(0,Math.sin(clock))*walk

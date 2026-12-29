@@ -74,6 +74,11 @@
   backdrop-filter: blur(16px);
   font-size: 13px;
 }
+@media (min-width: 1400px) {
+  #roll {
+    margin-right: 36px;
+  }
+}
 #roll::backdrop {
   background: #06283732;
 }

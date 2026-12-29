@@ -114,6 +114,9 @@ export function stage(
   const canvas = document.querySelector('#art'),
     pins = document.querySelector('#pins'),
     surface = canvas.parentElement
+  const events = new AbortController()
+  const listen = (target, type, fn, options) =>
+    target.addEventListener(type, fn, { ...(options === true ? {capture:true} : options), signal:events.signal })
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
@@ -201,8 +204,8 @@ export function stage(
       goBack=visit.dismiss(false)
   }
   let goBack
-  addEventListener('pointerdown',stayHere,true)
-  addEventListener('click',()=>{goBack?.();goBack=null},true)
+  listen(window, 'pointerdown',stayHere,true)
+  listen(window, 'click',()=>{goBack?.();goBack=null},true)
   const scan=inspection(surface,()=>{
     if(!room?.town||trips.active||assembly.preview||calls.previewing)return
     stopTurn()
@@ -367,12 +370,12 @@ export function stage(
   }
   let noticing = 0
   const crisp = clarity()
-  let chosen = 'auto', stats = null
+  let chosen = 'auto', stats = null, fitting = 0
   stats = instrument(renderer,canvas,key=>{
     manual=key==='still'
     chosen=key
     // Whoever picks a mode by hand gets the full picture. Only the automatic one adapts.
-    if(crisp.reset()&&w&&h)sharpen()
+    if((crisp.reset()||manual)&&w&&h)sharpen()
     stats?.clarity(crisp.step)
     if(manual){
       stopTurn()
@@ -390,7 +393,7 @@ export function stage(
     dirty=true
     halt();due=0;schedule()
   },(ms,rate,gear)=>{
-    if(zooming||chosen!=='auto'||gear!==mode||!crisp.weigh(ms,rate,gear,performance.now(),i=>grain(i)**2))return
+    if(zooming||fitting||chosen!=='auto'||gear!==mode||!crisp.weigh(ms,rate,gear,performance.now(),i=>grain(i)**2))return
     sharpen()
     layers.spoil()
     stats.clarity(crisp.step)
@@ -616,7 +619,8 @@ export function stage(
   function sharpen() {
     // setPixelRatio already resizes the backing store. A second resize clears
     // the same buffer again. Commit size and scale together, only if changed.
-    const next = grain(crisp.step, quick && !zooming)
+    // A still view may never get a settling frame after a drag or rotation.
+    const next = grain(crisp.step, !manual && quick && !zooming)
     if (next === ratio && canvas.width === Math.floor(w * next) && canvas.height === Math.floor(h * next)) return
     ratio = next
     renderer.setDrawingBufferSize(w, h, ratio)
@@ -770,7 +774,7 @@ export function stage(
     }
     pins.classList.toggle('scanning',scan.active)
     if(!scan.active)trips.labels(crew,project,manual,occupied,faces,w,h,s,!allNames)
-    if(!scan.active&&!trips.active)assembly.overlay(project,w,h,s,occupied,faces)
+    if(!scan.active&&(!trips.active||w>=1400))assembly.overlay(project,w,h,s,occupied,faces)
     placeReview?.()
     // A still picture has no later frame to catch up on.
     if (now < spotsAt && !manual) return occupied
@@ -851,7 +855,7 @@ export function stage(
   let rested = null
   const stirred = (e) => !rested || Math.abs(e.clientX - rested.x) + Math.abs(e.clientY - rested.y) >= 1
   for (const type of ['pointermove', 'pointerdown', 'pointerup'])
-    addEventListener(type, (e) => (rested = { x: e.clientX, y: e.clientY }))
+    listen(window, type, (e) => (rested = { x: e.clientX, y: e.clientY }))
   function paint(a, p) {
     a.p = p
     const key = JSON.stringify([
@@ -978,6 +982,8 @@ export function stage(
         // A desk follows the job, so another outfit keeps the props. Helpers share one kind.
         colors[i]=p.model.color
         slots[i]=p.kind==='agent'?{desk:'arm',seat:'captain'}:manifest.skills[p.roleKey]??p.model
+        // Tails, instruments and magnetic rings need the backless stool, even after a wardrobe change.
+        if(p.model.seat==='lily' && ['carry','trot','levitate'].includes(p.model.gait)) slots[i]={...slots[i],seat:p.model.seat}
         if(!p.offline&&!p.unknown)indicators[i]=(p.busy?1:0)+(p.asks?2:0)
       }
     }
@@ -1283,7 +1289,7 @@ export function stage(
   const arrivals=new Map()
   let resumePending=document.hidden,lastActive=Date.now()
   const reconnect = () => { resumePending = true }
-  addEventListener('tide-reconnected', reconnect)
+  listen(window, 'tide-reconnected', reconnect)
   function show(list,nextScope='all|',signal=null,reported=list,floor=list,fresh=true,stats,events=null,welcome=false,outfit) {
     if (visiting !== welcome) addresses = undefined
     visiting = welcome
@@ -1454,14 +1460,20 @@ export function stage(
   }
   // A fallback can stand in at arrival, but must not become a saved outfit.
   async function prepareOutfit(id, spec) {
-    const mesh = await loadOutfit(spec, manifest)
+    // Avoid replacing all the render targets in the middle of an upload.
+    // Network time isn't a long task, so don't add a timer after a slow fetch.
+    fitting++
+    let mesh
     try {
+      mesh = await loadOutfit(spec, manifest)
       if (spec.file && !mesh.file) throw Error('Outfit unavailable')
       await prepareBody(mesh.body)
       return { id, spec, mesh }
     } catch (error) {
-      mesh.dispose()
+      mesh?.dispose()
       throw error
+    } finally {
+      fitting--
     }
   }
   function enter(p) {
@@ -1518,7 +1530,7 @@ export function stage(
   // pages at once. The house gave its shapes away once they were drawn, so it is put up
   // again from the plan. Camera, people, open cards and the stand are not touched.
   let lost = false, closed = false, attempt = 0
-  canvas.addEventListener('webglcontextlost', () => {
+  listen(canvas, 'webglcontextlost', () => {
     attempt++
     if (closed) return
     lost = true
@@ -1527,7 +1539,7 @@ export function stage(
     halt()
     interrupted(true)
   })
-  canvas.addEventListener('webglcontextrestored', async () => {
+  listen(canvas, 'webglcontextrestored', async () => {
     const mine = ++attempt
     while (!(await repaint().then(() => true, () => false))) {
       await new Promise((again) => setTimeout(again, 3000))
@@ -1678,10 +1690,22 @@ export function stage(
     halt()
     schedule()
   }
+  let releaseTimer
   function gear() {
     const next = !shown() ? 'hidden' : engaged() ? 'live' : 'ambient'
     if (next === mode) return
     if(next==='hidden'){
+      // Keep short tab switches warm. Reclaim only reproducible frame and
+      // shadow targets, never the camera, cast or their network resources.
+      releaseTimer = setTimeout(() => {
+        if (closed || lost || shown()) return
+        layers.release()
+        renderer.renderLists.dispose()
+        // Covered panels can stay full-sized for their entire hidden life.
+        renderer.setDrawingBufferSize(1, 1, 1)
+        shadowAt = wholeAt = 0
+        dirty = true
+      }, 20_000)
       stopTurn()
       if (changing) nextDress(true)
       resting=false
@@ -1690,7 +1714,11 @@ export function stage(
       // repaints the previous snapshot and cannot settle this flag.
       if(!!document.documentElement.dataset.desktop)document.getElementById('drawer').dataset.syncing='true'
     }
-    if (mode === 'hidden') quietSince = performance.now()
+    if (mode === 'hidden') {
+      clearTimeout(releaseTimer)
+      sharpen()
+      quietSince = performance.now()
+    }
     mode = canvas.dataset.mode = next
     attend(mode)
   }
@@ -1701,7 +1729,7 @@ export function stage(
   }
   function schedule() {
     if (resting && engaged()) return activity()
-    if (frame || timer || lost || !plan || !shown()) return
+    if (closed || frame || timer || lost || !plan || !shown()) return
     if (!dirty && (displayStand.active ? displayStand.paused : manual && motionUntil <= t && !calls.previewing && !assembly.preview))return
     if (mode === 'ambient' && due)
       // Sleep through the frames in between instead of waking up to skip them.
@@ -1730,12 +1758,12 @@ export function stage(
     due = 0
     schedule()
   }
-  document.documentElement.addEventListener('pointerenter', wake, { passive: true })
+  listen(document.documentElement, 'pointerenter', wake, { passive: true })
   for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus'])
-    addEventListener(type, wake, { passive: true, capture: true })
+    listen(window, type, wake, { passive: true, capture: true })
   function draw(now) {
     frame = 0
-    if (lost || !shown()) return
+    if (closed || lost || !shown()) return
     gear()
     // At rest keep the fractional remainder across vsyncs (8 fps on a 60 Hz
     // display alternates seven and eight refreshes). The clock always uses real dt.
@@ -1968,18 +1996,19 @@ export function stage(
       schedule()
     }
   }
-  document.addEventListener('visibilitychange', visibility)
+  listen(document, 'visibilitychange', visibility)
   const stopObserving = observePanel(canvas, (inView) => {
     visible = inView
     visibility()
   })
-  new ResizeObserver(layout).observe(canvas)
+  const resize = new ResizeObserver(layout)
+  resize.observe(canvas)
 
   function zoomAt(px, py, factor) {
     stopShowCamera()
-    // Keep the desktop sidebar at a single, sharp resolution throughout a
-    // pinch or wheel burst. The camera coast invalidates only the final image.
-    if (sidebar && !zooming) {
+    // Keep the sidebar sharp through the whole gesture. A manual still
+    // may have only one frame to redraw, including in a wide editor.
+    if ((sidebar || manual) && !zooming) {
       zooming = true
       if (crisp.reset()) stats.clarity(crisp.step)
     }
@@ -2060,7 +2089,7 @@ export function stage(
   // pixel. Decide once per gesture, so its last slow steps cannot change meaning.
   let glided = -1e9,
     sliding = false
-  surface.addEventListener(
+  listen(surface,
     'wheel',
     (e) => {
       e.preventDefault()
@@ -2082,15 +2111,15 @@ export function stage(
   // Fingertips are never quite still, so they get more slack than a mouse.
   let moved = 0,
     slack = 5
-  surface.addEventListener('contextmenu', (e) => e.preventDefault())
-  surface.addEventListener('pointerdown', (e) => {
+  listen(surface, 'contextmenu', (e) => e.preventDefault())
+  listen(surface, 'pointerdown', (e) => {
     // The first finger down means no other is, even if one was never seen leaving.
     if (e.isPrimary) pointers.clear()
     if (!pointers.size) moved = 0
     slack = e.pointerType === 'touch' ? 12 : 5
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey })
   })
-  addEventListener('pointermove', (e) => {
+  listen(window, 'pointermove', (e) => {
     const p = pointers.get(e.pointerId)
     if (!p || !plan) return
     const dx = e.clientX - p.x,
@@ -2123,11 +2152,11 @@ export function stage(
     aim(true, true)
   })
   for (const type of ['pointerup', 'pointercancel'])
-    addEventListener(type, (e) => {
+    listen(window, type, (e) => {
       pointers.delete(e.pointerId)
       if (!pointers.size) surface.classList.remove('dragging')
     })
-  surface.addEventListener(
+  listen(surface,
     'click',
     (e) => {
       if (moved < slack) return
@@ -2179,8 +2208,8 @@ export function stage(
   clockTip.hidden=true
   surface.append(clockTip)
   let tipWidth=0, tipHeight=0
-  canvas.addEventListener('pointerdown',()=>{clockTip.hidden=true})
-  canvas.addEventListener('pointermove',e=>{
+  listen(canvas, 'pointerdown',()=>{clockTip.hidden=true})
+  listen(canvas, 'pointermove',e=>{
     if (e.pointerType!=='mouse'||pointers.size) return
     const hit=targetOnShore(e)
     const plate=plateAt(e)
@@ -2204,14 +2233,14 @@ export function stage(
     room?.station?.fore?.seal?.hover(hit==='seal')
     visit.point(hit==='clock'||hit==='seal'||hit?.helper?null:hit)
   })
-  canvas.addEventListener('pointerleave',()=>{
+  listen(canvas, 'pointerleave',()=>{
     clockTip.hidden=true
     canvas.removeAttribute('title')
     canvas.style.cursor=''
     room?.station?.fore?.seal?.hover(false)
     visit.point(null)
   })
-  canvas.addEventListener('click',e=>{
+  listen(canvas, 'click',e=>{
     const plate=plateAt(e)
     if(plate)return notify(plate)
     const hit=targetOnShore(e)
@@ -2225,7 +2254,7 @@ export function stage(
     if(hit.helper){visit.dismiss();return act('helper',hit.helper)}
     visit.visit(hit)
   })
-  surface.addEventListener('dblclick', (e) => {
+  listen(surface, 'dblclick', (e) => {
     if (!e.target.closest('.pin, .hot') && !targetOnShore(e)) magnify(0)
   })
   /** Say everything again in another language. `remarks`, `lines` and `spotNames`
@@ -2286,13 +2315,18 @@ export function stage(
     demoTag.textContent=(zh?'演示 · ':'Preview · ')+a.p.name+' · '+label+'   ×'
     demoTag.setAttribute('aria-label',(zh?'关闭演示 · ':'Close preview · ')+a.p.name+' · '+label)
     demoTag.hidden=false
-    window.addEventListener('keydown',cancel)
+    listen(window, 'keydown',cancel)
     halt();due=0;dirty=true;schedule()
     return true
   }
   /** Give the graphics memory back now, not whenever the page is collected. */
   function close() {
+    if (closed) return
     closed = true
+    attempt++
+    clearTimeout(releaseTimer)
+    resize.disconnect()
+    events.abort()
     stopTurn()
     cancelDress()
     skills.clear()
@@ -2301,17 +2335,17 @@ export function stage(
     displayStand.destroy()
     clockTip.remove()
     visit.dispose()
-    removeEventListener('tide-reconnected', reconnect)
-    removeEventListener('pointerdown',stayHere,true)
     scan.close()
     assembly.close();beacon.remove()
     halt()
     calls.close();clearTimeout(fading);clearTimeout(noticing)
     demoTag.remove()
     stopObserving()
-    document.documentElement.removeEventListener('pointerenter', wake)
+    for (const actor of crew.values()) actor.dispose()
+    crew.clear()
+    room?.dispose()
     stats.close()
-    layers.drop()
+    layers.release()
     renderer.dispose()
     renderer.forceContextLoss()
   }

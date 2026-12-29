@@ -255,67 +255,6 @@
     },
     {
       "lead": {
-        "id": "wild-kiln",
-        "name": {
-          "zh": "炉火",
-          "en": "Kiln"
-        },
-        "file": "models/wild-kiln.gltf",
-        "portrait": "portraits/wild-kiln.webp",
-        "height": 2.22,
-        "color": "#ac6036",
-        "rig": "animal",
-        "gait": "walk"
-      },
-      "helper": {
-        "id": "call-kiln",
-        "name": {
-          "zh": "炉心火",
-          "en": "Cinder"
-        },
-        "file": "models/call-kiln.gltf",
-        "portrait": "portraits/call-kiln.webp",
-        "height": 1.17,
-        "color": "#ff7846",
-        "rig": "helper",
-        "gait": "flame"
-      },
-      "skill": {
-        "motion": "ember",
-        "name": {
-          "zh": "炉心点火",
-          "en": "Light the kiln"
-        },
-        "steps": {
-          "zh": [
-            "蓄能",
-            "点亮炉芯",
-            "随焰呼吸",
-            "聚成火种",
-            "收进炉膛"
-          ],
-          "en": [
-            "Warm up",
-            "Strike a flame",
-            "Burn steady",
-            "Shrink to an ember",
-            "Bank the fire"
-          ]
-        }
-      },
-      "photo": "photos/wild-kiln.webp",
-      "desk": "arm",
-      "seat": "workshop",
-      "stage": {
-        "ink": "#632838",
-        "rim": "#ffb651",
-        "floor": "#f5e2c8",
-        "paper": "#bb7974",
-        "glow": "#fff1cf"
-      }
-    },
-    {
-      "lead": {
         "id": "wild-rudder",
         "name": {
           "zh": "桨轮",
@@ -615,67 +554,6 @@
         "floor": "#cee6df",
         "paper": "#65a488",
         "glow": "#fff9c9"
-      }
-    },
-    {
-      "lead": {
-        "id": "wild-pond",
-        "name": {
-          "zh": "荷声",
-          "en": "Ripple"
-        },
-        "file": "models/wild-pond.gltf",
-        "portrait": "portraits/wild-pond.webp",
-        "height": 1.87,
-        "color": "#86b74f",
-        "rig": "animal",
-        "gait": "hop"
-      },
-      "helper": {
-        "id": "call-pond",
-        "name": {
-          "zh": "纸鹤",
-          "en": "Paper crane"
-        },
-        "file": "models/call-pond.gltf",
-        "portrait": "portraits/call-pond.webp",
-        "height": 1.02,
-        "color": "#fff0c9",
-        "rig": "helper",
-        "gait": "paper"
-      },
-      "skill": {
-        "motion": "paper",
-        "name": {
-          "zh": "折纸分镜",
-          "en": "Paper crane"
-        },
-        "steps": {
-          "zh": [
-            "托起纸张",
-            "折出双翼",
-            "落在荷叶",
-            "收起双翼",
-            "回到掌心"
-          ],
-          "en": [
-            "Hold up the sheet",
-            "Fold the wings",
-            "Land on the lily pad",
-            "Tuck the wings",
-            "Back in hand"
-          ]
-        }
-      },
-      "photo": "photos/wild-pond.webp",
-      "desk": "microphone",
-      "seat": "lily",
-      "stage": {
-        "ink": "#284a30",
-        "rim": "#ffb888",
-        "floor": "#e2ebd8",
-        "paper": "#88ac82",
-        "glow": "#fffada"
       }
     },
     {

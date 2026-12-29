@@ -12,25 +12,25 @@ From that project, unchanged or adapted:
 - `assets/models/animations/walk-armature.gltf`, the original walk cycle in text glTF, omitting the unused proxy mesh normals;
 - the bundling scripts for `assets/vendor/` (adapted).
 
-The 19 animal outfits in `casts/roles` adapt the armature from `assets/models/bots/bot-brown-bear.glb` in [oil-orca-office](https://github.com/oil-oil/oil-orca-office). The original bear mesh and texture are excluded. The skeleton was fitted to the new animal meshes. The armature and walk cycle retain the upstream MIT notice.
+The 10 animal outfits in `casts/roles` adapt the armature from `assets/models/bots/bot-brown-bear.glb` in [oil-orca-office](https://github.com/oil-oil/oil-orca-office). The original bear mesh and texture are excluded. The skeleton was fitted to the new animal meshes. The armature and walk cycle retain the upstream MIT notice.
 
 ## Made for this project
 
 - the bay scene: the bay house, the sea, the lighthouse, the boats and everything outdoors;
 - the specialist animals in `casts/roles`, including their geometry, markings, coats and portraits. Their rig is credited above. The original mesh data and textures are embedded in text glTF and loaded with the bundled JavaScript Draco decoder on demand.
-- the figure packs `casts/wild`, `casts/makers` and `casts/buddies`: models, portraits, photos and skills;
+- the figure packs `casts/wild`, `casts/makers`, `casts/buddies` and `casts/moe`: models, portraits, photos and skills;
 - `skills/corner-office-figure`: the sculpting tools, the recipes and the wardrobe;
 - `assets/treats/`, the six SVG controls for the bay;
-- the six helper tokens and overview under `src/tokens/`, rendered from their 3D models;
+- the ten helper tokens and overview under `src/tokens/`, rendered from their 3D models;
 - the three water-spray atlases for waves and celebrations under `src/perks/spray/`, rendered for this project;
 - the window and dorsal fin icon and the community gallery screenshots under `assets/store/` and preview images under `docs/images/`;
 - the figure pack format, the checks and the settings file.
 
 These contributions, including the original animal figures, use the MIT License. Copyright (c) 2026 kkfor30.
 
-The seven companions in `casts/buddies` pay tribute to Claude, Codex, Gemini, DeepSeek, Antigravity, Kimi and OpenCode. This project is independent of the companies behind these tools and has no endorsement from them. Names and trademarks belong to their respective owners.
+The ten model pets and ten anime characters are independent interpretations of AI tools. The companies behind those tools have no affiliation with this project and do not endorse it. Names and trademarks belong to their respective owners.
 
-七位引擎伙伴的造型向这些 AI 工具致意。本项目与相关公司没有关联，也未获其背书。名称及商标归各自所有者。
+10 款模型宠物和 10 款模型萌娘的灵感来自 AI 工具。本项目与相关公司没有关联，也未获其背书。名称及商标归各自所有者。
 
 ## Figures you add
 

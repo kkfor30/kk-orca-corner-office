@@ -5,13 +5,23 @@ import { lantern } from './lantern.mjs'
 import { shell } from './shell.mjs'
 import { sub } from './sub.mjs'
 import { buoy } from './buoy.mjs'
+import chipClam from './chip-clam.mjs'
+import fiddlerQa from './fiddler-qa.mjs'
+import clapGull from './clap-gull.mjs'
+import beaconKid from './beacon-kid.mjs'
 
 import * as T from '../../assets/vendor/three.mjs'
 import { bake, cylinder } from '../geometry.mjs'
 import { defaultStyle } from './catalog.mjs'
 import { ink, milk } from './kit.mjs'
 
-const builders = { boat, bottle, lantern, shell, sub, buoy }
+const builders = {
+  boat, bottle, lantern, shell, sub, buoy,
+  'chip-clam': chipClam,
+  'fiddler-qa': fiddlerQa,
+  'clap-gull': clapGull,
+  'beacon-kid': beaconKid,
+}
 export const tones = { busy: '#35e4d6', ask: '#ffa82a', failed: '#ff4166', done: '#69ed97' }
 
 export function geometry(style, mini) {

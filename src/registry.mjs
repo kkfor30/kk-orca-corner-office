@@ -41,12 +41,13 @@ export function figureWarnings(members, {models, hiddenSkins=[]}) {
 // The shelf is a view over the full registry. Saved looks, casting, and
 // summoned helpers continue to resolve against every model.
 export function skinGroups({models, skills, hiddenSkins}) {
-  const groups = {members:[], pets:[], partners:[], roles:[], custom:[]}
+  const groups = {members:[], pets:[], partners:[], roles:[], moe:[], custom:[]}
   const leads = new Set(Object.values(skills).map(s => s.lead))
   const hidden = new Set(hiddenSkins)
   for (const model of models) {
     if (hidden.has(model.id) || model.personal && model.junior) continue
-    if (leads.has(model.id)) groups.members.push(model)
+    if (model.collection === 'moe') groups.moe.push(model)
+    else if (leads.has(model.id)) groups.members.push(model)
     else if (model.collection === 'buddy') groups.partners.push(model)
     else if (['wild','caller'].includes(model.collection)) groups.pets.push(model)
     else if (model.collection === 'general') groups.roles.push(model)
@@ -70,6 +71,13 @@ function keywordHits({ name, words }, role) {
   return found.length && found.length + Math.max(...found.map((k) => k.length)) / 100
 }
 
+// Prefer the pack's engine declaration, then the built-in pet for this engine.
+export const enginePets = new Map([
+  ['claude', 'buddy-coral'], ['codex', 'buddy-capsule'], ['gemini', 'buddy-spectra'],
+  ['deepseek', 'buddy-azure'], ['kimi', 'buddy-kimi'], ['antigravity', 'buddy-anti'],
+  ['opencode', 'buddy-open'], ['grok', 'buddy-grok'], ['qwen', 'buddy-qwen'], ['glm', 'buddy-glm'],
+])
+
 // Allocate before filtering, sorting by activity or slicing into rooms. Bots
 // get the first round, so idle workspaces cannot displace the visible team.
 export function assignModels(models, people) {
@@ -80,8 +88,9 @@ export function assignModels(models, people) {
   const pending = []
   let free = new Set(roles)
   for (const person of people) {
-    const type = person.kind === 'agent' && person.agent?.toLowerCase().replace(/2$/, '')
-    const fixed = selectedSkin(models, person.skin) || (type && models.find((m) => m.agent === type)) ||
+    const engine = person.kind === 'agent' && person.agent?.toLowerCase().replace(/2$/, '')
+    const type = engine === 'zcode' ? 'glm' : engine
+    const fixed = selectedSkin(models, person.skin) || (type && (pets.find(m => m.agent === type) ?? selectedSkin(models, enginePets.get(type)))) ||
       (person.kind === 'agent' && (models.find(m => m.agent === 'pod') ?? pets[hash(type || '') % pets.length]))
     if (fixed) {
       assigned.set(person.id, fixed)
@@ -144,4 +153,18 @@ export function onSite(people, limit = 24) {
   if (!bots.length && !others.length) others = people.slice(0, 8)
   const chosen = new Set([...others].sort((a, b) => weight(b) - weight(a)).slice(0, limit))
   return [...bots, ...others.filter((p) => chosen.has(p))]
+}
+
+const jobTerms = {
+  studio:'录音 播客 垂耳狗 podcast', builder:'开发 程序员 鼹鼠 扳手 安全帽 developer',
+  ops:'部署 devops', painter:'视觉 交互 小羊 调色盘 画笔 ux ui', reader:'文案 写作 熊猫 眼镜 羽毛笔 writer',
+  planner:'策划 经理 pm', debug:'排错 bug', architect:'系统 system',
+  qa:'质量 质检 斑点犬 夹板 test', data:'分析 长颈鹿 analytics',
+  'ai-dev':'芯片 猞猁 算法', video:'剪辑 场记板 鹈鹕', research:'实验 水獭 试管',
+  operations:'推广 海鹦 扩音器', 'buddy-glm':'zcode', 'buddy-qwen':'千问',
+}
+export function matchesFigure(m, query) {
+  return [m.name,m.en,m.title,m.titleEn,m.id,m.signature,m.agent,jobTerms[m.id],
+    m.collection==='moe'?'模型萌娘 moe':'',
+    ...(m.keywords??[]),...(m.aliases??[])].join(' ').toLowerCase().includes(query.trim().toLowerCase())
 }

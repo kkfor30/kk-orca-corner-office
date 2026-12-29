@@ -53,7 +53,7 @@ export function rigging(theme,bulb,pendant){
         const put=kit.batch(places.length,g=>g.add(part.clone()),part.material.isMeshBasicMaterial)
         return amount=>places.forEach(([x,y,z,k],i)=>put(x,y,z,k,0,amount*amplitude*(1-i*.07)))
       })
-      for(const [m,n] of ranges)m.geometry.setDrawRange(0,m.geometry.attributes.position.count-n)
+      for(const [m,n] of ranges)m.geometry.setDrawRange(0,(m.geometry.index ?? m.geometry.attributes.position).count-n)
       layers.spoil(true)
       return {
         draw(amount){for(const draw of draws)draw(amount)},

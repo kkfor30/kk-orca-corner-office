@@ -50,13 +50,13 @@ export const RIGS = {
     about: 'A standing animal friend. The usual choice for a lead.',
     needs: ['Hull', 'PawL', 'PawR'],
     may: ['Face', ...legs, 'Tail', 'Crest', 'Pennant', 'Bulb', 'Steam', 'Lens', 'Shutter', 'Token', 'Reel'],
-    gaits: ['walk', 'hop', 'wings', 'swim', 'crawl'],
+    gaits: ['walk', 'hop', 'wings', 'swim', 'crawl', 'carry'],
   },
   buddy: {
     about: 'A small round friend that sits on a raised cushion.',
     needs: ['Hull', 'PawL', 'PawR'],
     may: ['Face', ...legs, 'WingL', 'WingR', 'Tail', 'Crest', 'Bulb', 'Prop', 'Cursor', 'Steam'],
-    gaits: ['march', 'scuttle', 'flutter', 'glide', 'hover', 'soar'],
+    gaits: ['march', 'trot', 'levitate', 'scuttle', 'flutter', 'glide', 'hover', 'soar'],
   },
   helper: {
     about: 'A summoned helper.',
@@ -80,7 +80,7 @@ export const RIGS = {
 }
 
 /** Gaits that never touch the floor. */
-export const FLOATS = new Set(['swim', 'glide', 'hover', 'flutter', 'soar', 'cloud', 'ray', 'jelly', 'bat', 'paper', 'sail', 'orbit'])
+export const FLOATS = new Set(['swim', 'levitate', 'glide', 'hover', 'flutter', 'soar', 'cloud', 'ray', 'jelly', 'bat', 'paper', 'sail', 'orbit'])
 
 /** Limits of `npm run figure:check`. Over `good` is a remark, over `most` is a failure. */
 export const LIMITS = {
