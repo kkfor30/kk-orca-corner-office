@@ -107,7 +107,7 @@ const requests = {
   house:()=>house, get:snapshot, presence:()=>1, perf:()=>({remote:true}), take:()=>'', remember:data=>{saved.memory=data},
   layout:({shape,mode})=>{saved.layouts[shape]=mode;return true},
   power:({value}={})=>value || (matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'auto'), readout:({value}={})=>!!value,
-  skin:({id,skin})=>{byId(id).skin=skin;changed();return snapshot()},
+  skin:({id,skin,pair})=>{Object.assign(byId(id),{skin,pair});changed();return snapshot()},
   lang:({lang})=>{saved.lang=lang;changed();return true},
   scene:patch=>{saved.scene=tidy({...saved.scene,...patch});changed();return true},
   tokens:input=>{saved.tokens=tokenChange(saved.tokens,input,team);changed();return saved.tokens},

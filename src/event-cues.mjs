@@ -2,7 +2,13 @@
 // No subjects, prompts or task text are needed on either client.
 export const lifetime = 20000
 export const seconds = 2.1
-export const kinds = { done: '庆祝', ask: '待确认', pass: '交接', reply: '接信' }
+import { tr } from './language.mjs'
+export const kinds = {
+  get done() { return tr('庆祝','Celebrate') },
+  get ask() { return tr('待确认','Review') },
+  get pass() { return tr('交接','Handoff') },
+  get reply() { return tr('接信','Reply') },
+}
 const present = p => p?.kind === 'bot' && !p.offline && !p.unknown && !p.lost && !p.paused
 export function observeEvents() {
   let previous = new Map(), last = 0, headers = false

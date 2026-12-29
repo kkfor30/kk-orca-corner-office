@@ -412,9 +412,9 @@ export function start(reason, chooseView) {
         ? events.filter(e => e && typeof e === 'object').map(({id,from,to,topic,at,kind}) => ({id,from,to,topic,at,kind}))
         : []
       const data = {pendingSources:next?.pendingSources,seating:next?.seating,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
-        const {id,name,display,host,owner,kind,group,agent,skin,look,paused,busy,finished,failed,asks,
+        const {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
           askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
-        return {id,name,display,host,owner,kind,group,agent,skin,look,paused,busy,finished,failed,asks,
+        return {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
           askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
       })}
       const key = JSON.stringify(data)

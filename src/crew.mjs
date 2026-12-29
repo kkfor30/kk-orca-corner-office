@@ -62,14 +62,14 @@ export function person(scene, manifest, p, done, prepare) {
   // A costume changes this person's mesh, not their chair, walking
   // trajectory, conversation, or stable identity. Superseded loads are disposable.
   let outfit=0
-  a.dress=spec=>{
+  a.dress=(spec,prepared)=>{
     const ticket=++outfit
-    a.load=model(spec,manifest).then(async mesh=>{
+    a.load=(prepared ? Promise.resolve(prepared) : model(spec,manifest)).then(async mesh=>{
       if(a.dead||ticket!==outfit)return mesh.dispose()
       // A failed download can still supply the first figure, but should never
       // replace an already dressed member with a generic placeholder.
       if (a.mesh?.file && spec.file && !mesh.file) return mesh.dispose()
-      if (a.mesh && prepare) {
+      if (!prepared && a.mesh && prepare) {
         try { await prepare(mesh.body) }
         catch { return mesh.dispose() }
         if (a.dead || ticket !== outfit) return mesh.dispose()

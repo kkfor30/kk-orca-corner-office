@@ -1,4 +1,5 @@
 // One answer per resident, independent of desks, cameras, routes or frame rate.
+import { tr } from './language.mjs'
 export const minute = 60_000
 export const stops = ['cafeSeat', 'fishingSpot', 'kayakRail', 'seawall', 'gangway']
 export const places = {
@@ -31,6 +32,10 @@ export function idleText(p, now = Date.now()) {
   const age = elapsed(p, now)
   if (age === null) return ''
   const m = Math.floor(age / minute)
+  if (tr(false,true)) {
+    const span = m < 1 ? '<1 min' : m < 60 ? m+' min' : Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')
+    return p.observed ? (m ? 'Observed idle for '+span : '') : 'Idle for '+span
+  }
   const time =
     m < 1
       ? '不足 1 分钟'
