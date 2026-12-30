@@ -6,6 +6,10 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://onorca.dev/plugins/kkfor30/kk-orca-corner-office">Orca 插件中心</a> · <a href="https://kkfor30.github.io/kk-orca-corner-office/">在线试玩（免安装）</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/figures.zh-CN.md">形象图鉴</a>
 </p>
 
+**v1.24.0 演示 · 41 秒** — 模拟团队跨层协作、工位对话与手办换装。
+
+https://github.com/user-attachments/assets/b73a5fbe-7829-4650-92d3-bfb550fe055b
+
 <a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项"></a>
 
 > 把 Orca 里同时跑着的多个 Bot 和后台助手搬进一间海边 3D 办公室：配对电脑分层入座，不用来回切窗口，在侧栏就能盯进度、原地审批、直接往聊天框派活留言。

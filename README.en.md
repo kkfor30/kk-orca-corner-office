@@ -6,6 +6,10 @@
   <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://onorca.dev/plugins/kkfor30/kk-orca-corner-office">Orca Community Plugins</a> · <a href="https://kkfor30.github.io/kk-orca-corner-office/">Try online (no install)</a> · <a href="docs/guide.md">User guide</a> · <a href="docs/figures.md">Figure catalog</a>
 </p>
 
+**v1.24.0 demo · 41 seconds** — A sample team shares work across floors, chats at desks and tries on new looks.
+
+https://github.com/user-attachments/assets/b73a5fbe-7829-4650-92d3-bfb550fe055b
+
 <a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="Track bots and pending reviews on two computers, one floor each, at sunset."></a>
 
 > Put your Orca bots and background helpers into one live 3D seaside office—each paired computer gets a floor, so you can track everyone, unblock approvals, and send tasks straight to chat without tab-hunting.
