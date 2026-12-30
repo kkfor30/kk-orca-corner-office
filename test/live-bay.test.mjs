@@ -13,6 +13,7 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
   const page = await browser.newPage({ viewport: { width: 1024, height: 720 }, locale: 'zh-CN' })
   // On software WebGL even two stable frames for a click can take over 30s.
   page.setDefaultTimeout(120_000)
+  await page.clock.install()
   const house = publicHouse(settle())
   const people = ['Captain', 'Pilot', 'Painter', 'Editor', 'Maker', 'Scout'].map((name, i) => ({
     id: 'b' + i, name, kind: 'bot', host: 'local', computer: 'local', busy: false,
@@ -39,7 +40,7 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
   await page.addInitScript(key => {
     // Opt into 3D on software WebGL without masking a real context-loss fallback.
     localStorage.setItem('corner-office:tide.view', '3d')
-    // Still mode renders the linked wave pose without racing its wall-time window.
+    // Use the still 3D renderer for the pose and shader checks.
     localStorage.setItem('corner-office:tide-power', 'still')
     localStorage.setItem(key, JSON.stringify({ tokens: { all: 'boat', byBot: { b0: 'shell' } } }))
   }, house.store)
@@ -133,10 +134,17 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
   await t.test('sleeping resident waves with a linked window shader', async () => {
     await page.locator('.home-key').filter({ hasText: 'Captain' }).first().evaluate(b => b.click())
     await page.waitForSelector('.house-call .where:text("在睡觉")')
-    await page.click('.knock')
-    await page.waitForSelector('.window-reply[data-phase="wave"]', { state: 'attached' })
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())))
-    assert.deepEqual(errors, [])
+    // The still pose dismisses itself after 2350 ms. A software draw can take
+    // longer than that, so render several frames before letting the timer run.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 30_000)))
+    try {
+      await page.locator('.knock').evaluate(b => b.click())
+      await page.clock.runFor(200)
+      assert.equal(await page.locator('.window-reply').getAttribute('data-phase'), 'wave')
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.clock.resume()
+    }
     await page.click('.close-house')
   })
   await t.test('read-only person and all-person views keep one entry each', async () => {
