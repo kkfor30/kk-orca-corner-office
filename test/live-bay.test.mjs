@@ -46,7 +46,17 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
   }, house.store)
   await page.goto('http://localhost/src/wide.html', { waitUntil: 'domcontentloaded' })
   // DOMContentLoaded precedes the dynamic scene imports and first draw.
-  await page.waitForSelector('main:not(.loading) #art')
+  async function waitForBay() {
+    // A cold software renderer can lose its first context during startup.
+    // Reopen once via the normal UI, then require the actual 3D canvas.
+    const ready = 'main:not(.loading) #art'
+    await page.waitForSelector(ready + ', .pb-3d')
+    if (await page.locator('.pb-3d').isVisible()) {
+      await page.click('.pb-3d')
+      await page.waitForSelector(ready)
+    }
+  }
+  await waitForBay()
   await t.test('dropping a preloaded show before its first draw releases both shaders', async () => {
     const result = await page.evaluate(async () => {
       const T = await import('/assets/vendor/three.mjs')
@@ -223,7 +233,7 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
     }, { house, people })
     await page.setViewportSize({ width: 360, height: 620 })
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.waitForSelector('main:not(.loading)')
+    await waitForBay()
     const open = async () => {
       await page.locator('.pin.busy .face').first().evaluate(button => button.click())
       await page.waitForSelector('.desk-chat')
