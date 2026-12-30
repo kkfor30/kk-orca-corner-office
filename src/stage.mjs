@@ -3,6 +3,7 @@ import { tr } from './language.mjs'
 import { called, decks, house, lower, upper, shorten, zoned } from './house.mjs'
 import * as T from '../assets/vendor/three.mjs'
 import { observePanel } from './occlusion.mjs'
+import { reviewFocus } from './ask-card.mjs'
 import { seasidePerks } from './perks/index.mjs'
 import { office as build } from './room.mjs'
 import { inspection } from './inspection.mjs'
@@ -13,7 +14,7 @@ import { effects } from './fx.mjs'
 import { weather } from './weather.mjs'
 import { themeOf } from './themes.mjs'
 import { dressed, blend } from './ambience.mjs'
-import { instrument, REST } from './meter.mjs'
+import { instrument, REST, renderGear } from './meter.mjs'
 import { performances } from './skill-show.mjs'
 import { summoning } from './summoning.mjs'
 import { ledger } from './tokens/roster.mjs'
@@ -192,8 +193,10 @@ export function stage(
     spotsAt = 0,
     highlight = '',
     deskSelection = null,
-    highlightUntil = 0
+    highlightTimer
   let savedCamera=null,asks=0,busyCount=0
+  const locateRing = document.createElement('span')
+  locateRing.className = 'locate-ring'
   const beacon=document.createElement('button')
   beacon.id='bay-beacon';beacon.hidden=true
   surface.append(beacon)
@@ -567,12 +570,15 @@ export function stage(
   }
   function glide(dt) {
     const k = 1 - Math.exp(-dt * 11)
+    // Interpolate the projected offset as we zoom. A linear world-space pan
+    // can briefly push a subject at the edge completely out of the frame.
+    const pan = reviewCamera ? k * goal.zoom / (view.zoom + k * (goal.zoom - view.zoom)) : k
     let moving = false
     for (const key in goal) {
       const d = goal[key] - view[key]
       if (Math.abs(d) < 0.0004) view[key] = goal[key]
       else {
-        view[key] += d * k
+        view[key] += d * (key === 'x' || key === 'z' ? pan : k)
         moving = true
       }
     }
@@ -925,6 +931,7 @@ export function stage(
     }
     const face = (a.face = document.createElement('button'))
     face.className = 'face'
+    if (highlight === p.id) face.append(locateRing)
     face.dataset.name = p.name
     face.setAttribute('aria-label', [p.name,p.display,status,p.activity,p.asks&&!p.offline?remarks.asks+p.asks:''].filter(Boolean).join(' · '))
     face.setAttribute('aria-haspopup', 'true')
@@ -1728,7 +1735,7 @@ export function stage(
   }
   let releaseTimer, visitTimer
   function gear() {
-    const next = !shown() ? 'hidden' : engaged() ? 'live' : 'ambient'
+    const next = renderGear(chosen, shown(), engaged(), performance.now() - lastInput)
     if (next === mode) return
     if(next==='hidden'){
       // Keep short tab switches warm. Reclaim only reproducible frame and
@@ -1831,11 +1838,12 @@ export function stage(
     // A single hover or reply shouldn't launch a long, unrelated coffee trip.
     // Let ongoing walks finish and start new ones during sustained interaction.
     const outings = quiet || lastInput - inputSince < 900 ? 'pause' : 'free'
-    const cap = slow ? (finishing() ? 8 : 4) : Infinity
-    const beat = 1000/stats.rate(mode==='live',plan.narrow,strolling,cap)
+    const cap = slow && chosen === 'eco' ? (finishing() ? 8 : 4) : Infinity
+    const beat = 1000/stats.rate(mode,plan.narrow,strolling,cap)
     if (now < due - (mode === 'live' ? 2 : 8)) return schedule()
     due = (now - due > beat ? now : due) + beat
-    resting = slow
+    // Keep weather and character animation running through Auto's 30 FPS interval.
+    resting = slow && (chosen === 'eco' || expired(now))
     if ((resting || parked) && crisp.step && crisp.reset()) {
       stats.clarity(0)
       sharpen()
@@ -1874,10 +1882,6 @@ export function stage(
     // without a pointer event. Switch gears before painting its first frame.
     if (mode === 'ambient' && room.newyear?.active) gear()
     if (glide(real)) dirty = true
-    if (highlight && now > highlightUntil) {
-      crew.get(highlight)?.pin.classList.remove('mark')
-      highlight = ''
-    }
     place(perks.lens ?? view)
     const frameScale = fit.scale * frameView.zoom
     const stance = [frameView.yaw, frameView.pitch, frameView.x, frameView.z, frameScale, w, h].join()
@@ -2146,23 +2150,37 @@ export function stage(
     const desk = from.kind === 'pair' ? a.partner?.at : from
     if (goal.yaw < 0.6)
       goal.yaw = desk?.kind === 'desk' && desk.yaw < 0 ? -0.22 : plan.narrow ? 0.08 : 0.22
-    const scale=area ? Math.min(area.width/(w>800?11.5:8.5),Math.max(160,area.bottom-area.top)/6.9) : Math.min(w,h)/8
-    goal.zoom = Math.max(1, Math.min(8, scale / fit.scale))
-    const lift = (from.y + (a.inside?.48:1.3)) / Math.tan(goal.pitch)
-    goal.x = from.x - Math.sin(goal.yaw) * lift
-    goal.z = from.z - Math.cos(goal.yaw) * lift
-    if(area){
-      const s=fit.scale*goal.zoom
-      const dx=(w-area.width)/(2*s), dz=(h-area.top-area.bottom)/(2*s*Math.sin(goal.pitch))
-      goal.x+=Math.cos(goal.yaw)*dx+Math.sin(goal.yaw)*dz
-      goal.z+=Math.cos(goal.yaw)*dz-Math.sin(goal.yaw)*dx
+    if (area) {
+      const height = a.mesh ? (a.mesh.height - (a.state === 'seated' ? a.mesh.seatDrop : 0)) * (a.scale ?? 1) : 2
+      Object.assign(goal, reviewFocus(area, w, h, fit.scale, goal, {
+        x: from.chairX ?? from.x, z: from.chairZ ?? from.z, y: floorY + from.y + height/2,
+      }))
+      // The review lens may need to pan beyond the normal drag bounds.
+      if (manual) Object.assign(view, goal)
+      halt()
+      due = 0
+      inputSince = lastInput = performance.now()
+      activity(lastInput)
+    } else {
+      goal.zoom = Math.max(1, Math.min(8, Math.min(w,h)/8 / fit.scale))
+      const lift = (from.y + (a.inside?.48:1.3)) / Math.tan(goal.pitch)
+      goal.x = from.x - Math.sin(goal.yaw) * lift
+      goal.z = from.z - Math.cos(goal.yaw) * lift
+      aim()
     }
+    clearTimeout(highlightTimer)
     crew.get(highlight)?.pin.classList.remove('mark')
     highlight = id
-    highlightUntil = performance.now() + 4500
+    a.face.append(locateRing)
     a.pin.classList.add('mark')
+    // A still or parked scene may have no next frame to clear the marker.
+    highlightTimer = setTimeout(() => {
+      crew.get(highlight)?.pin.classList.remove('mark')
+      locateRing.remove()
+      highlight = ''
+      invalidateNames()
+    }, 3600)
     touched = true
-    aim()
     return true
   }
   // Two fingers on a trackpad slide the picture and a pinch zooms, as on a map. A
@@ -2325,7 +2343,10 @@ export function stage(
     const plate=plateAt(e)
     if(plate)return notify(plate)
     const hit=targetOnShore(e)
-    if(!hit)return visit.dismiss()
+    if (!hit) {
+      room?.newyear?.launch?.(e.offsetX, e.offsetY)
+      return visit.dismiss()
+    }
     if(hit==='seal'){
       const span=room.station.fore.seal.play(t)
       if(span){hold(span);schedule()}
@@ -2408,6 +2429,7 @@ export function stage(
     attempt++
     clearTimeout(releaseTimer)
     clearTimeout(visitTimer)
+    clearTimeout(highlightTimer)
     resize.disconnect()
     events.abort()
     stopTurn()

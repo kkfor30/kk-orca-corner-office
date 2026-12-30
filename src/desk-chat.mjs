@@ -1,3 +1,4 @@
+import { renderMarkdown } from './markdown.mjs'
 import { fitsMessage, replyPreview } from './message-size.mjs'
 
 const same = (a, b) => a?.id === b?.id && a?.host === b?.host
@@ -5,8 +6,19 @@ const bound = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, 
 const pending = turn => turn && ['waiting', 'queued', 'running', 'question', 'disconnected'].includes(turn.state)
 const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
+function copyMessage(event, body, source) {
+  const selection = document.getSelection()
+  if (!event.clipboardData || !source || !selection?.rangeCount || selection.isCollapsed ||
+      !body.contains(selection.anchorNode) || !body.contains(selection.focusNode)) return
+  const contents = document.createRange()
+  contents.selectNodeContents(body)
+  if (selection.getRangeAt(0).toString() !== contents.toString()) return
+  event.clipboardData.setData('text/plain', source)
+  event.preventDefault()
+}
+
 export function deskChat({ tr, el, button, portrait, person, mailbox, stage, member, readOnly }) {
-  let selected, origin, ui, lastPaint, lastText, receipt, composing = false, expanded = false
+  let selected, origin, ui, lastPaint, lastText, lastPreview, receipt, composing = false, expanded = false
   let size, viewport, lastPosition, lastBounds, lastStyle, occupied, checked
   const wide = matchMedia('(min-width: 761px)')
   const node = (tag, className = '') => el(tag, '', className)
@@ -37,11 +49,11 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       if (id) { close(false); member(id) }
     }, 'desk-chat-icon')
     const dismiss = button('×', () => close(true), 'desk-chat-icon')
-    tools.append(toggle, original, menu, dismiss)
+    tools.append(toggle, menu, dismiss)
     heading.append(avatar, name, tools)
-    const summary = node('p', 'desk-chat-summary')
-    const excerpt = node('span')
-    summary.append(excerpt)
+    const summary = node('div', 'desk-chat-summary desk-chat-markdown')
+    summary.hidden = true
+    summary.addEventListener('copy', event => copyMessage(event, summary, lastPreview))
     const history = node('ol', 'desk-chat-history')
     history.tabIndex = 0
     const status = node('div', 'desk-chat-status')
@@ -72,7 +84,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       }
     }
     form.append(area, send)
-    root.append(heading, summary, history, status, error, form)
+    root.append(heading, summary, history, status, error, original, form)
     root.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !composing && !event.isComposing) {
         event.stopPropagation()
@@ -80,7 +92,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       }
     })
     document.body.append(root)
-    return { root, avatar, name, toggle, original, menu, dismiss, summary, excerpt, history, status, error, area, send }
+    return { root, avatar, name, toggle, original, menu, dismiss, summary, history, status, error, area, send }
   }
 
   function saveDraft() {
@@ -117,15 +129,21 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     if (turn.chat || turn.state === 'chat') return tr('无法核对这轮回信，请看原聊天。', 'This reply could not be matched. Check the original chat.')
     return mailbox.label(turn.state)
   }
+  function message(text, fromUser = false) {
+    const body = node('div', 'desk-chat-message desk-chat-markdown' + (fromUser ? ' from-user' : ''))
+    body.append(renderMarkdown(text))
+    body.addEventListener('copy', event => copyMessage(event, body, text))
+    return body
+  }
   function paintHistory(turns, latest) {
     const atEnd = ui.history.scrollHeight - ui.history.scrollTop <= ui.history.clientHeight + 20
     const prior = ui.history.scrollTop
     const list = document.createDocumentFragment()
     for (const turn of turns) {
       const item = node('li')
-      if (turn.prompt) item.append(el('p', turn.prompt, 'desk-chat-message from-user'))
+      if (turn.prompt) item.append(message(turn.prompt, true))
       const text = turn.full || turn.preview
-      if (text) item.append(el('p', text + (!turn.full && turn.truncated ? '…' : ''), 'desk-chat-message'))
+      if (text) item.append(message(text + (!turn.full && turn.truncated ? '…' : '')))
       if (turn.state === 'done' && !turn.full && (!turn.preview || turn.truncated) && !turn.chat) {
         const read = button(turn.reading ? tr('正在读…', 'Reading…') : tr('读取完整回信', 'Read full reply'),
           () => void readReply(turn, true), 'desk-chat-action')
@@ -179,10 +197,12 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     ui.area.placeholder = latest ? tr('接着问…', 'Ask a follow-up…') : tr('写一句话…', 'Write a message…')
     paintForm()
     if (!expanded && showReply) {
-      const preview = (latest?.preview || '').replace(/\s+/g, ' ')
-      const copy = preview + (latest?.truncated ? '…' : '')
-      if (ui.excerpt.textContent !== copy) ui.excerpt.textContent = copy
-      ui.summary.hidden = !copy
+      const copy = (latest?.preview || '') + (latest?.truncated ? '…' : '')
+      if (lastPreview !== copy) {
+        lastPreview = copy
+        ui.summary.replaceChildren(renderMarkdown(copy, { preview: true }))
+        ui.summary.hidden = !copy
+      }
     }
     const view = [words, expanded, showReply, draftState, latest?.token, ...turns.flatMap(turn => [
       turn.token, turn.state, turn.preview, turn.full, turn.truncated, turn.chat, turn.reading, turn.lookupFailed,
@@ -333,7 +353,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       void mailbox.hydrate(who).then(() => { if (same(who, selected)) paint() }).catch(() => {})
       composing = false
       lastText = lastPaint = null
-      ui.excerpt.textContent = ''
+      lastPreview = undefined
+      ui.summary.replaceChildren()
       ui.history.replaceChildren()
       ui.history.scrollTop = 0
     }
@@ -358,7 +379,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     composing = false
     expanded = false
     ui.root.hidden = true
-    ui.excerpt.textContent = ''
+    lastPreview = undefined
+    ui.summary.replaceChildren()
     ui.history.replaceChildren()
     ui.status.replaceChildren()
     ui.original.replaceChildren()

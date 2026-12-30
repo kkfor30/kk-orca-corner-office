@@ -93,7 +93,7 @@ const answers = {
   'office.perf': async () => local ? (await fetch('/api/perf',{signal:AbortSignal.timeout(2500)})).json() : {remote:true},
   'office.power': ({value}={})=>{
     if(value===undefined)return localStorage.getItem(storageKey('tide-power'))
-    if(['auto','eco','still'].includes(value))localStorage.setItem(storageKey('tide-power'),value)
+    if(['live','auto','eco','still'].includes(value))localStorage.setItem(storageKey('tide-power'),value)
     return value
   },
   'office.take': () => '',

@@ -3,7 +3,7 @@
   "id": "kk-corner-office",
   "name": "Corner Office",
   "icon": "assets/store/icon.webp",
-  "version": "1.24.0",
+  "version": "1.24.1",
   "license": "MIT",
   "description": "在海湾 3D 办公室看 Bot 进度、原地审批、在工位连续对话。给主 Bot 换装，为子 Worker 选形象，预览 49 款手办的招牌动作。支持跨设备分层和简洁视图。 Track your Orca team across two floors. Chat at a desk, review requests and follow handoffs. Dress your bots, match workers by engine and preview 49 figures. Includes a 2D view.",
   "author": {

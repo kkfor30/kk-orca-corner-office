@@ -1,5 +1,6 @@
 import { RISE } from './plan.mjs'
 import { ease } from './bay-eve.mjs'
+import { tr } from './language.mjs'
 import { duty } from './whereabouts.mjs'
 
 // Use both decks, so the lift remains open for real work. Skip furniture, lift
@@ -40,9 +41,72 @@ function idle(a) {
   )
 }
 
+// Seconds on the show's wall clock: midnight, parcel drops, the hull flash
+// and candy volley, or each strike of the dragon lanterns' iron flowers.
+const beats = {
+  newyear: [0, 2.4, 7, 13.54, 21.86, 28.6, 34],
+  christmas: [7.4, 12.8, 17.9, 21.2],
+  halloween: [6.2, 11.7, 17.45, 20.3],
+  cny: [6.3, 12.8, 19.3, 22.1],
+}
+function cheer(fest, second, year) {
+  switch (fest) {
+    case 'newyear': return second ? tr(year + ' 冲！', 'Go ' + year + '!') : tr('新年快乐！', 'Happy New Year!')
+    case 'christmas': return second ? tr('圣诞快乐！', 'Merry Christmas!') : tr('收到礼物！', 'Got a gift!')
+    case 'halloween': return second ? tr('不给糖就捣蛋！', 'Trick or treat!') : tr('哇幽灵船！', 'A ghost ship!')
+    case 'cny': return second ? tr('新春大吉！', 'Happy Spring Festival!') : tr('接好运！', 'Good luck!')
+  }
+}
+const hop = (u) => u > 0 && u < 1 ? 4 * u * (1 - u) : 0
+function reaction(fest, t, age, index) {
+  if (t >= 0 && !Number.isFinite(age)) return ['point', -.24, 0]
+  const delay = (index % 4) * .084
+  const u = age - delay
+  if (fest === 'christmas') {
+    const catchGift = u > .4 && u < 1.5
+    return [catchGift ? 'cheer' : 'raise', -.43 + .12 * Math.sin(4 * t + index), .26 * hop(u - .2)]
+  }
+  if (fest === 'halloween') {
+    const recoil = hop(u / .24)
+    return [u < .55 ? 'point' : u < 2.5 ? 'raise' : 'stand', -.23 + recoil * .48,
+      -.15 * recoil + .53 * hop((u - .24) / .5)]
+  }
+  if (fest === 'cny')
+    return [u < 1.62 ? 'cheer' : 'clap', -.16 + .12 * Math.cos(7 * u),
+      .64 * hop(u / .67) + .43 * hop((u - .78) / .59)]
+  if (t < 0) {
+    const crouch = ease((t + 1.4) / 1.4)
+    return ['stand', -.32 + .48 * crouch, -.17 * crouch]
+  }
+  return [age < 1.4 ? 'cheer' : 'point', -.32, age < 1 && t < 1 ? .96 * hop(t / .9) : .36 * hop(u / .72)]
+}
+
 // Homes can keep their own visitors on the doorstep until they really reach
 // the decks. A home-owned actor must not be moved by settle(), even in stills.
-export function audience(plan, atDoor = () => false) {
+export function audience(plan, atDoor, fest) {
+  let speaker, phrase, previous, beat, age, doors = []
+  function hush() {
+    if (!speaker) return
+    if (speaker.line === phrase) speaker.line = ''
+    if (speaker.speech.textContent === phrase) speaker.speech.textContent = ''
+    speaker.speech.style.translate = ''
+    previous = speaker
+    speaker = null
+  }
+  function speak(cue) {
+    if (age >= 2 || cue.still || (speaker && (speaker.mailCue || (speaker.line && speaker.line !== phrase)))) return hush()
+    if (!speaker) {
+      const pool = [...group.keys(), ...doors].filter(a => !a.away && !a.line && !a.mailCue && !a.road)
+      const ready = pool.filter(a => arrived(a) || a.visit === 'porch')
+      const choices = ready.length ? ready : pool
+      if (choices.length > 1 && choices.includes(previous)) choices.splice(choices.indexOf(previous), 1)
+      speaker = choices[Math.floor(Math.random() * choices.length)]
+      if (!speaker) return
+    }
+    phrase = cheer(fest, beat % 2, cue.year)
+    speaker.line = phrase
+    speaker.speech.style.translate = '0 -' + (18 + age * 7).toFixed(1) + 'px'
+  }
   const group = new Map()
   let places,
     passenger,
@@ -131,8 +195,12 @@ export function audience(plan, atDoor = () => false) {
   }
   return {
     group,
-    carried: (a) => a === passenger && lift > 0,
+    hush,
+    carried: (a) => (a === passenger && lift > 0) || !!group.get(a)?.jump || doors.includes(a),
     dismiss(director) {
+      hush()
+      doors = together = []
+      previous = passenger = carrier = null
       for (const a of group.keys()) leave(a, director, true)
       lift = 0
     },
@@ -166,7 +234,12 @@ export function audience(plan, atDoor = () => false) {
         if (!watching || !crew.includes(a) || !idle(a) || atDoor(a))
           leave(a, director, !idle(a) || cue.still || !crew.includes(a))
       }
+      doors = watching && !cue.still ? crew.filter(a => a.visit === 'porch' && a.porch === 1 && idle(a)) : []
+      const next = watching ? beats[fest].findLastIndex(at => at <= cue.at) : -1
+      if (next !== beat || cue.still || (speaker && !group.has(speaker) && !doors.includes(speaker))) hush()
+      beat = next
       if (!watching) {
+        previous = null
         passenger = carrier = null
         together = []
         lift = 0
@@ -179,21 +252,27 @@ export function audience(plan, atDoor = () => false) {
         g.met ??= now
         lift = cue.still ? 1 : ease((now - g.met) / 1.32) * ease((cue.length - cue.at) / 1.4)
       }
-      for (const [a, { gesture, index }] of group) {
-        if (!arrived(a)) continue
-        a.nodCue = -0.24 - 0.15 * Math.sin(index * 1.2 + 0.7)
-        const phase = Math.floor(Math.max(0, cue.at + index * 1.4) / 2.85)
-        gesture.stand =
-          a === carrier && lift
-            ? 'cheer'
-            : a === passenger && lift
-              ? 'relax'
-              : ['point', 'clap', 'stand', 'cheer', 'stand'][(index + phase) % 5]
+      age = beat < 0 ? Infinity : cue.at - beats[fest][beat]
+      for (const [a, entry] of group) {
+        const { gesture, index } = entry
+        entry.jump = 0
+        // Distant desks can still be walking to the rail at midnight.
+        if (!arrived(a) && (a.phase !== 'walk' || a.riding)) continue
+        const [pose, nod, jump] = reaction(fest, cue.at, age, index)
+        a.nodCue = nod
+        entry.jump = cue.still ? 0 : jump
+        gesture.stand = lift && a === carrier ? 'cheer' : lift && a === passenger ? 'relax' : pose
         a.cue = gesture
       }
     },
     // Visual offsets only. Navigation and status stay on the real floor and seat.
-    react() {
+    react(cue) {
+      if (!cue.watch) return hush()
+      for (const [a, entry] of group)
+        if (entry.jump) a.anchor.position.y += entry.jump
+      for (const [i, a] of doors.entries())
+        a.anchor.position.y += reaction(fest, cue.at, age, i)[2] * a.scale
+      speak(cue)
       if (together.length && together.every(arrived)) {
         const [a, b] = together
         const step = Math.max(0, (b.x - a.x - 1.19) * 0.5)

@@ -32,20 +32,49 @@ body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--des
 .desk-chat-head strong{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}
 .desk-chat-avatar:empty{display:none}
 .desk-chat-avatar img{display:block;width:28px;height:28px;border-radius:50%;object-fit:cover}
-.desk-chat-tools{gap:4px;margin-left:auto}
+.desk-chat-tools{gap:4px;margin-left:auto;flex:none;white-space:nowrap}
 .desk-chat-tools button,.desk-chat-action{
   padding:4px 6px;color:var(--teal);border-radius:7px;font-size:11px;font-weight:650;
 }
 .desk-chat-tools .desk-chat-icon{font-size:17px;line-height:1}
-.desk-chat .desk-chat-original .open-why{max-width:92px;font-size:10px;line-height:1.2;margin:0}
+.desk-chat-original{display:block;min-width:0}
+.desk-chat-original:empty{display:none}
+.desk-chat .desk-chat-original .open-why{
+  margin:0;color:var(--text);font-size:11px;line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.desk-chat-original .bottle-chat{font-size:11px;color:var(--teal)}
 .desk-chat-tools button:hover,.desk-chat-action:hover{background:var(--soft)}
 .desk-chat button:focus-visible,.desk-chat textarea:focus-visible,.desk-chat-history:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .desk-chat-summary,.desk-chat-message{
-  white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;
+  box-sizing:border-box;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:1.55;
   margin:0;background:var(--desk-reply);border-radius:11px;padding:8px 10px;user-select:text;
 }
-.desk-chat-summary span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.desk-chat-history li{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.desk-chat-markdown > *{margin:0}
+.desk-chat-markdown > * + *{margin-top:.65em}
+.desk-chat-markdown :is(h1,h2,h3,h4){color:inherit;line-height:1.25;font-weight:750}
+.desk-chat-markdown h1{font-size:1.36em}
+.desk-chat-markdown h2{font-size:1.24em}
+.desk-chat-markdown h3{font-size:1.13em}
+.desk-chat-markdown h4{font-size:1em}
+.desk-chat-markdown :is(ul,ol){padding-inline-start:1.45em;list-style-position:outside}
+.desk-chat-markdown ul{list-style-type:disc}
+.desk-chat-markdown ol{list-style-type:decimal}
+.desk-chat-markdown li + li{margin-top:.2em}
+.desk-chat-markdown blockquote{border-inline-start:2px solid var(--edge);padding-inline-start:.7em}
+.desk-chat-markdown hr{border:0;border-top:1px solid var(--edge)}
+.desk-chat-markdown code{font-size:.92em;background:var(--desk-field);border-radius:4px;padding:.1em .28em}
+.desk-chat-markdown pre{
+  padding:.55em .65em;max-width:100%;overflow-x:auto;white-space:pre;overflow-wrap:normal;
+  background:var(--desk-field);border-radius:6px;scrollbar-width:thin;
+}
+.desk-chat-markdown pre code{padding:0;background:transparent}
+.desk-chat-markdown a{color:inherit;text-decoration:underline;text-underline-offset:.16em}
+.desk-chat-summary{
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+.desk-chat-summary > span{display:block}
+.desk-chat-history > li{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
 .desk-chat-message{max-width:100%}
 .desk-chat-message.from-user{align-self:flex-end;background:#c4efdd;color:#123c3d;max-width:90%}
 .desk-chat :is(.desk-chat-status,.desk-chat-error){margin:0;font-size:11px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
@@ -85,5 +114,4 @@ body:is(.on-plinth,:has(main.loading,#confirm[open],#roll[open])) .desk-chat{vis
     max-height:min(calc(4lh + 10px),max(calc(1lh + 10px),calc(52dvh - 148px)));
   }
   .desk-chat:not([data-expanded]) .desk-chat-summary,.desk-chat::after{display:none}
-  .desk-chat-original .open-why{max-width:75px}
 }

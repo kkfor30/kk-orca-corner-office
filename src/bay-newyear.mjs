@@ -3,7 +3,7 @@ import * as T from '../assets/vendor/three.mjs'
 import { dress, frame } from './bay-fest.mjs'
 import { group, rod } from './geometry.mjs'
 import { festivalSky } from './bay-fireworks.mjs'
-import { cameraRide, evening } from './bay-eve.mjs'
+import { cameraRide, countdown, evening } from './bay-eve.mjs'
 import { audience } from './bay-watch.mjs'
 
 const tau = Math.PI * 2
@@ -36,10 +36,16 @@ export function performance(stage, state, atDoor) {
 
   const clock = decorate(room, plan)
   const camera = cameraRide(),
-    crowd = audience(plan, atDoor)
+    crowd = audience(plan, atDoor, 'newyear')
   let sky,
     cue = {},
     minute = -1
+  function release() {
+    sky?.dispose()
+    sky = null
+    crowd.hush()
+    room.station.countdown(null)
+  }
   return {
     get active() {
       return !cue.still && !!(cue.watch || cue.burst || cue.embers || camera.active)
@@ -49,6 +55,7 @@ export function performance(stage, state, atDoor) {
     },
     get presenting() { return !!(cue.still || cue.start || cue.single) },
     cancel(view, goal, quiet) {
+      release()
       camera.cancel(view, goal, quiet)
       if (cue.at < 0 && cue.lead === 10) state.skipEdge = cue.start
       state.play = null
@@ -66,10 +73,19 @@ export function performance(stage, state, atDoor) {
     holdStroll: (a) => a.p.waitingHelpers || cue.at < 0,
     clockDue: () => minute !== new Date().getMinutes(),
     carried: crowd.carried,
-    dismiss: crowd.dismiss,
+    dismiss(director) {
+      release()
+      crowd.dismiss(director)
+    },
+    launch(x, y) {
+      return sky?.launch(x, y)
+    },
     before(t, quiet, view, goal, fit, w, h, blocked) {
       const date = new Date()
+      if (quiet && !cue.still) release()
       cue = evening(state, date, quiet)
+      cue.year = stage.theme.year
+      cue.digit = countdown(cue.at)
       harbor(t, date, quiet, !!(cue.watch || cue.embers))
       if (minute !== date.getMinutes()) {
         clock(date)
@@ -84,8 +100,8 @@ export function performance(stage, state, atDoor) {
     tick(camera, w, h, zoom, light) {
       const f = cue.at - Math.floor(cue.at)
       room.station.countdown(cue.at < 0 ? Math.exp(-6 * f) : null)
-      crowd.react()
-      if (cue.burst || cue.embers) {
+      crowd.react(cue)
+      if (cue.digit || cue.burst || cue.embers) {
         sky ??= festivalSky(room, plan)
         sky.paint(camera, w, h, zoom, cue.at, cue, crowd.group, light)
       } else if (sky) {

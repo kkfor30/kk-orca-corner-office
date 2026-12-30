@@ -3,7 +3,7 @@ import { shorten } from './house.mjs'
 import { placePlate } from './nameplates.mjs'
 import { Vector3 } from '../assets/vendor/three.mjs'
 import { exitOf, floorY, RISE } from './plan.mjs'
-import { duty, idleText, places, whereabouts } from './whereabouts.mjs'
+import { duty, idleText, places, setPorchFestival, whereabouts } from './whereabouts.mjs'
 
 const home = (name) => name === 'paused' || name === 'sleep' || name === 'tv' || name === 'porch'
 const pos = (a) => [a.x, a.y + floorY, a.z]
@@ -185,6 +185,7 @@ export function commutes(pins, find, visit) {
     }
     signs.clear()
     ctx = null
+    setPorchFestival(null)
     first = true
     if (meeting) Object.assign(meeting, { start: 0, skip: true })
   }
@@ -204,6 +205,7 @@ export function commutes(pins, find, visit) {
     a.dom = {}
   }
   function setup(town, plan, nav, director, theme) {
+    setPorchFestival(theme.festival)
     const { walks } = town
     ctx = { town, plan, nav, director, walks, theme, stops: new Map(walks.stops.map((s) => [s.name, s])) }
   }

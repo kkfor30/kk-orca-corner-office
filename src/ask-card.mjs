@@ -53,10 +53,31 @@ export function nextReview(rows, current, who) {
   return -1
 }
 
+// Reserve space for the body, the nameplate and a little context around the desk.
+const portraitScale = box => Math.min((box.right-box.left)/4, (box.bottom-box.top)/3.6)
+
 // This is only called by the explicit locate control after the sheet is in place.
-export function visibleOffice(dialog) {
-  const {left, top} = dialog.getBoundingClientRect()
-  return !dialog.hasAttribute('data-bottom')
-    ? {width:left, top:56, bottom:innerHeight}
-    : {width:innerWidth, top:50, bottom:top}
+export function visibleOffice(dialog, w = innerWidth, h = innerHeight) {
+  const {left, right, top, bottom} = dialog.getBoundingClientRect()
+  const ceiling = w < 560 ? 52 : 60, floor = h - 54, gap = 16
+  // A very long, thin strip has room for scenery but not for a face and nameplate.
+  const boxes = [
+    {left:gap, right:left-gap, top:ceiling, bottom:floor},
+    {left:right+gap, right:w-gap, top:ceiling, bottom:floor},
+    {left:gap, right:w-gap, top:ceiling, bottom:top-gap},
+    {left:gap, right:w-gap, top:bottom+gap, bottom:floor},
+  ]
+  return boxes.reduce((best, box) => portraitScale(box) > portraitScale(best) ? box : best)
+}
+
+// Invert the orthographic projection at the centre of the unobstructed rectangle.
+export function reviewFocus(area, w, h, scale, {yaw, pitch}, target) {
+  const zoom = Math.min(8, Math.max(1.65, portraitScale(area)/scale))
+  const dx = (w-area.left-area.right)/(2*scale*zoom)
+  const dz = (h-area.top-area.bottom)/(2*scale*zoom*Math.sin(pitch)) - target.y/Math.tan(pitch)
+  return {
+    zoom,
+    x: target.x + Math.cos(yaw)*dx + Math.sin(yaw)*dz,
+    z: target.z + Math.cos(yaw)*dz - Math.sin(yaw)*dx,
+  }
 }

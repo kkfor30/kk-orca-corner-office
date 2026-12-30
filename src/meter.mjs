@@ -2,7 +2,25 @@ import { house } from './house.mjs'
 import { spokenBy, tr } from './language.mjs'
 
 // Only human input extends the window for spontaneous movement.
-export const REST = { auto: { quiet: 1800, stop: 5500 }, eco: { quiet: 1200, stop: 4000 } }
+export const REST = {
+  live: { quiet: Infinity, stop: Infinity },
+  auto: { quiet: 9000, stop: 30000 },
+  eco: { quiet: 1200, stop: 4000 },
+}
+
+export function renderGear(mode, visible, active, idle) {
+  if (!visible) return 'hidden'
+  return active || mode === 'live' || (mode === 'auto' && idle < REST.auto.quiet) ? 'live' : 'ambient'
+}
+
+export function frameRate(mode, gear, high, narrow, walking) {
+  if (gear === 'hidden') return 0
+  if (mode === 'live') return 60
+  if (mode === 'eco') return gear === 'live' ? 30 : 8
+  if (mode === 'auto' && (gear === 'ambient' || high >= 2)) return 30
+  if (gear === 'live') return 60
+  return narrow ? (walking ? 15 : 12) : (walking ? 22 : 17)
+}
 
 // The GPU timer measures this WebGL context's draw commands, independent of the shared Orca process.
 // `weigh` hears what an ordinary frame cost, for the sharpness of the picture.
@@ -24,7 +42,7 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
     '<section data-local hidden><h3>这台电脑<small data-v="scope">所有程序合计</small></h3><dl>'+stat('cpu','CPU')+stat('gpu','GPU')+stat('free','可用内存')+'</dl></section>'+
     '<section data-local hidden><h3>整个 Orca<small>所有窗口和后台服务</small></h3><dl>'+stat('orcaCpu','CPU')+stat('orca','GPU')+stat('memory','私有内存')+'</dl>'+
     '</section>'+
-    '<div class="energy" role="group" aria-label="渲染模式"><button data-power="auto">自动</button><button data-power="eco">省电</button><button data-power="still">静态</button></div>'+
+    '<div class="energy" role="group" aria-label="渲染模式"><button data-power="live">流畅</button><button data-power="auto">自动</button><button data-power="eco">省电</button><button data-power="still">静态</button></div>'+
     '<p class="meterHint"></p>'+
     '<details><summary>绘制细节</summary><dl>'+stat('share','GPU 时间占比')+stat('calls','每帧绘制次数')+stat('triangles','每帧三角面')+'</dl></details></div>'
   document.body.append(shell)
@@ -43,8 +61,10 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
     return window.orca.plugin.request('office.power',op==='set'?{value}:{})
   }
   const words={
-    auto:()=>tr('操作时最高 60 帧。静置 '+REST.auto.stop/1000+' 秒后，当前动作结束即停绘。',
-      'Up to 60 FPS. After '+REST.auto.stop/1000+' seconds idle, drawing stops when the current action ends.'),
+    live:()=>tr('持续最高 60 帧，收起侧栏或隐藏窗口时暂停。',
+      'Up to 60 FPS while visible. Pauses when hidden or collapsed.'),
+    auto:()=>tr('最高 60 帧。静置 9 秒后降至 30 帧，满 30 秒后等当前动作结束再停绘。',
+      'Up to 60 FPS. After 9 seconds idle, drop to 30 FPS. After 30 seconds, finish the current action and pause.'),
     eco:()=>tr('操作时最高 30 帧。静置 '+REST.eco.stop/1000+' 秒后，当前动作结束即停绘。',
       'Up to 30 FPS. After '+REST.eco.stop/1000+' seconds idle, drawing stops when the current action ends.'),
     still:()=>tr('状态改变时重画，点击道具时播放动作。','Redraw on changes. Click a prop to play its animation.')
@@ -78,6 +98,7 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
     }
     for(const [key,label] of Object.entries(labels))cells[key].previousElementSibling.textContent=tr(...label)
     $('.energy').setAttribute('aria-label',tr('渲染模式','Rendering mode'))
+    $('[data-power=live]').textContent=tr('流畅','Live')
     $('[data-power=auto]').textContent=tr('自动','Auto')
     $('[data-power=eco]').textContent=tr('省电','Eco')
     $('[data-power=still]').textContent=tr('静态','Still')
@@ -164,12 +185,6 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
     choose(Object.hasOwn(words,key)?key:matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'auto')
     arm()
   })
-  const rate=(live,narrow,walking)=>{
-      if(mode==='eco')return live?30:8
-      if(mode==='auto'&&high>=2)return live?30:narrow?8:10
-      if(live)return 60
-      return narrow?(walking?15:12):(walking?22:17)
-  }
   let pace=60
   return {
     sleep(covered=false){
@@ -195,7 +210,7 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
       warning=problem
       paint()
     },
-    rate(live,narrow,walking,cap=Infinity){return pace=Math.min(cap,rate(live,narrow,walking))},
+    rate(gear,narrow,walking,cap=Infinity){return pace=Math.min(cap,frameRate(mode,gear,high,narrow,walking))},
     /** Which step of sharpness the picture is at, for the tip on the readout. */
     clarity(value){canvas.dataset.clarity=String(step=value);paint()},
     begin(now,gear=''){

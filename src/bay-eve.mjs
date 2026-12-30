@@ -11,6 +11,8 @@ export const ease = (x) => ((x = clamp(x)), x * x * (3 - 2 * x))
 // while reserving proportionally more sky above the two smaller plans.
 export const sidebar = (w, h) => 1 - ease((w / h - 1.06) / 0.44)
 
+export const countdown = (at) => at >= -5 && at < 0 ? Math.ceil(-at) : 0
+
 export function evening(state, date, quiet, storage) {
   if (state.replay || !quiet) state.silenced = false
   if (state.silenced) return {}
@@ -23,7 +25,10 @@ export function evening(state, date, quiet, storage) {
   if (state.skipEdge === edge && elapsed < 0) return {}
   const real = jan && date.getDate() <= 2
   const first = jan && date.getDate() === 1
-  if (elapsed >= -60 && elapsed < 0) {
+  // Allow a manual show in the last minute, but never miss the real final five.
+  const live = elapsed >= -60 && elapsed < 0 &&
+    (elapsed >= -5 || (!state.replay && state.play?.lead !== 5))
+  if (live) {
     state.present = edge
     state.last = ms
     state.play = null
@@ -44,13 +49,13 @@ export function evening(state, date, quiet, storage) {
   }
   if (state.replay) {
     state.replay = false
-    if (!quiet) state.play = { start: ms + 4400, length: 40, lead: 4.4 }
+    if (!quiet) state.play = { start: ms + 5000, length: 40, lead: 5 }
   }
   if (quiet) {
     state.play = null
     return { at: 1.5, length: 40, still: true, watch: true, burst: true }
   }
-  if (elapsed >= -60 && elapsed < 0)
+  if (live)
     return { start: edge, at: elapsed, lead: 10, length: 40, watch: elapsed >= -10, burst: elapsed >= -0.74 }
   if (state.play) {
     const { start, length, lead } = state.play,

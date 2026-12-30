@@ -266,7 +266,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   })
   handle('power',async({value}={})=>{
     if(value===undefined)return await orca.storage.get('render-mode')
-    if(!['auto','eco','still'].includes(value))throw Error('无效的功耗模式')
+    if(!['live','auto','eco','still'].includes(value))throw Error('无效的功耗模式')
     await orca.storage.set('render-mode',value)
     return value
   })

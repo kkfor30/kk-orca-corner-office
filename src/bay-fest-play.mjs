@@ -37,7 +37,7 @@ function play(designer, stage, state, atDoor, redraw) {
   const fest = stage.theme.festival
   const { enter, exit } = nights[fest]
   const harbor = dress(stage, designer)
-  const crowd = audience(plan, atDoor)
+  const crowd = audience(plan, atDoor, fest)
   let cue = {},
     show,
     request,
@@ -54,6 +54,7 @@ function play(designer, stage, state, atDoor, redraw) {
     saved = null
   }
   function release() {
+    crowd.hush()
     show?.dispose()
     show = null
     cue = {}
@@ -187,7 +188,7 @@ function play(designer, stage, state, atDoor, redraw) {
     },
     tick() {
       if (!show) return
-      crowd.react()
+      crowd.react(cue)
       const viewers = [...crowd.group.keys()].sort((a, b) => a.y - b.y || a.x - b.x)
       show.paint(cue.at, viewers)
     },

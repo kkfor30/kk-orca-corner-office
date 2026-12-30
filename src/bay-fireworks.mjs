@@ -82,6 +82,7 @@ function strokes(room) {
       size.value[1] = h
     },
     line(x, y, u, v, width, color, a, b = a, z = 0, shade = 0) {
+      if (count >= ends.count) return
       ends.setXYZW(count, x, y, u, v)
       ink.setXYZW(count, color[0], color[1], color[2], width)
       light.setXYZW(count++, a, b, z, shade)
@@ -379,6 +380,58 @@ function wash(line, project, room, plan, crew, color, k, source, w, s, light, li
   }
 }
 
+// Five bits per row. Both the pulse and the year use the existing spark batch.
+const digits = [
+  [14, 17, 17, 17, 17, 17, 14], [4, 12, 4, 4, 4, 4, 14],
+  [14, 17, 1, 2, 4, 8, 31], [30, 1, 1, 14, 1, 1, 30],
+  [2, 6, 10, 18, 31, 2, 2], [31, 16, 16, 30, 1, 1, 30],
+  [14, 16, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8],
+  [14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 1, 14],
+]
+const spectrum = [[1, .31, .57], gold, mint, [.36, .72, 1], [.87, .48, 1]]
+function salute(line, cue, t, w, h, top, space, z) {
+  const counting = !!cue.digit
+  const text = String(cue.digit || cue.year)
+  const pulse = counting ? Math.exp(-5 * (t + cue.digit)) : 0
+  const rise = counting ? 1 : 1 - Math.exp(-8 * t)
+  const fade = counting ? 1 : 1 - ease((t - 3.1) / 1.6)
+  const step = Math.min(w / 36, Math.max(8, space / 11), h / 42) * (1 + .14 * pulse)
+  const cx = w / 2, cy = top + Math.max(step * 4.6, space * .46)
+  if (!counting) {
+    // Falling glints share the bursts' clock. Leave the decks visible between them.
+    for (let i = 0; i < 156; i++) {
+      const age = t - noise(i) * 1.9
+      if (age < 0) continue
+      const x = w * noise(i + 273) + 16 * Math.sin(age * 3 + i)
+      const y = h * (.08 + .173 * age ** 2 * (.68 + noise(i + 519)))
+      if (y > h) continue
+      const a = fade * (.5 + .39 * Math.sin(i + age * 6))
+      line(x, y, x + 4 * Math.cos(age * 5 + i), y + 4 + 9 * noise(i), 1.3,
+        i % 3 ? gold : spectrum[i % 5], .16 * a, a, z)
+    }
+  }
+  const half = step * (text.length - 1) * 3.5 * rise
+  line(cx - half, cy, cx + half, cy, 4.3 * step, [.02, .034, .11], fade, fade, z, .86 * fade)
+  for (let i = 0; i < text.length; i++) {
+    const rows = digits[text[i]]
+    for (let j = 0; j < 35; j++) {
+      const row = Math.floor(j / 5), col = j % 5
+      if (!(rows[row] & (16 >> col))) continue
+      const seed = noise(35 * i + j)
+      const dx = ((i - (text.length - 1) / 2) * 7 + col - 2) * step
+      const dy = (row - 3) * step
+      const x = cx + dx * rise + (1 - fade) * step * (seed - .5) * 5
+      const y = cy + dy * rise + (1 - fade) ** 2 * step * (3 + seed * 6)
+      const color = counting ? gold : spectrum[(i + Math.floor(row / 4)) % spectrum.length]
+      const a = fade * (.92 + .14 * Math.sin(8 * t + seed * tau))
+      if (rise < .99) line(x, y, x - dx * .35 * rise, y - dy * .35 * rise, 1.2, color, a, 0, z)
+      line(x, y, x, y, step * .87, color, .25 * a, .25 * a, z)
+      line(x, y, x, y, step * .39, color, a, a, z)
+      line(x, y, x, y, step * .18, pearl, .83 * a, .83 * a, z)
+    }
+  }
+}
+
 export function festivalSky(room, plan) {
   const layer = strokes(room),
     { line } = layer
@@ -388,7 +441,8 @@ export function festivalSky(room, plan) {
   const point = new T.Vector3()
   const jump = breach(room, plan)
   const lit = new Set()
-  let ambient
+  const extras = []
+  let ambient, sky, start
   function restore() {
     for (const a of lit) a.mesh?.warm(ambient)
     lit.clear()
@@ -398,7 +452,14 @@ export function festivalSky(room, plan) {
     return [(1 + point.x) * w * 0.5, (1 - point.y) * h * 0.5, point.z]
   }
   return {
+    launch(x, y) {
+      if (!sky || x < 0 || x >= sky.width || y < sky.top || y >= sky.bottom || extras.length >= 4) return false
+      extras.push({ x, y: Math.max(sky.top, y - 18), at: sky.time, hue: Math.floor(Math.random() * 5) })
+      return true
+    },
     dispose() {
+      sky = null
+      extras.length = 0
       restore()
       layer.dispose()
     },
@@ -428,6 +489,26 @@ export function festivalSky(room, plan) {
         const length = cue.single ? 4.5 : cue.length
         const dim = twilight * ease((t + (cue.single ? 0 : 0.74)) / 0.85) * ease((length - t) / 1.4)
         line(0, 0, w, 0, bottom * 1.025, [0.042, 0.085, 0.17], dim, dim, cue.framed ? z : depth, -dim * 0.95)
+      }
+      if (start !== cue.start || cue.still || !cue.watch) extras.length = 0
+      start = cue.start
+      sky = !cue.still && cue.watch ? { top: header, bottom: horizon, time: t, width: w } : null
+      for (let i = extras.length - 1; i >= 0; i--) {
+        const { x, y, at, hue } = extras[i]
+        const age = t - at
+        if (age >= 1.65) {
+          extras.splice(i, 1)
+          continue
+        }
+        const radius = Math.min(w * .13, height * .37, 76) * (1 - Math.exp(-5 * age))
+        for (let j = 0; j < 36; j++) {
+          const angle = tau * j / 36, r = radius * (.62 + .4 * noise(j))
+          const dx = r * Math.cos(angle), dy = r * Math.sin(angle) + age * age * 19
+          const a = 1 - ease((age - .42) / 1.23)
+          const color = spectrum[(hue + j % 3) % spectrum.length]
+          line(x + dx * .48, y + dy * .48, x + dx, y + dy, 1.3, color, 0, a, z)
+          line(x + dx, y + dy, x + dx, y + dy, 3.3, color, .46 * a, .46 * a, z)
+        }
       }
       const radius = Math.min(w * 0.226, height * 1.16)
       const panel = sidebar(w, h) * (1 - close)
@@ -494,6 +575,8 @@ export function festivalSky(room, plan) {
         power = ease(finale * 0.62) * (1 - ease((finale - 5.4) / 3.6)) * 0.77
         tint = finale < 4.9 ? mint : gold
       }
+      if (cue.digit || (cue.watch && !cue.still && t >= 0 && t < 4.7))
+        salute(line, cue, t, w, h, header, space, -.94)
       if (!cue.single) jump(t, s, sea, screen, line)
       ambient = light
       for (const a of lit)

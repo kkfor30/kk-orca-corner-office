@@ -2,6 +2,17 @@
 import { tr } from './language.mjs'
 export const minute = 60_000
 export const stops = ['cafeSeat', 'fishingSpot', 'kayakRail', 'seawall', 'gangway']
+// Desk signs, house visits and the roster all read this same live label.
+const shows = new Map([
+  ['newyear', ['看跨年烟花', 'Watching fireworks']],
+  ['christmas', ['看极光雪橇', 'Watching the sleigh']],
+  ['halloween', ['看幽灵帆船', 'Watching the ghost ship']],
+  ['cny', ['看舞龙游海', 'Watching the dragon']],
+])
+let porch
+export function setPorchFestival(festival) {
+  porch = shows.get(festival)
+}
 export const places = {
   get cafeSeat() { return tr('喝咖啡', 'Coffee break') },
   get fishingSpot() { return tr('钓鱼中', 'Fishing') },
@@ -10,7 +21,7 @@ export const places = {
   get gangway() { return tr('散步', 'Taking a walk') },
   get tv() { return tr('在家', 'Home') },
   get sleep() { return tr('睡觉中', 'Sleeping') },
-  get porch() { return tr('看烟花', 'Watching fireworks') },
+  get porch() { return porch ? tr(...porch) : tr('在门口看演出', 'Watching the show') },
   get paused() { return tr('暂停中', 'Paused') },
 }
 

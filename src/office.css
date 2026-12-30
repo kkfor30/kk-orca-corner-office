@@ -1144,8 +1144,8 @@ body[data-theme="harbor"][data-night="false"] {
 #metrics summary{cursor:pointer}
 #metrics details dl{margin-top:7px}
 #metrics details dd{font-size:12px;font-weight:600}
-#metrics .energy{display:flex;margin-top:12px;padding:3px;background:var(--soft);border-radius:12px}
-#metrics .energy button{flex:1;padding:6px 0;font-size:12px;background:transparent;color:var(--ink);border-radius:9px}
+#metrics .energy{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px;padding:3px;background:var(--soft);border-radius:12px}
+#metrics .energy button{white-space:nowrap;min-width:0;padding:6px 0;font-size:12px;background:transparent;color:var(--ink);border-radius:9px}
 #metrics .energy button[aria-pressed=true]{color:#fff;background:#176865;font-weight:630}
 #metrics .meterHint{margin:7px 0 0;line-height:1.4;font-size:11px;color:var(--text)}
 .offline i{background:#909aab}
@@ -1403,6 +1403,16 @@ header nav button:active{transform:scale(.93)}
 .pin.failed .name{background:#ffe4df;color:#92291c}
 .pin.failed i{background:#c3351d}
 .pin.mark .name,.pin:has(.face:hover,.face:focus-visible) .name {outline:2px solid #ffffffdf}
+.pin.mark .locate-ring{
+  position:absolute;left:50%;top:100%;translate:-50% -50%;
+  width:clamp(76px,115%,210px);aspect-ratio:4;box-sizing:border-box;
+  border:3px solid #fff9d2;border-radius:50%;box-shadow:0 0 0 2px #e68213,0 0 16px 4px #ffbd36bd,inset 0 0 10px #ffbe32;
+  pointer-events:none;
+}
+@media(prefers-reduced-motion:no-preference){
+  .pin.mark .locate-ring{animation:locate-ring 900ms ease-out 4}
+  @keyframes locate-ring{from{transform:scale(.75)}to{transform:scale(1.2);opacity:.5}}
+}
 .family-photo {
   display:flex;flex:none;align-items:center;gap:13px;
   border-radius:15px;overflow:hidden;background:var(--soft);margin:10px 0 0;

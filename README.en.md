@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.24.0 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
+  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.24.1 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
 </p>
 
 <p align="center">
