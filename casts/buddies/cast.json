@@ -2,8 +2,8 @@
   "format": 1,
   "id": "buddies",
   "name": {
-    "zh": "通用伙伴",
-    "en": "Buddies"
+    "zh": "模型宠物",
+    "en": "Model pets"
   },
   "author": "kkfor30",
   "license": "MIT",

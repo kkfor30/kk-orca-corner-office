@@ -28267,6 +28267,10 @@ function WebGLProgram(renderer, cacheKey, parameters, bindingStates) {
     return programReady;
   };
   this.destroy = function() {
+    if (cachedUniforms === void 0) {
+      gl.deleteShader(glVertexShader);
+      gl.deleteShader(glFragmentShader);
+    }
     bindingStates.releaseStatesOfProgram(this);
     gl.deleteProgram(program);
     this.program = void 0;

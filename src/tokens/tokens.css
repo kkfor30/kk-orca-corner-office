@@ -1,5 +1,5 @@
 #menu.theme {
-  max-height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 116px - env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -64,7 +64,7 @@
 }
 .token-options {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(76px, 100%), 1fr));
   gap: 5px;
 }
 .token-options button,
@@ -98,6 +98,12 @@
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.token-options .engine-label {
+  color: var(--green);
+  font-size: 10px;
+  line-height: 1.2;
+  overflow-wrap: normal;
 }
 .token-options span {
   line-height: 1.25;

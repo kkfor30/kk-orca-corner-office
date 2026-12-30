@@ -5,7 +5,7 @@ import { group } from './geometry.mjs'
 import { shadow } from './room.mjs'
 import { model } from './models.mjs'
 import { GAMES, ODDITIES } from './screens.mjs'
-import { RISE, floorY, exitOf, SPACE } from './plan.mjs'
+import { RISE, floorY, exitOf, fitChair, SPACE } from './plan.mjs'
 
 const PACE = 2.3
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -84,6 +84,8 @@ export function person(scene, manifest, p, done, prepare) {
   a.dress(p.model)
   a.dispose = () => {
     a.dead = true
+    clearTimeout(a.receiptTimer)
+    clearTimeout(a.pin?.rung)
     a.mesh?.dispose()
     anchor.removeFromParent()
   }
@@ -114,7 +116,7 @@ export function director(office, plan, nav, lines) {
     a.next = queued === station ? null : queued
     a.phase = 'settled'
     a.walk = 0
-    Object.assign(a, { x: station.x, y: station.y, z: station.z, yaw: station.yaw })
+    Object.assign(a, { x: station.chairX ?? station.x, y: station.y, z: station.chairZ ?? station.z, yaw: station.yaw })
     holders.set(station, a)
     release(a)
   }
@@ -156,6 +158,10 @@ export function director(office, plan, nav, lines) {
   function chair(station, yaw) {
     const i = indexOf(station)
     if (i < 0) return
+    if (station.kind === 'table') {
+      const holder = holders.get(station)
+      fitChair(station, holder?.p.model, holder?.phase === 'settled' ? 0 : wrap(yaw - station.yaw))
+    }
     chairYaw[i] = yaw
     office.swivel(i, yaw)
   }
@@ -203,6 +209,15 @@ export function director(office, plan, nav, lines) {
     })
   }
   function step(a, dt, crew, grouped) {
+    // An outfit can change the distance from an occupied chair to the desk.
+    if (a.phase === 'settled' && a.at.kind === 'table' && fitChair(a.at, a.p.model)) {
+      const i = indexOf(a.at)
+      if (i >= 0) office.swivel(i, chairYaw[i])
+    }
+    if (a.phase === 'settled' && a.at.chairX != null) {
+      a.x = a.at.chairX
+      a.z = a.at.chairZ
+    }
     const x = a.x,
       z = a.z
     let walk = 0
@@ -220,6 +235,10 @@ export function director(office, plan, nav, lines) {
       const k = a.phase === 'swivelOut' ? ease(a.k) : 1 - ease(a.k)
       a.yaw = seat.yaw + seat.out * k
       chair(seat, a.yaw)
+      if (seat.kind === 'table') {
+        a.x = seat.chairX
+        a.z = seat.chairZ
+      }
       if (a.k >= 1) {
         a.k = 0
         if (a.phase === 'swivelOut') a.phase = 'rise'
@@ -230,8 +249,8 @@ export function director(office, plan, nav, lines) {
       const exit = exitOf(seat)
       a.k = Math.min(1, a.k + dt / 0.7)
       const k = a.phase === 'rise' ? ease(a.k) : 1 - ease(a.k)
-      a.x = mix(seat.x, exit.x, k)
-      a.z = mix(seat.z, exit.z, k)
+      a.x = mix(seat.chairX ?? seat.x, exit.x, k)
+      a.z = mix(seat.chairZ ?? seat.z, exit.z, k)
       walk = 0.55 * Math.sin(Math.PI * a.k)
       if (a.k >= 1) {
         a.k = 0
@@ -448,11 +467,11 @@ export function director(office, plan, nav, lines) {
 
   // ---- Pointed at while idle: they look up at you, and now and then they wave.
   const LOOK = 2.4
-  function glance(a, t, wave = false) {
+  function glance(a, t, wave = false, brief = false) {
     if (!a.mesh || !free(a) || a.phase !== 'settled' || a.next || (!wave && t < (a.glanced ?? 0)) || t < a.boss || a.party > t) return 0
-    const waves = wave || (t > (a.waved ?? 0) && Math.random() < 0.34)
+    const waves = !brief && (wave || (t > (a.waved ?? 0) && Math.random() < 0.34))
     if (waves) a.waved = t + 14
-    a.glance = { from: t, until: t + (waves ? LOOK + 0.5 : LOOK), waves }
+    a.glance = { from: t, until: t + (brief ? 1.15 : waves ? LOOK + 0.5 : LOOK), waves, brief }
     a.glanced = a.glance.until + 1.6
     return a.glance.until - t
   }
@@ -741,7 +760,7 @@ export function director(office, plan, nav, lines) {
         const bearing=peer?wrap(Math.atan2(peer.x-a.x,peer.z-a.z)-a.yaw):0
         const mate=a.five?.met?a.five.peer:null
         const want=mate?beside(wrap(Math.atan2(mate.x-a.x,mate.z-a.z)-a.yaw),wrap(camera-a.yaw))
-          : seen?clamp(wrap(camera-a.yaw),.62)*seen
+          : seen&&!a.glance?.brief?clamp(wrap(camera-a.yaw),.62)*seen
           : meet?.gathered ? (meet.kind==='table'&&a.at.kind==='table'
             ? clamp(wrap(Math.sign(a.yaw)*1.019-a.yaw)+clamp(bearing,.32)*.36,.76)
             : clamp(bearing,meet.kind==='note'?.32:1.15))
@@ -843,6 +862,10 @@ export function director(office, plan, nav, lines) {
       office.beacon(i, asking.has(i))
       office.display(i, shown.get(i) ?? 'off')
       const held = holders.get(s)
+      if (!held && s.kind === 'table' && s.chairX != null && s.chairX !== s.x) {
+        fitChair(s)
+        office.swivel(i, chairYaw[i])
+      }
       if (office.cabin?.fest==='halloween' && !office.cabin.pause && !office.cabin.reserved &&
           s===plan.meeting[4] && pace==='free' && !held && !still) {
         const ghost=(t%37)-10

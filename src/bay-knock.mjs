@@ -1,6 +1,7 @@
-// Borrow the resident already asleep behind this window. Nothing is cloned,
+// Borrow the resident already asleep behind this window. The skin stays shared,
 // and the commute still owns their location and whether they are inside.
 import * as T from '../assets/vendor/three.mjs'
+import { cloneLiveMaterial } from './still.mjs'
 
 const ease = (x, a, b) => {
   const k = Math.max(0, Math.min(1, (x - a) / (b - a)))
@@ -34,22 +35,43 @@ function portrait(skin) {
   const limit = 5100 * 3
   if (n > limit) {
     const positions = new Float32Array(3 * position.count)
+    // Preserve sparse eyelid anchors within the existing portrait budget.
+    const { _lids, normal } = source.attributes
+    const locked = new Uint8Array(position.count)
+    const stride = Math.ceil(position.count / 1600)
+    const normals = new Float32Array(positions.length)
     for (let i = 0; i < position.count; i++) {
+      if (i % stride === 0 || (_lids?.getZ(i) > 0.5 && i % 4 === 0)) locked[i] = 1
+      normals[i * 3] = normal.getX(i)
+      normals[i * 3 + 1] = normal.getY(i)
+      normals[i * 3 + 2] = normal.getZ(i)
       positions[i * 3] = position.getX(i)
       positions[i * 3 + 1] = position.getY(i)
       positions[i * 3 + 2] = position.getZ(i)
     }
-    ;[visible] = T.MeshoptSimplifier.simplify(visible, positions, 3, limit, 0.08)
+    ;[visible] = T.MeshoptSimplifier.simplifyWithAttributes(
+      visible, positions, 3, normals, 3, [0.5, 0.5, 0.5], locked, limit, 0.08,
+    )
     if (visible.length > limit) [visible] = T.MeshoptSimplifier.simplifySloppy(visible, positions, 3, null, limit, 0.15)
   }
-  const crop = new T.BufferGeometry()
-  for (const [name, attribute] of Object.entries(source.attributes)) crop.setAttribute(name, attribute)
-  crop.setIndex(new T.BufferAttribute(visible, 1))
-  crop.boundingBox = source.boundingBox
-  crop.boundingSphere = source.boundingSphere
-  portraits.set(source, crop)
-  source.addEventListener('dispose', () => crop.dispose())
-  return crop
+  // A weighted vertex stays inside the union of its influencing bone boxes.
+  // Cache these in bind space so a wave costs a few boxes, not thousands of vertices.
+  const boxes = new Map(), v = new T.Vector3()
+  const weights = source.attributes.skinWeight
+  for (const i of visible) {
+    v.fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix)
+    for (let j = 0; j < 4; j++) {
+      if (!weights.getComponent(i, j)) continue
+      const bone = skinIndex.getComponent(i, j)
+      if (!boxes.has(bone)) boxes.set(bone, new T.Box3())
+      boxes.get(bone).expandByPoint(v)
+    }
+  }
+  // Keep only the simplified CPU data between visits. Each window owns its
+  // index buffer, while the source skin continues to own all vertex buffers.
+  const result = { visible, boxes }
+  portraits.set(source, result)
+  return result
 }
 function casements(home, scene) {
   const [x, y, z] = home.window
@@ -116,10 +138,13 @@ export function answerAtWindow(home, a, still) {
     shadow: blob.visible,
   }
   const [x, y, z] = home.window
-  const size = new T.Vector3().setFromMatrixScale(home.lights[0]).y
+  const { x: width, y: size } = new T.Vector3().setFromMatrixScale(home.lights[0])
   const swimmer = a.p.model.pivot === 'hull'
   const high = size * (swimmer ? 0.926 : 1.97)
   const scale = high / mesh.height
+  const bounds = new T.Box3(), part = new T.Box3(), transform = new T.Matrix4()
+  const local = new T.Matrix4().makeRotationY(-home.yaw)
+  const offset = new T.Vector3()
   const rub = mesh.body.getObjectByName('SleeveR')
   const shoulderY = rub?.position.y
   const elbow = mesh.body.getObjectByName('ElbowR')
@@ -143,21 +168,48 @@ export function answerAtWindow(home, a, still) {
   let prior = 0
   const skin = mesh.body.getObjectByProperty('isSkinnedMesh', true)
   const oldGeometry = skin?.geometry
+  if (skin) mesh.detail(800)
   const casts = skin?.castShadow
+  const original = skin?.material
+  const scene = anchor.parent
+  const before = scene.onBeforeRender, after = scene.onAfterRender
+  const bust = skin && portrait(skin)
+  let crop, coat, closed = false
   if (skin) {
     skin.castShadow = false
-    skin.geometry = portrait(skin)
+    const source = skin.geometry
+    crop = new T.BufferGeometry()
+    for (const [name, attribute] of Object.entries(source.attributes)) crop.setAttribute(name, attribute)
+    crop.setIndex(new T.BufferAttribute(bust.visible, 1))
+    crop.boundingBox = source.boundingBox
+    crop.boundingSphere = source.boundingSphere
+    skin.geometry = crop
+    coat = skin.material = cloneLiveMaterial(original)
+    // WebGLClipping copies the normal and constant into its own Plane.
+    const sill = y - size / 2 + 0.007
+    coat.clippingPlanes = [{ normal: new T.Vector3(0, 1, 0), constant: -sill }]
+    // Clipping is initialized before object callbacks. Scope it to this scene pass.
+    let enabled
+    scene.onBeforeRender = function (renderer, ...args) {
+      before.call(this, renderer, ...args)
+      enabled = renderer.localClippingEnabled
+      renderer.localClippingEnabled = true
+    }
+    scene.onAfterRender = function (renderer, ...args) {
+      renderer.localClippingEnabled = enabled
+      after.call(this, renderer, ...args)
+    }
   }
   return {
     duration,
-    tick(quiet) {
-      if (a.dead || a.mesh !== mesh || !a.inside || home.status) return ''
+    tick(quiet, now = performance.now()) {
+      if (closed || a.dead || a.mesh !== mesh || !a.inside || home.status) return ''
       const freeze = still || quiet
-      const age = freeze ? hello + 0.52 : (performance.now() - started) * 0.001
+      const age = freeze ? hello + 0.52 : (now - started) * 0.001
       if (age >= duration) return ''
       const swing = ease(age, dawn, dawn + 0.4) * (1 - ease(age, duration - 0.43, duration))
       panels.open(swing)
-      const peek = ease(age, dawn + 0.22, dawn + 0.82) * (1 - ease(age, duration - 0.91, duration - 0.23))
+      const peek = ease(age, dawn + 0.4, dawn + 0.82) * (1 - ease(age, duration - 0.91, duration - 0.43))
       const wake = sleeping ? ease(age, 0.81, 1.1) * (1 - ease(age, 1.55, 1.84)) : 0
       if (rub) rub.position.y = shoulderY + 0.063 * mesh.restHeight * wake
       const waving = age >= hello && age < duration - 0.8
@@ -179,9 +231,9 @@ export function answerAtWindow(home, a, still) {
       anchor.visible = peek > 0.005
       blob.visible = false
       if (anchor.visible) {
-        const out = (swimmer ? 0.196 : 0.06) * peek - 0.38 * (1 - peek)
+        const out = 0.09 - size * (1 - peek)
         anchor.scale.setScalar(scale)
-        anchor.position.set(
+        if (!skin) anchor.position.set(
           x + out * Math.sin(home.yaw),
           y - high * 0.529 - (1 - peek) * 0.174,
           z + out * Math.cos(home.yaw),
@@ -191,7 +243,7 @@ export function answerAtWindow(home, a, still) {
         mesh.tick(age, freeze ? 1 : Math.min(age - prior, 0.16), {
           pose: waving ? 'raise' : 'stand',
           walk: 0,
-          nod: -0.665 * peek + 0.36 * wake + 0.043 * wave,
+          nod: -0.32 * peek + 0.36 * wake + 0.043 * wave,
           look: wave * 0.086,
         })
         if (restArm && restElbow) {
@@ -227,18 +279,45 @@ export function answerAtWindow(home, a, still) {
         } else if (waving) {
           paw?.rotateZ(0.42 * wave)
         }
+        if (skin) {
+          anchor.position.set(0, 0, 0)
+          anchor.updateMatrixWorld(true)
+          bounds.makeEmpty()
+          for (const [i, box] of bust.boxes) {
+            transform.multiplyMatrices(skin.skeleton.bones[i].matrixWorld, skin.skeleton.boneInverses[i])
+            bounds.union(part.copy(box).applyMatrix4(transform.premultiply(local)))
+          }
+          // Fit in the window frame, independent of the house's street angle.
+          const fit = Math.min(1, (width - 0.09) / (bounds.max.x - bounds.min.x),
+            size * (swimmer ? 0.92 : 1.42) / (bounds.max.y - bounds.min.y))
+          offset.set(-(bounds.min.x + bounds.max.x) * 0.5 * fit,
+            size * (0.45 - (1 - peek)) - bounds.max.y * fit,
+            out - (bounds.min.z + bounds.max.z) * 0.5 * fit)
+          anchor.scale.setScalar(scale * fit)
+          anchor.position.set(x, y, z).add(offset.applyAxisAngle(point.set(0, 1, 0), home.yaw))
+        }
       }
       prior = age
       return move
     },
     close() {
+      if (closed) return
+      closed = true
       panels.release()
       if (rub) rub.position.y = shoulderY
       if (skin) {
+        scene.onBeforeRender = before
+        scene.onAfterRender = after
+        coat.dispose()
+        skin.material = original
         skin.castShadow = casts
-        if (!a.dead && a.mesh === mesh) skin.geometry = oldGeometry
+        skin.geometry = oldGeometry
+        for (const name of Object.keys(crop.attributes)) crop.deleteAttribute(name)
+        crop.dispose()
       }
-      if (a.dead || a.mesh !== mesh) return
+      if (a.dead) return
+      // A costume swap replaces the body but reuses the resident's anchor.
+      mesh.body.scale.copy(rest.body)
       if (!a.inside) {
         // Work or the roll call may have reclaimed the anchor this very frame.
         // Keep the new route's position, scale and heading, remove only our lean.
@@ -249,7 +328,6 @@ export function answerAtWindow(home, a, still) {
       anchor.position.copy(rest.pos)
       anchor.scale.copy(rest.scale)
       anchor.quaternion.copy(rest.turn)
-      mesh.body.scale.copy(rest.body)
       blob.visible = rest.shadow
     },
   }

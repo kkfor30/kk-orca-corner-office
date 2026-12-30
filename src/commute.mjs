@@ -211,6 +211,7 @@ export function commutes(pins, find, visit) {
     if (!ctx) return
     const now = Date.now()
     nextCheck = now + 15000
+    const previous = assignments
     assignments = whereabouts(people, { now, night: ctx.theme.phase === 'night', previous: assignments, stayUntil })
     snap ||= first || instant
     first = false
@@ -226,6 +227,9 @@ export function commutes(pins, find, visit) {
       if (a) a.house = house
       else light(house, assignments.get(house.id)?.where)
     }
+    for (const [id, entry] of assignments)
+      if (previous.get(id)?.where !== entry.where) return true
+    return false
   }
   function light(house, where) {
     const value = where === 'tv' ? 'tv' : where === 'sleep' || where === 'paused' ? 'dark' : null
@@ -447,18 +451,19 @@ export function commutes(pins, find, visit) {
       }
       return
     }
-    if (s.visit === a.visit && s.person === a.p && s.inside === a.inside && !s.sign.hidden) return
+    if (s.visit === a.visit && s.label === label && s.person === a.p && s.inside === a.inside && !s.sign.hidden) return
     s.visit = a.visit
+    s.label = label
     s.person = a.p
     s.inside = a.inside
-    const key = [a.visit, a.p.name, a.p.model.id, a.inside].join()
+    const key = [a.visit, label, a.p.name, a.p.model.id, a.inside].join()
     if (s.key === key && !s.sign.hidden) return
     s.key = key
     s.plate = null
     s.sign.hidden = false
     if (a.visit === 'paused') {
       s.pause ??= node('button', 'pause-plate', pins)
-      s.pause.textContent = document.documentElement.lang === 'en' ? 'Paused' : label
+      s.pause.textContent = label
       s.pause.title = a.p.name + ' · ' + s.pause.textContent
       s.pause.onclick = () => visit(a.house, s.pause)
     }
@@ -494,9 +499,10 @@ export function commutes(pins, find, visit) {
         const b = a.house.bounds
         const [x, y] = a.house.badgeTip ? project(...a.house.badgeTip) : project((b.min.x + b.max.x) / 2, b.max.y - 0.22, (b.min.z + b.max.z) / 2)
         const behind = x > innerWidth / 2 - 150 && x < innerWidth / 2 + 150 && y < (innerWidth < 700 ? 101 : 60)
-        shift(s.zzz, x, behind ? Math.min(project(...a.house.window)[1] - 6, y + 14) : y)
+        const top = behind ? Math.min(project(...a.house.window)[1] - 6, y + 14) : y
+        shift(s.zzz, x, top)
         s.zzz.style.visibility = behind && y + 14 < (innerWidth < 700 ? 99 : 58) ? 'hidden' : ''
-        s.zzz.style.animationPlayState = still ? 'paused' : 'running'
+        s.zzz.toggleAttribute('data-out', still || !!s.zzz.style.visibility || x < -18 || x > w + 18 || top < -12 || top > h + 12)
       }
     }
   }
@@ -512,6 +518,12 @@ export function commutes(pins, find, visit) {
       if(animate&&ctx?.town.setWindow(a.p.id,'window'))a.flashUntil=Date.now()+550
     },
     sync,
+    get nextVisit() {
+      // Keep the ordinary 15 s clock only while a resident can change destination.
+      if (ctx && !meeting) for (const entry of assignments.values())
+        if (entry.age != null && entry.where !== 'sleep') return nextCheck
+      return 0
+    },
     tick,
     reset,
     labels,

@@ -14,7 +14,7 @@ const house = { title:'Corner Office', place:'海湾工作室', language:'zh', w
 const saved = { theme:'harbor', lang:'zh', scene:tidy({time:'day',festival:'off'}), layouts:{},
   memory:Object.fromEntries(team.map(p=>[p.id,['wild-'+p.id,p.floor]])) }
 let api, worker, job, serial = 0, events = [], questions = [], letters = [], selected = 'breeze'
-const listeners = new Set()
+const listeners = new Set(), drafts = new Map()
 const byId = id => team.find(p=>p.id===id)
 const snapshot = () => structuredClone({...saved, people:worker?[...team,worker]:team,
   busy:team.filter(p=>p.busy).length+Number(!!worker?.busy), asks:questions.length, lost:[], partial:false,
@@ -47,13 +47,14 @@ function openTask({id}) {
   toggle(true)
   return true
 }
-function sendLetter({id,requestId,text}) {
-  const item = {id,token:requestId,state:'waiting',at:Date.now()}
+function sendLetter({id,host,requestId,text,desk = false}) {
+  const item = {id,host,desk,prompt:text,token:requestId,state:'waiting',at:Date.now()}
   letters.unshift(item)
   const p = byId(id)
   setTimeout(()=>{
     item.state = 'done'
     item.text = '「'+text.slice(0,56)+(text.length>56?'…':'')+'」\n'+p.name+' 收到了！给你捎来一张海湾的回执。\n这封回信只在本页模拟。'
+    changed()
 
   },2300)
   return {state:'accepted'}
@@ -103,6 +104,29 @@ function decide({id,choices,notes}) {
   },320)
   return 'accepted'
 }
+function bottleContext({id, draft, version}) {
+  const current = drafts.get(id) ?? {text:'', version:0}
+  if (typeof draft === 'string') {
+    if (version !== current.version) return {conflict:true}
+    const next = {text:draft, version:version+1}
+    drafts.set(id, next)
+    return {version:next.version}
+  }
+  const turns = letters.filter(item => item.desk && item.id === id).slice(0,12)
+    .map(({token,at,state,prompt,read}) => ({token,at,state,prompt,read}))
+  return {draft:current, turns}
+}
+function readLetter({token,peek,full,acknowledge}) {
+  const index = letters.findIndex(item => item.token === token)
+  const item = letters[index]
+  if (item?.state !== 'done') return null
+  if (acknowledge) {
+    item.read = true
+    return {read:true}
+  }
+  if (peek) return {text:item.text, full:!!full}
+  return letters.splice(index,1)[0]
+}
 const requests = {
   house:()=>house, get:snapshot, presence:()=>1, perf:()=>({remote:true}), take:()=>'', remember:data=>{saved.memory=data},
   layout:({shape,mode})=>{saved.layouts[shape]=mode;return true},
@@ -113,8 +137,8 @@ const requests = {
   tokens:input=>{saved.tokens=tokenChange(saved.tokens,input,team);changed();return saved.tokens},
   questions:()=>structuredClone({rows:questions}), answer:decide, imageCount:()=>0, history:()=>({notes:[]}),
   open:openTask, chat:()=>openTask({id:job?.id}), bottleOpen:openTask,
-  bottles:()=>structuredClone(letters), bottleSend:sendLetter,
-  bottleRead:({token})=>{const i=letters.findIndex(m=>m.token===token);return i<0?null:letters.splice(i,1)[0]},
+  bottles:()=>structuredClone(letters.filter(item=>!item.read)), bottleSend:sendLetter,
+  bottleRead:readLetter, bottleContext,
   roll:()=>team.map(({id})=>({id})), assign:({id,text})=>{
     const p=byId(id), prev={busy:p.busy,task:p.task,activity:p.activity}
     Object.assign(p,{busy:true,task:'work',activity:text.slice(0,22)})

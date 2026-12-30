@@ -56,6 +56,13 @@ const online = p => p && !p.offline && !p.unknown && !p.lost
 const helping = p => p.kind === 'agent' && p.owner && online(p) && p.busy && !p.finished && !p.paused
 const computer = name => decks.find(d=>d.id===name)?.short ?? called(name)
 
+export function missingSources(stats) {
+  return [...new Set([...stats.missing,...stats.uncertain,...stats.activity])]
+}
+export function plainPortraits(models, people, snapshot) {
+  return assignModels(models,people.map(p=>({...p,skin:outfit(p,people,models,snapshot.tokens)})))
+}
+
 export function start(reason, chooseView) {
   const host = window.cornerDemo, locale = host?.locale || navigator.language
   const request = async (key, data) => host.plugin.request('office.' + key, data)
@@ -69,7 +76,7 @@ export function start(reason, chooseView) {
   const totals = () => tally(people, snapshot, district)
   function syncNote() {
     const stats = totals()
-    const missing = [...new Set([...stats.missing,...stats.uncertain])]
+    const missing = missingSources(stats)
     const error = envWarning(snapshot, missing)
     if (error) return error
     if (snapshot.unavailable) return tr('正在重新连接…','Reconnecting…')
@@ -289,7 +296,7 @@ export function start(reason, chooseView) {
   }
   function portraits() {
     if (!models.length) return
-    const assigned = assignModels(models,people.map(p=>({...p,skin:outfit(p,people,models)})))
+    const assigned = plainPortraits(models, people, snapshot)
     for (const p of people) p.model = assigned.get(p.id)
   }
   let talkTimer = 0
@@ -411,7 +418,7 @@ export function start(reason, chooseView) {
       const cleanEvents = eventsAvailable === true && Array.isArray(events)
         ? events.filter(e => e && typeof e === 'object').map(({id,from,to,topic,at,kind}) => ({id,from,to,topic,at,kind}))
         : []
-      const data = {pendingSources:next?.pendingSources,seating:next?.seating,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
+      const data = {pendingSources:next?.pendingSources,seating:next?.seating,tokens:next?.tokens,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
         const {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
           askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
         return {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,

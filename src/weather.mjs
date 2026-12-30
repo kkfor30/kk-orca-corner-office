@@ -110,6 +110,11 @@ export function weather(scene) {
       })
       spot.needsUpdate = tint.needsUpdate = true
     },
+    dispose() {
+      many.removeFromParent()
+      g.dispose()
+      material.dispose()
+    },
     tick(t) {
       u.time.value = t
     },

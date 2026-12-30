@@ -297,6 +297,12 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   }
   function readOnly(s,body,stats) {
     const waiting=stats.waiting.filter(p=>!s.who||s.who===p.id)
+    if(s.who && waiting.length===1){
+      const count=waiting[0].asks
+      body.append(el('p',tr(count+' 件待确认 · 请到电脑上的 Orca 处理',
+        count+' pending · Respond in Orca on your computer.'),'ask-hint'))
+      return
+    }
     for(const p of waiting) {
       const line=button('',()=>showMember(p),'ask-person')
       line.title=memberLabel(p)

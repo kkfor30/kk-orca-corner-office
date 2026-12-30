@@ -1,10 +1,38 @@
 import * as T from '../../assets/vendor/three.mjs'
 import { mesh, box } from '../geometry.mjs'
 import { spraySequence } from './spray-sequence.mjs'
-import { clamp, ramp, pulse, present, working } from './kit.mjs'
+import { clamp, mix, ramp, pulse, present, working } from './kit.mjs'
 
 const {sin,cos,PI}=Math
 const random=n=>Math.abs(sin(17.197*n+65.73)*6837.296)%1
+
+// Keep the whole arc in open water beyond the keeper's walk. The office
+// camera crops both sides of the bay on small screens.
+export function leapSite(plan) {
+  const k=plan.narrow?1.12:plan.square?1.22:1.36
+  const x=plan.width/2+(plan.narrow?6.55:plan.square?7.15:8.05)
+  const z=plan.narrow?16.4-plan.depth/2:plan.edge+2.88
+  return {x,z,k}
+}
+
+// At a close desk or in a side view the whale can be many screens below
+// the camera. Frame the water and decks together for the jump, keeping the
+// user's pan, orbit and zoom untouched for the return.
+const lead=.42
+export function leapView({x,z,k},{view,scale,w,h},t){
+  const amount=ramp(0,lead+.15,t)*ramp(4.95,3.75,t)
+  if(!amount)return
+  const yaw=Math.min(.1,Math.max(-.16,view.yaw))
+  const pitch=Math.min(.64,Math.max(.48,view.pitch))
+  const s=Math.min(w/(1.66*x+3.6*k),Math.max(h*.55,h-110)/(14*k))
+  const right=Math.min(x,(w/2-10)/s-3.45*k), front=2.68*k/sin(pitch)
+  return {
+    yaw:mix(view.yaw,yaw,amount), pitch:mix(view.pitch,pitch,amount),
+    x:mix(view.x,x-right*cos(yaw)-front*sin(yaw),amount),
+    z:mix(view.z,z+right*sin(yaw)-front*cos(yaw),amount),
+    zoom:view.zoom/mix(1,scale/s,amount),
+  }
+}
 
 // The bay's resident orca supplies the geometry. Only the transform and the
 // tail pivot are local, so a real completion can never take over the jump.
@@ -35,10 +63,10 @@ export function celebration({kit,cast,visible,room,plan,reduced,layers}){
       z:desk.z+4.3*(random(i+87)-.5),start,life:1.34+.81*random(i+19),bend:random(i+93),
       size:.132+.12*random(i+11),star:i%5===0}
   })
-  const first=.32,landing=2.66,seconds=4.68
+  const first=.32,landing=2.66,seconds=4.68+lead
   function before(t){
     for(const [i,a] of cast.entries()){
-      const age=t-.48-.093*(i%5)
+      const age=t-lead-.48-.093*(i%5)
       if(reduced||age<0||!present(a)||working(a)){delete a.perk;continue}
       const cheer=ramp(.1,.64,age)*ramp(3.57,2.58,age)
       if(!cheer){delete a.perk;continue}
@@ -46,45 +74,29 @@ export function celebration({kit,cast,visible,room,plan,reduced,layers}){
         hop:cheer*(.21+.16*random(i))*Math.max(0,sin(age*7.5)),nod:cheer*(-.34+.065*sin(age*8.12))}
     }
   }
+  let lens
+  const compact=plan.narrow||plan.square
+  const site=leapSite(plan),{x,z,k}=site
+  const step=k*(compact?.67:.16), from=x-.366*step, to=x+.365*step
   function draw(t,frame){
-    const {view,w,h,scale,ground}=frame
-    const compact=w/h<1.26
+    lens=leapView(site,frame,t)
+    t-=lead
+    const view=lens??frame.view,scale=frame.scale*view.zoom/frame.view.zoom
+    frame.view=view
     const sea=shore.reach.y+room.station.water.position.y
-    // The west fish pier moves with the wall. Leave the bottom of the
-    // landing crown above the kayak rack and the leading fin out at sea.
-    let k=Math.min(1.68,w*.050/scale),px=w*.827,py=h*.895
-    if(!compact){
-      const pier=room.town?.anchors.fishingSpot.position
-      const rack=room.town?.anchors.kayakRail.position
-      // Convert the walking stops to the outside corners of both docks.
-      const bank=pier?frame.project(pier.x-2.90,0,pier.z+.32)[0]:.224*w
-      const kayak=rack?frame.project(rack.x-2.64,sea+.94,rack.z-3.77)[1]:h
-      const channel=Math.max(.143*w,Math.min(.224*w,bank-9))
-      k=Math.min(2.33,channel/(5.13*scale))
-      px=channel*.549
-      py=Math.min(.746*h,Math.max(.57*h,kayak-k*scale*1.52))
-    }
-    const [x,z]=ground(px,py+sea*scale*cos(view.pitch),view)
-    const direction=compact?-1:1
     const u=clamp((t-.19)/3.08)
     const arc=4*u*(1-u)
-    const step=k*(compact?1.75:1.69)*direction
-    const from=x-.366*step,to=x+.365*step
-    // Only the return leg shifts right: the tail still clears the viewport
-    // on takeoff while the nose goes into open water beside the pier.
-    const [lx,lz]=compact?ground(px+w*.055,py+h*.023+sea*scale*cos(view.pitch),view):[x,z]
-    const shift=ramp(.45,.77,u),dx=lx-x,returnZ=lz-z
-    const peak=reduced?2.58:5.87
+    const peak=reduced?2.58:compact?5.87:5.65
     body.visible=u>0&&u<1
-    body.position.set(x+step*(u-.5)+shift*dx,sea+k*(peak*arc-2.26),z+1.86*(u-.5)+shift*returnZ)
+    body.position.set(x+step*(u-.5),sea+k*(peak*arc-2.26),z+1.86*(u-.5))
     body.scale.setScalar(k)
-    body.rotation.set(-1.39+u*2.7-.32*arc,view.yaw+direction*(1.34-.16*cos(PI*u)),direction*(.14-.32*sin(2*PI*u)),'YXZ')
+    body.rotation.set(-1.39+u*2.7-.32*arc,(compact?.63:.36)-.16*cos(PI*u),.14-.32*sin(2*PI*u),'YXZ')
     tail.rotation.x=-.18+.58*sin(PI*2.51*u)
     const age=t-first
     crown.frame(age,frame,from,sea+.1,z-.68,7.7*k)
     const impact=t-landing
-    crown.frame(1.29*impact,frame,to+dx,sea+.1,z+.68+returnZ,7.9*k,1,ramp(1.68,.77,impact))
-    for(const [at,cx,force,dz] of [[age,from,.84,-.68],[impact,to+dx,1.09,.68+returnZ]]){
+    crown.frame(1.29*impact,frame,to,sea+.1,z+.68,7.9*k,1,ramp(1.68,.77,impact))
+    for(const [at,cx,force,dz] of [[age,from,.84,-.68],[impact,to,1.09,.68]]){
       if(at<0||at>1.78)continue
       for(let j=0;j<70;j++){
         const theta=j*.08976,reach=k*(.58+at*.94+.14*random(j+7))
@@ -135,8 +147,8 @@ export function celebration({kit,cast,visible,room,plan,reduced,layers}){
       if(masks.some(m=>Math.abs(sx-m.cx)<m.rx&&Math.abs(sy-m.cy)<m.ry))continue
       const size=d.size*ramp(0,.15,v)*ramp(1,.87,v)*Math.min(1.19,Math.max(.8,25/scale))
       if(d.star)glitter(rx,y,rz,size*(1.16+.55*sin(17*v+i)),view.yaw,1.9*v+i,-view.pitch)
-      else flecks(rx,y,rz,size,view.yaw,direction*(.25+.8*(1-spread))+.34*sin(5*v+i),-view.pitch)
+      else flecks(rx,y,rz,size,view.yaw,.25+.8*(1-spread)+.34*sin(5*v+i),-view.pitch)
     }
   }
-  return {seconds,before,draw,get waiting(){return crown.waiting},close(){crown.close();body.removeFromParent()}}
+  return {seconds,before,draw,get lens(){return lens},get waiting(){return crown.waiting},close(){crown.close();body.removeFromParent()}}
 }

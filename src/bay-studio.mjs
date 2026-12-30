@@ -59,6 +59,7 @@ function paint(g, w, h, content) {
   g.fillRect(-3, -3, w + 6, h + 6)
   if (!content) return
   const { title, count, tone, rows, more, calm, note } = content
+  const noteColor=content.pending?'#accde1':'#ffce8c'
   g.textBaseline = 'middle'
   const en = document.documentElement.lang.startsWith('en')
   const text = (s, x, y, size, color, max, weight = 700) => {
@@ -69,7 +70,7 @@ function paint(g, w, h, content) {
   if (w < 84 || h < 28) {
     text(String(count), w * 0.045, h * 0.54, h * 0.91, tone, w * 0.31, 800)
     text(title, w * 0.385, h * (note ? 0.3 : 0.41), Math.min(h * 0.42, w * 0.17), '#f6fffc', w * 0.58)
-    if (note) text(note, w * 0.385, h * 0.76, h * 0.29, '#ffce8c', w * 0.58)
+    if (note) text(note, w * 0.385, h * 0.76, h * 0.29, noteColor, w * 0.58)
     else
       for (let i = 0; i < Math.min(6, Number(count) || 0); i++) {
         g.fillStyle = tone
@@ -98,7 +99,7 @@ function paint(g, w, h, content) {
     const y = h * 0.515 + (i - (list.length - 1) / 2) * gap
     const x = w * 0.39
     if (row.hint) {
-      text(row.hint, x, y, size * 0.92, row.alert ? '#ffce8c' : '#bef0ed', room, 600)
+      text(row.hint, x, y, size * 0.92, row.alert ? noteColor : '#bef0ed', room, 600)
       continue
     }
     g.fillStyle = tone

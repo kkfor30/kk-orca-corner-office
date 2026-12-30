@@ -3,9 +3,9 @@ import { catalog, defaultStyle } from './catalog.mjs'
 
 // At overview scale the desk pieces are only a few pixels wide. One sheet
 // of renders of the actual toys replaces all the meshes and their lamps.
-export function overview(world, own, places) {
+export function overview(world, own, places, redraw) {
   const ids = [...catalog.keys()]
-  const map = new T.TextureLoader().load(new URL('./overview.webp', import.meta.url).href)
+  const map = new T.TextureLoader().load(new URL('./overview.webp', import.meta.url).href, redraw)
   map.colorSpace = T.SRGBColorSpace
   const material = new T.MeshBasicMaterial({
     map,
@@ -52,6 +52,11 @@ export function overview(world, own, places) {
     set(items, overflow, tones) {
       items.forEach(({ at, mini, style = defaultStyle, tone }, i) => {
         lamp(i * 8, at, mini ? 0.123 : 0.22, tones[tone])
+        if (!catalog.has(style)) {
+          // The shared standee batch draws this face at both scales. Keep just the lamp.
+          for (let j = 4; j < 8; j++) positions.setXYZ(i * 8 + j, 0, 0, 0)
+          return
+        }
         face(i * 8 + 4, ids.indexOf(style), '#ffffff')
       })
       if (overflow) lamp(items.length * 8, overflow, 0.22, '#baf3ff')
@@ -71,6 +76,7 @@ export function overview(world, own, places) {
           k,
           tone,
         } = item
+        if (!catalog.has(item.style)) continue
         if (!update && (mini || tone === 'failed' || tone === 'done')) continue
         const tilt = !mini && tone === 'failed' ? 0.57 : 0
         const c = Math.cos(tilt),

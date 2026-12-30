@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="350" viewBox="0 0 1200 350" role="img" aria-labelledby="title desc">
+  <title id="title">Corner Office</title>
+  <desc id="desc">与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活 · 39 款主角 · 24 款立牌 · 支持 Skill DIY</desc>
+  <defs>
+    <clipPath id="bay"><rect width="1200" height="350" rx="28"/></clipPath>
+    <g id="floor">
+      <rect width="174" height="54" fill="#0F4C5C"/>
+      <path fill="#FBF8F1" d="M8 6h74v41H8zM90 6h76v41H90z"/>
+      <path fill="#B9DCD8" d="M9 6h72L9 39zm82 0h74L91 39z"/>
+      <path fill="#0F4C5C" d="M19 35h51v4H19zm7-16h20v14H26zm76 16h51v4h-51zm7-16h20v14h-20z"/>
+      <circle cx="60" cy="28" r="6" fill="#E88D4F"/>
+      <circle cx="143" cy="28" r="6" fill="#398580"/>
+      <rect x="-7" y="47" width="188" height="9" rx="4" fill="#E88D4F"/>
+    </g>
+  </defs>
+  <g clip-path="url(#bay)">
+    <rect width="1200" height="350" fill="#FBF8F1"/>
+    <g id="breakwater">
+      <circle cx="1085" cy="150" r="106" fill="#F8D3AC"/>
+      <path fill="#B9DCD8" d="M710 275Q810 126 912 210T1110 193T1230 175V360H710Z"/>
+      <path fill="#398580" d="M635 350Q739 218 856 249T1040 237T1210 206V350Z"/>
+      <path fill="#0F4C5C" d="M573 350Q683 298 811 295T1034 282T1200 267V350Z"/>
+      <path stroke="#B9DCD8" stroke-width="5" stroke-linecap="round" d="M764 321h44m18 0h13m139-10h67m22 0h29m-165 23h75m139-37h38"/>
+    </g>
+    <g id="beacon" transform="translate(1090 86)">
+      <path fill="#FBF8F1" stroke="#0F4C5C" stroke-width="6" d="M-17 43H17L36 172H-36Z"/>
+      <path fill="#E88D4F" d="M-18 75h36l5 35h-46Z"/>
+      <path fill="#0F4C5C" d="M-31 38h62v11h-62zM-23 6h46v34h-46zM-32 6 0-16 32 6ZM-6 135h12v21H-6z"/>
+      <rect x="-15" y="13" width="30" height="21" rx="5" fill="#E88D4F"/>
+      <path fill="#0F4C5C" d="M-66 185q60-53 129-4l15 22H-74Z"/>
+    </g>
+    <g id="office" transform="translate(781 148)">
+      <path fill="#0F4C5C" d="M-9 0 84-30 183 0v6H-9zm-32 135 41-25h178l54 25v10H-41Z"/>
+      <use href="#floor"/><use href="#floor" y="55"/>
+    </g>
+    <g id="handoff" fill="none" stroke="#0F4C5C" stroke-width="4" stroke-linecap="round">
+      <path stroke-dasharray="4 11" d="M755 185Q720 57 878 70T1017 145"/>
+      <g transform="translate(850 47) rotate(12)">
+        <rect width="60" height="42" rx="6" fill="#E88D4F" stroke="#FBF8F1"/>
+        <path stroke="#FBF8F1" d="M3 5 30 26 57 5"/>
+      </g>
+    </g>
+    <g id="title-block" fill="#0F4C5C" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Arial, Microsoft YaHei, PingFang SC, sans-serif">
+      <rect x="52" y="27" width="525" height="48" rx="24" fill="#0F4C5C"/>
+      <circle cx="78" cy="51" r="8" fill="#E88D4F"/>
+      <text x="99" y="60" font-size="27" font-weight="700" fill="#FBF8F1">Orca 社区插件 · v1.24.0 · MIT</text>
+      <text x="48" y="164" font-size="96" font-weight="800" letter-spacing="-4">Corner Office</text>
+      <text x="54" y="218" font-size="36" font-weight="600">与 Orca Bot 团队交互的 3D 海湾办公室</text>
+      <text x="54" y="265" font-size="32" font-weight="600">盯进度 · 原地审批 · 发消息派活</text>
+      <path stroke="#E88D4F" stroke-width="7" stroke-linecap="round" d="M58 301h37"/>
+      <text x="116" y="310" font-size="27" font-weight="600">39 款主角 · 24 款立牌 · 支持 Skill DIY</text>
+    </g>
+  </g>
+</svg>

@@ -1,12 +1,14 @@
 import {makeFigure} from './make-figure.mjs'
 import {portraitURL,collection} from './personal.mjs'
 import { seating } from './seating.mjs'
+import { moveLabel } from './signature-styles.mjs'
 import { storageKey } from './storage-key.mjs'
 import { house, settle, applySeating, decks, called, shorten, envWarning } from './house.mjs'
 import { arrive, translate } from './roster.mjs'
 import { zone, updateDistricts } from './topbar.mjs'
 import { chooseView, lostView } from './view.mjs'
 import { bottleBox } from './bottles.mjs'
+import { deskChat } from './desk-chat.mjs'
 import { welcome } from './welcome.mjs'
 import { navigation } from './jump.mjs'
 import { connection } from './connection.mjs'
@@ -18,12 +20,12 @@ import { rollPanel } from './roll.mjs'
 import { chime } from './chime.mjs'
 import { confirmPanel } from './confirm.mjs'
 import { withHelpers, related, threadOverlay } from './relations.mjs'
-import { identity, outfit, familyOf, learn, memory } from './identity.mjs'
+import { identity, outfit, learn, memory } from './identity.mjs'
 import { registry } from './models.mjs'
 import { stage } from './stage.mjs'
 import { tally, unknown, recentSample } from './presence.mjs'
 import { places, idleText, duty } from './whereabouts.mjs'
-import { assignModels, selectedSkin, onSite, skinGroups, matchesFigure } from './registry.mjs'
+import { assignModels, selectedSkin, activeRoster, onSite, deskGroup, deskLabels, slots, slotNotes, figureCaption, matchesFigure } from './registry.mjs'
 import { windowShape } from './panel-shape.mjs'
 import { browserButton } from './browser-button.mjs'
 import { themeOf } from './themes.mjs'
@@ -94,6 +96,7 @@ const card = $('#card'),
 let timeout
 function notify(text, bottle=false) {
   const node = $('#toast')
+  for(const animation of node.getAnimations())if(animation.animationName==='toast-fade')animation.currentTime=0
   node.classList.toggle('bottle-notice', bottle===true)
   node.textContent = text
   open(node, true)
@@ -234,6 +237,7 @@ function phrases() {
         ['handoff', '在交接台', 'At the counter'],
         ['boardAsks', '待确认', 'Waiting'],
         ['boardBusy', '正在做', 'Doing'],
+        ['boardPending', '待确认未更新', 'Approvals pending sync'],
         ['boardClear', '没有等你的事', 'Nothing for you'],
         ['boardIdle', '大家都空着', 'Everybody is free'],
         ['beacon', '查房', 'Inspect homes'],
@@ -313,12 +317,13 @@ const openMember = id => async event => {
 
 // ---- The menu over somebody's head. It follows them, holds still under the
 // pointer and allows a moment to cross the gap.
-let opening, closing, following
+let opening, closing
 function hover(id, pin = false) {
-  if (inbox.open || document.body.classList.contains('watch-show') || !$('#brief').hidden && !pin) return
+  if (inbox.open || document.body.classList.contains('watch-show') || !pin && (!$('#brief').hidden || id && deskConversation.active)) return
   clearTimeout(opening)
   clearTimeout(closing)
   if (pin) {
+    deskConversation.close(false)
     pinned = true
     return openQuick(id)
   }
@@ -347,36 +352,25 @@ function openQuick(id) {
   threads.hover(id)
   if (fresh) fillQuick(p)
   open(quick, true)
-  cancelAnimationFrame(following)
-  follow()
-}
-function personalPair(p){
-  const lead=selectedSkin(manifest.models,p.skin)
-  if(!lead?.personal || !lead.partner)return
-  const helper=manifest.models.find(m=>m.id===lead.partner&&m.junior)
-  if(helper)return {lead,helper}
+  followQuick()
 }
 function skillOf(p){
-  const skill=manifest.skills?.[identity(p)]
-  const duo=personalPair(p)
-  if((!skill&&!duo) || p.offline || p.unknown)return null
-  const helper=duo?.helper??manifest.models.find(m=>m.id===skill.helper)
-  const name=tr(duo?'召唤'+helper.name:skill.action,'Summon '+helper.en)
-  return {helper,name,play:async()=>{
+  if(p.offline || p.unknown)return null
+  const name=tr('招牌动作','Signature move')
+  return {name,play:async()=>{
     closeQuick()
     closeCard()
     try{
-      const ok=await office.showSkill(p.id,helper,name)
+      const ok=await office.showSkill(p.id,undefined,name)
       if(!ok)notify(tr('先切回这位成员所在的分区','Show this member in the room first'))
-    }catch{notify(tr('暂时无法加载搭档','Could not load companion'))}
+    }catch{notify(tr('暂时无法播放招牌动作','Could not play signature move'))}
   }}
 }
 function skillButton(p){
   const skill=skillOf(p)
   if(!skill)return null
-  const b=button('',skill.play,'summon')
-  b.append(portrait(skill.helper,28),el('span',skill.name),el('small',tr('演示','Preview')))
-  b.title=tr('只播放动画，不会派发实际任务','Play the animation without creating a task')
+  const b=button(tr('招牌演示','Preview signature'),skill.play,'summon')
+  b.title=skill.name
   return b
 }
 function fillQuick(p) {
@@ -411,7 +405,7 @@ function fillQuick(p) {
       closeQuick()
       wardrobe(p.id)
     })
-    if(p.kind==='bot')add(tr('助手小人','Helper figures'),'skin',()=>{
+    if(p.kind==='bot')add(tr(...slots[1]),'skin',()=>{
       closeQuick()
       wardrobe(p.id,true)
     })
@@ -456,7 +450,7 @@ function fillQuick(p) {
     :tr('网页只读，请在 Orca 里打开会话','Read-only web view. Open chats in Orca.'),'open-why'))
   quick.replaceChildren(body)
 }
-function follow() {
+function followQuick() {
   if (!hovered) return
   const at = office.anchor(hovered)
   if (!at) return closeQuick()
@@ -475,12 +469,10 @@ function follow() {
       'px'
     quick.style.setProperty('--tip', roomy ? at.x - x + 'px' : '-99px')
   }
-  following = requestAnimationFrame(follow)
 }
 function closeQuick() {
   clearTimeout(opening)
   clearTimeout(closing)
-  cancelAnimationFrame(following)
   hovered = ''
   office?.expandName('')
   threads.hover('')
@@ -493,7 +485,7 @@ function closeQuick() {
 let personal, shelfTimer
 async function refreshShelf(watch=false) {
   clearTimeout(shelfTimer)
-  if (!shown || !personal || visit.active || document.hidden) return
+  if (!shown || !personal || visit.active || document.hidden || mode3d === 'hidden') return
   try {
     if (await personal(watch) && shown) {
       hung = ''
@@ -503,18 +495,26 @@ async function refreshShelf(watch=false) {
     if (!watch) notify(tr('暂时读不到个人形象，请重新打开换装','Reopen Outfit to try loading your figures again.'))
   }
   clearTimeout(shelfTimer)
-  if (shown && !document.hidden) shelfTimer=setTimeout(()=>refreshShelf(true),4000)
+  if (shown && !document.hidden && mode3d !== 'hidden') shelfTimer=setTimeout(()=>refreshShelf(true),4000)
 }
 function closeCard() {
   clearTimeout(shelfTimer)
+  clearTimeout(content.querySelector('.look-status')?.timer)
+  lastLook = null
   shown = ''
   open(card, false)
 }
-let helpersTab=false
+let helpersTab=false, lastLook
 function wardrobe(id, helpers=false) {
+  if (shown !== id) lastLook = null
   helpersTab=helpers
   const p = lookup(id)
   if (!p) return
+  if (p.kind === 'agent') {
+    if (lookup(p.owner)?.kind === 'bot') return wardrobe(p.owner,true)
+    return notify(tr('这位成员当前没有工位','This member has no desk right now'))
+  }
+  deskConversation.close(false)
   if (menu) openMenu(menu)
   if (narrow()) toggleDrawer(false)
   shown = id
@@ -530,13 +530,14 @@ let hung = ''
 function defaultLook(id){
   return assignModels(
     manifest.models,
-    snapshot.people.map((x) => ({ ...x, skin:outfit(x.id === id ? {...x,skin:''}:x,snapshot.people,manifest.models) })),
+    snapshot.people.map((x) => ({ ...x, skin:outfit(x.id === id ? {...x,skin:''}:x,snapshot.people,manifest.models,snapshot.tokens) })),
   ).get(id)
 }
 function fillCard() {
   const id = shown, p = lookup(id)
   if (!p) return closeCard()
   const current = selectedSkin(manifest.models, p.skin)?.id ?? ''
+  if (lastLook && (lastLook.id !== id || lastLook.result !== (p.skin || ''))) lastLook = null
   const auto = defaultLook(id)
   const head = el('div', '', 'who large ' + tone(p)),
     text = el('div'),
@@ -554,8 +555,7 @@ function fillCard() {
     head.append(go)
   }
   if(p.canOpen&&p.contact&&p.contact!=='direct')text.append(el('small',jump.chatHint(),'open-why'))
-  const family=personalPair(p)?.lead??familyOf(p,snapshot.people,manifest.models)
-  const duo=pairing(p,family,assigned.get(id)??auto)
+  const duo=pairing(p,assigned.get(id)??auto)
   const archived = manifest.hiddenSkins?.includes(current) && selectedSkin(manifest.models,current)
   const rail=JSON.stringify([id,auto.id,chinese,archived?.id,helpersTab])
   const kept=hung===rail&&content.querySelector('.racks,.personal-tokens')
@@ -566,28 +566,31 @@ function fillCard() {
     swap(content.querySelector('.who'),head)
     if(helpersTab)return kept.sync()
     swap(content.querySelector('.family-photo'),duo)
+    kept.parentNode.querySelector('.look-tools .undo').hidden = !lastLook
     for(const b of kept.querySelectorAll('.skin'))b.setAttribute('aria-checked',String(b.dataset.skin===(current||assigned.get(id)?.id)))
     return
   }
   const switches=el('div','','look-tabs')
-  for(const [i,label] of [tr('主角外观','Appearance'),tr('助手小人','Helper figures')].entries()){
+  for(const [i,label] of slots.entries()){
     if(i && p.kind!=='bot')continue
-    const b=button(label,()=>{helpersTab=!!i;fillCard()})
+    const b=button(tr(...label),()=>{helpersTab=!!i;fillCard()})
     b.setAttribute('aria-pressed',String(helpersTab===!!i))
     switches.append(b)
   }
+  const note=el('p',tr(...slotNotes[Number(helpersTab)]),'slot-note')
   if(helpersTab){
-    content.replaceChildren(head,switches,tokenPicker({...tokenOptions,fixedOwner:id}))
+    content.replaceChildren(head,switches,note,tokenPicker({...tokenOptions,fixedOwner:id}))
+    content.scrollTop=0
     return
   }
   const racks = el('div', '', 'racks')
   racks.setAttribute('role', 'group')
+  let maker
   if(house.figureSource && p.kind==='bot' && !visit.active && !p.private) {
     const prior=content.querySelector('.make-figure')
     const key=JSON.stringify([id,fullName(p),chinese])
-    const maker=prior?.dataset.owner===key ? prior : makeFigure({bot:fullName(p),source:house.figureSource,el,notify})
+    maker=prior?.dataset.owner===key ? prior : makeFigure({bot:fullName(p),source:house.figureSource,el,notify})
     maker.dataset.owner=key
-    racks.append(maker)
   }
   if(manifest.skipped)racks.append(el('p',tr('部分形象包无法使用，请让 AI 重新检查。','Some packs were skipped. Ask your AI to check them.'),'figure-notice'))
   racks.setAttribute('aria-label', tr('角色外观', 'Appearance'))
@@ -607,11 +610,14 @@ function fillCard() {
     grid.append(...tiles)
     if (tiles.length) racks.append(el('h3', title), grid)
   }
-  const short = (m) => tr(m.name, m.en ?? m.name).split(' · ')[0]
-  const groups = skinGroups(manifest)
-  const tiled=(models,caption=short)=>models.map(m=>{
-    const cell=tile(m,m.id,caption(m))
-    cell.title=[tr(m.title,m.titleEn??m.title),short(m)].filter(Boolean).join(' · ')
+  const captionOf = m => figureCaption(m, tr(m.name, m.en ?? m.name))
+  const available=manifest.models.filter(m=>!m.junior && m.collection!=='buddy' && m.collection!=='summon' && !manifest.hiddenSkins?.includes(m.id))
+  const tiled=models=>models.map(m=>{
+    const {title,engine,full}=captionOf(m)
+    const short=engine?title:title.split(' · ')[0]
+    const cell=tile(m,m.id,short)
+    if(engine)cell.querySelector('span').append(el('b',engine,'engine-label'))
+    cell.title=engine?full:[tr(m.title,m.titleEn??m.title),short].filter(Boolean).join(' · ')
     return cell
   })
   const tools=el('div','','look-tools'), search=el('input'), filters=el('div','','look-tabs filters')
@@ -620,30 +626,38 @@ function fillCard() {
   search.setAttribute('aria-label',search.placeholder)
   const status=el('span','','look-status')
   status.setAttribute('role','status')
-  tools.append(search,status,button(tr('恢复默认','Reset'),()=>choose(id,'',auto)))
-  const pets=groups.members.filter(m=>m.collection==='buddy')
-  const sections=[
-    [tr('正在使用','Currently wearing'),archived?[archived]:[],0],
-    [tr('我的形象','My creations'),groups.custom,0],
-    [tr('原创成员','Originals'),groups.members.filter(m=>!pets.includes(m)),1],
-    [tr('模型宠物','Model pets'),[...pets,...groups.pets,...groups.partners],2],
-    [tr('通用岗位','Roles'),groups.roles,3],
-    ...(groups.moe.length ? [[tr('模型萌娘','Moe'),groups.moe,4]] : []),
-  ]
-  let active=0
+  const undo=button(tr('撤销','Undo'),()=>lastLook && choose(id,lastLook.skin,auto,lastLook.pair),'undo')
+  undo.hidden=!lastLook
+  tools.append(search,status,undo,button(tr('恢复默认','Reset'),()=>choose(id,'',auto)))
+  const group=deskGroup(assigned.get(id)??auto)
+  let active=Object.hasOwn(deskLabels,group)?group:'crews'
   function filter(){
-    for(const [i,b] of [...filters.children].entries())b.setAttribute('aria-pressed',String(i===active))
-    racks.querySelectorAll('h3,.rack,.no-hits').forEach(n=>n.remove())
-    for(const [title,models,index] of sections)
-      if(!active||active===index)rack(title,tiled(models.filter(m=>matchesFigure(m,search.value))))
-    if(!racks.querySelector('.skin'))racks.append(el('p',tr('没有匹配的形象','No matches'),'no-hits'))
+    const query=search.value.trim()
+    for(const b of filters.children)b.setAttribute('aria-pressed',String(!query&&b.dataset.group===active))
+    racks.querySelectorAll('h3,.rack,.no-hits,.slot-note,.make-figure').forEach(n=>n.remove())
+    if(archived && !query && deskGroup(archived)===active)rack(tr('正在使用','Currently wearing'),tiled([archived]))
+    for(const [key,label] of Object.entries(deskLabels)){
+      if(!query && key!==active)continue
+      const models=available.filter(m=>deskGroup(m)===key&&matchesFigure(m,query))
+      if(key==='custom'&&!query){
+        if(maker)racks.append(maker)
+        else if(!models.length)racks.append(el('p',tr('导入自定义形象后，就能在这里换装。','Import a custom figure to wear it here.'),'slot-note'))
+      }
+      rack(tr(...label)+' · '+models.length,tiled(models))
+    }
+    if(!racks.querySelector('.skin,.make-figure,.slot-note'))racks.append(el('p',tr('没有匹配的形象','No matches'),'no-hits'))
     racks.scrollTop=0
   }
-  ;[tr('全部','All'),...sections.slice(2).map(row=>row[0])].forEach((label,i)=>
-    filters.append(button(label,()=>{active=i;filter()})))
+  for(const [key,label] of Object.entries(deskLabels)){
+    const count=available.filter(m=>deskGroup(m)===key).length
+    const b=button(tr(...label)+(count?' '+count:''),()=>{active=key;search.value='';filter()})
+    b.dataset.group=key
+    filters.append(b)
+  }
   search.oninput=filter
   filter()
-  content.replaceChildren(head,switches,duo,tools,filters,racks)
+  content.replaceChildren(head,switches,note,duo,tools,filters,racks)
+  content.scrollTop=0
 }
 async function choose(id,value,auto,priorPair) {
   const person = lookup(id)
@@ -663,11 +677,14 @@ async function choose(id,value,auto,priorPair) {
     if (!latest() || !lookup(id)) return
     const saved = await host.plugin.request('office.skin', { id, skin: value, ...(pair && {pair}) })
     if (!latest()) return
+    if (shown===id) lastLook=priorPair===undefined
+      ? {id,skin:selectedSkin(manifest.models,person.skin)?person.skin:'',pair:person.pair??'',result:value}
+      : null
     // Consume the prepared mesh together with its acknowledged roster.
     snapshot = saved
-    lastText = JSON.stringify(saved)
+    lastText = snapshotKey(saved)
     render(false, prepared)
-    const result = tr('已换外观','Look updated')
+    const result = priorPair===undefined ? tr('已换外观','Updated') : tr('已撤销','Undone')
     if(shown===id){
       const message=content.querySelector('.look-status')
       if(message){
@@ -689,20 +706,19 @@ async function choose(id,value,auto,priorPair) {
   }
 }
 
-function pairing(p,family,look){
+function pairing(p,look){
   const duo=el('figure','','family-photo')
-  const skill=manifest.skills[family?.role]
-  const mini=personalPair(p)?.helper??manifest.models.find(m=>m.id===skill?.helper)
   const text=el('figcaption')
-  const label=m=>tr(m.title??m.name,m.titleEn??m.en??m.name)
-  text.append(el('strong',tr('当前外观 · ','Wearing · ')+label(look)))
-  if(mini){
-    const inherited=family.id!==look.id
-    text.append(el('small',(inherited?tr('沿用','Uses ')+label(family)+tr('动作 · ',' moves · '):tr('技能搭档 · ','Companion · '))+tr(mini.name,mini.en)))
-    const summon=skillButton(p)
-    if(summon)text.append(summon)
-  }
-  duo.append(portrait(look,92),text)
+  const {title,engine}=figureCaption(look,tr(look.name,look.en??look.name))
+  const wearing=el('strong',title)
+  if(engine)wearing.append(el('b',engine,'engine-label'))
+  text.append(wearing)
+  const summon=skillButton(p)
+  if(summon)text.append(summon)
+  const description=tr(...moveLabel(look,manifest.skills[p.roleKey]))
+  const category=deskLabels[deskGroup(look)]??[ '模型宠物', 'Model pets' ]
+  text.append(el('small',tr(...category)+' · '+description))
+  duo.append(text)
   return duo
 }
 // Two small menus hang under the header. Only one is open at a time.
@@ -712,6 +728,7 @@ function openMenu(kind) {
   open(node, !!menu)
   for (const id of ['treats', 'theme', 'wide']) $('#' + id).setAttribute('aria-expanded', menu === id || (menu === 'pick' && id === 'treats'))
   if (!menu) return
+  deskConversation.close(false)
   node.className = 'pop ' + menu + (menu === 'treats' && seaside() ? ' bay' : '')
   toggleDrawer(false)
   closeCard()
@@ -726,6 +743,17 @@ const bottles=bottleBox({tr,el,button,jump,notify:text=>notify(text,true),stage:
   choose:id=>choosePerson('bottle',id),close:()=>openMenu('pick'),
   shown:()=>mode3d!=='hidden'&&!document.hidden,
   request:(name,input)=>host.plugin.request('office.'+name,input)})
+const deskConversation=deskChat({
+  tr, el, button, mailbox:bottles, stage:()=>office, person:id=>members.find(p=>p.id===id)??lookup(id),
+  portrait:p=>assigned.get(p.id) ? portrait(assigned.get(p.id), 28) : null,
+  member:id=>hover(id,true),
+  readOnly:()=>!!host.preview || !document.documentElement.dataset.desktop || inbox.open,
+})
+const stack=el('div','','status-stack')
+const dock=document.querySelector('.bottle-dock')
+if(dock)stack.append(dock)
+document.body.append($('#toast'))
+document.body.append(stack)
 let picking = { kind: '', who: '' }
 function choosePerson(kind, who = '') {
   picking = { kind, who }
@@ -824,8 +852,8 @@ const words = {
   morning: ['清晨', 'Morning'],
   afternoon: ['午后', 'Afternoon'],
   christmas: ['圣诞', 'Xmas'],
-  cny: ['春节', 'Lunar'],
-  halloween: ['万圣', 'Spooky'],
+  cny: ['春节', 'CNY'],
+  halloween: ['万圣', 'Halloween'],
   newyear: ['跨年', 'New Year'],
   off: ['关闭', 'Off'],
   on: ['打开', 'On'],
@@ -941,7 +969,7 @@ function mark(rows = [...$('#menu').children]) {
 }
 function act(kind, who, near) {
   if (menu) openMenu(menu)
-  if (kind==='roll'||kind==='whistle'){closeQuick();closeBoard();return roll.start()}
+  if (kind==='roll'||kind==='whistle'){deskConversation.close(false);closeQuick();closeBoard();return roll.start()}
   if (kind==='board') return review(who,'scene')
   if (kind==='bottle') return choosePerson('bottle',who)
   if (kind==='helper') return visitRow(who)
@@ -968,15 +996,22 @@ const line = (p) => ({
 })
 /** A single deck answers for itself, the overview for everybody. */
 const here = (p) => p && (district === 'all' || zone(p.host)===district)
-let lastSync=0
+let lastSync=0, lastRead=0
 const totals=()=>tally(members,snapshot,district)
 function syncNote(stats=totals()) {
-  const unavailable=[...new Set([...stats.missing,...stats.uncertain])].map(called)
+  if(snapshot.retrying||snapshot.unavailable)return tr('重试中','Retrying')
+  const names=hosts=>hosts.map(called).join(' / ')
+  const absent=stats.missing.filter(h=>!stats.retrying.includes(h))
+  const reasons=absent.map(h=>snapshot.why?.[snapshot.lost?.indexOf(h)]??'')
+  const reason=[
+    absent.length ? missing(absent,reasons) : '',
+    stats.retrying.length ? names(stats.retrying)+(snapshot.pendingSources?tr(' · 正在连接',' · Connecting'):tr(' · 重试中',' · Retrying')) : '',
+    stats.activity.length ? names(stats.activity)+tr(' · 活动未更新',' · Activity not updated') : '',
+    stats.uncertain.length ? names(stats.uncertain)+tr(' · 部分同步（待确认未更新）',' · Partial sync (approvals not updated)') : '',
+  ].filter(Boolean).join(' · ')
+  if(!stats.noData||stats.retrying.length)return reason
   const when=snapshot.lastSync||lastSync
   const time=when?new Date(when).toLocaleTimeString(tr('zh-CN','en-US'),{hour12:false}):''
-  if(snapshot.pendingSources)return unavailable.join(' / ')+tr(' · 正在连接',' · Connecting')
-  const reason=stats.missing.length&&snapshot.why?.length?missing(stats.missing,snapshot.why):unavailable.length?unavailable.join(' / ')+tr(' 暂无数据',' unavailable'):''
-  if(!stats.noData)return reason
   return [reason,time?tr('正在重连','Reconnecting'):tr('正在准备海湾','Preparing the bay'),time && tr('上次同步于 ','Last sync ')+time].filter(Boolean).join(' · ')
 }
 // Every entry opens the same list, including helpers beyond the scene limit.
@@ -1023,6 +1058,7 @@ const inbox = confirmPanel({
   },
 })
 function review(who,origin=who?'scene':'bar') {
+  deskConversation.close(false)
   if (!roll.stop()) return
   office.stopScan()
   closeQuick()
@@ -1220,6 +1256,7 @@ function labels() {
   $('#search').setAttribute('aria-label', $('#search').placeholder)
 }
 async function widen() {
+  await deskConversation.flushDraft()
   if (await host.plugin.request('office.wide').catch(() => false)) return
   notify(
     tr('未能展开，稍后再试', 'Could not open it. Try New File → Orca'),
@@ -1229,6 +1266,7 @@ function controls() {
   labels()
   $('#skip-scene').onclick=()=>$('#readout')?.focus()
   $('#close').onclick = () => closeCard()
+  $('#readout')?.addEventListener('click', () => deskConversation.close(false))
   $('#treats').onclick = () => openMenu('treats')
   $('#theme').onclick = () => openMenu('theme')
   const local = !!document.documentElement.dataset.desktop && !host.browser
@@ -1291,6 +1329,7 @@ function find(id) {
 }
 let seatingPanel
 function toggleDrawer(on, next = mode) {
+  if (on) deskConversation.close(false)
   drawer = on
   mode = next
   open($('#drawer'), on)
@@ -1304,8 +1343,6 @@ function toggleDrawer(on, next = mode) {
   if (!narrow()) $('#search').focus()
 }
 let district='all', focusState='', searchAll=false
-const floorRoster=people=>onSite(people.filter(p=>p.kind!=='agent'||!p.owner||p.busy||p.asks||p.failed||
-  (!p.finished&&(p.unknown||p.recent))))
 const inScope=p=>(district==='all'||zone(p.host)===district) &&
   (!focusState||(!p.offline && !p.unknown && (focusState==='busy'?p.busy||p.waitingHelpers:p.asks>0)))
 function chooseZone(key) {
@@ -1330,7 +1367,7 @@ function roster() {
     chip.onclick=reset
   }
   const everyone = scoped?rosterPeople.filter(inScope):rosterPeople
-  const site = floorRoster(rosterPeople).filter(p=>!scoped||inScope(p))
+  const site = activeRoster(rosterPeople).filter(p=>!scoped||inScope(p))
   const lists = [
     site,
     everyone.filter((p) => p.kind === 'agent'),
@@ -1392,7 +1429,6 @@ function missing(absent,why) {
   const stray=absent.filter((_,i)=>why[i]==='unpaired')
   if(stray.length)return tr(`Orca 里没有配对过叫 ${stray.join('、')} 的电脑，核对 tide.config.json 里的 env`,`Orca is not paired with ${stray.join(', ')}. Check "env" in tide.config.json`)
   if(!alone)return who+tr(' 离线',' offline')
-  if(why[0]==='slow')return tr('Orca 这次没来得及回应，稍后会自动再试','Orca took too long to answer. The office will ask again')
   if(why[0]==='failed')return tr('Orca 没能给出名单，请确认它是 1.4.315 或更新的版本','Orca did not give a list of bots. It has to be 1.4.315 or newer')
   return tr('读不到这台电脑上的 Orca，请确认它开着','Cannot reach Orca on this computer. Is it running?')
 }
@@ -1410,19 +1446,27 @@ function render(fresh = false, prepared) {
   if(!visit.active && arrive(people) && !snapshot.pendingSources)void host.plugin.request('office.remember',Object.fromEntries(memory)).catch(()=>{})
   translate(people)
   // Models are assigned over everybody, before choosing who is in the room.
-  assigned = assignModels(manifest.models, people.map(p=>({...p,skin:outfit(p,people,manifest.models)})))
-  const all=floorRoster(people)
+  assigned = assignModels(manifest.models, people.map(p=>({...p,skin:outfit(p,people,manifest.models,snapshot.tokens)})))
+  const all=activeRoster(people)
   const status=tally(all,snapshot)
-  if(fresh&&!status.noData&&!status.missing.length&&!status.uncertain.length)lastSync=Date.now()
+  if(fresh&&!snapshot.retrying&&!status.noData&&!status.missing.length&&!status.activity.length)lastSync=Date.now()
   const warning=$('#lost')
-  warning.textContent=syncNote(status)
-  office.sync(status.noData?tr('未同步','Not synced'):warning.textContent?tr('部分同步','Partial sync'):tr('已同步','Synced'),!!warning.textContent)
   updateDistricts({all,stats:tally(all,snapshot,district),district,focusState,tr,el,button,choose:chooseZone})
   const site=all.filter(inScope)
-  // When the view is empty its central message already describes the connection.
   const configNote=house.figureNotes?.[0]?.[tr('zh','en')]
-  if (configNote) warning.textContent = [site.length && warning.textContent,configNote].filter(Boolean).join(' · ')
-  warning.hidden=!warning.textContent||(!site.length&&!configNote)
+  const retry=snapshot.retrying||snapshot.unavailable||status.retrying.length
+  const summary=retry?tr('重试中','Retrying'):status.noData?tr('离线','Offline'):tr('部分同步','Partial sync')
+  const devices=new Set([...status.missing,...status.activity,...status.uncertain])
+  const detail=devices.size?[...devices].map(h=>{
+    const state=status.retrying.includes(h)?tr('重试中','Retrying'):status.missing.includes(h)?tr('离线','Offline'):
+      [status.activity.includes(h)&&tr('活动未更新','Activity not updated'),
+        status.uncertain.includes(h)&&tr('待确认未更新','Approvals not updated')].filter(Boolean).join(' / ')
+    return called(h)+' · '+state
+  }).join('\n'):syncNote(status)
+  warning.textContent=[detail,configNote].filter(Boolean).join('\n')
+  warning.hidden=!warning.textContent
+  $('#loadcard').dataset.sync=warning.textContent
+  office.sync(detail?summary:configNote?tr('形象提示','Figure notice'):tr('已同步','Synced'),!warning.hidden)
   dress(snapshot.theme)
   if (menu === 'theme') mark()
   if (menu === 'pick' && !seaside()) openMenu(menu)
@@ -1437,7 +1481,7 @@ function render(fresh = false, prepared) {
       ? tr(model.name,model.en)+(counts.get(p.owner)>1?' '+n:''):''
     return {...p,display,roleKey:identity(p),motion:model.motion??manifest.skills[identity(p)]?.motion,lead:p.owner,model,tokenStyle:p.kind==='bot'?styleOf(snapshot.tokens,p.id):undefined}
   })
-  const visible=members.filter(inScope)
+  const visible=onSite(members).filter(inScope)
   let signal=null
   if(snapshot.eventsAvailable===true&&Array.isArray(snapshot.events)){
     signal=interactions(snapshot.events,members)
@@ -1476,7 +1520,7 @@ async function claim() {
   if (visit.active || mode3d === 'hidden' || $('main').classList.contains('loading')) return
   const kind = await host.plugin.request('office.take').catch(() => '')
   if (!treats.some(t=>t.id===kind)) return
-  const serve = () => office.perform(kind) || setTimeout(serve, 300)
+  const serve = () => mode3d === 'hidden' || office.perform(kind) || (serving=setTimeout(serve, 300))
   serve()
 }
 // Orca treats an editor as drawn once it asks for its document. The office never
@@ -1503,13 +1547,15 @@ function progress(count, total) {
     if(view&&(view==='talk'||Object.hasOwn(manifest.skills,view)||manifest.models.some(m=>m.collection==='buddy'&&m.agent===view)))void office.tour(view)
   })
 }
+// A successful poll can advance the timestamp without changing the room.
+const snapshotKey = data => JSON.stringify({...data,lastSync:undefined})
 let inFlight = false,
   again = false,
   lastText = ''
 // Out of sight nothing is fetched or drawn. Coming back starts with a fetch.
 let mode3d = 'live',
   behind = false,
-  waiting
+  waiting, heartbeat, serving
 const frameId = crypto.randomUUID()
 function attend(state) {
   const back = mode3d === 'hidden'
@@ -1517,12 +1563,27 @@ function attend(state) {
   void host.plugin.request('office.presence', { id: frameId, state, locale }).catch(() => {})
   if (state === 'hidden') {
     bottles.pause()
+    clearInterval(heartbeat)
+    heartbeat=undefined
+    clearTimeout(shelfTimer)
+    clearTimeout(serving)
     clearTimeout(waiting)
     behind ||= !!waiting
     waiting = undefined
     closeQuick()
-  } else if (back) {
-    void bottles.sync()
+    return
+  }
+  heartbeat ??= setInterval(() => {
+    if (snapshot) {
+      dress(snapshot.theme)
+      office.timeChanged()
+      if (menu === 'theme') mark()
+    }
+    attend(mode3d)
+  }, 60_000)
+  if (back) {
+    void refreshShelf()
+    void bottles.resume()
     dress(snapshot?.theme)
     if (menu === 'theme') mark()
     if (behind) void refresh()
@@ -1541,6 +1602,7 @@ function changed() {
     )
 }
 async function refresh() {
+  if (mode3d === 'hidden') { behind=true; return }
   behind = false
   if (inFlight) {
     again = true
@@ -1549,13 +1611,21 @@ async function refresh() {
   inFlight = true
   try {
     const next = await host.plugin.request('office.get').catch(()=>{
-      if(!document.hidden)waiting=setTimeout(()=>{waiting=undefined;void refresh()},6000)
-      if(snapshot && recentSample(lastSync))return snapshot
-      return {...snapshot,people:(snapshot?.people??[]).map(unknown),unavailable:true,eventsAvailable:false,events:[]}
-    }), text = JSON.stringify(next)
+      if(!document.hidden && mode3d!=='hidden')waiting=setTimeout(()=>{waiting=undefined;void refresh()},6000)
+      if(snapshot && recentSample(lastRead))return {...snapshot,retrying:true}
+      return {...snapshot,retrying:false,people:(snapshot?.people??[]).map(unknown),unavailable:true,eventsAvailable:false,events:[]}
+    })
+    if (mode3d === 'hidden') { behind=true; return }
+    const text = snapshotKey(next)
+    if(next.lastSync && snapshot) snapshot.lastSync=next.lastSync
     // The first successful snapshot after a pause is the baseline, even
     // when nobody changed jobs. Later dispatches should play normally.
-    if (text === lastText && !office.awaitingResume) return
+    // Identical replies still refresh the transport grace period.
+    if(!next.retrying&&!next.unavailable)lastRead=Date.now()
+    if (text === lastText && !office.awaitingResume) {
+      if(!next.retrying && !next.unavailable && !next.partial && !next.unknownHosts?.length)lastSync=Date.now()
+      return
+    }
     if(personal && next.people.some(p=>p.skin?.startsWith('custom-')&&!selectedSkin(manifest.models,p.skin)))
       await personal().catch(()=>false)
     lastText = text
@@ -1593,6 +1663,7 @@ async function boot() {
   office = stage(manifest, {
     standReady(){return {
       bots:()=>snapshot.people.filter(p=>p.kind==='bot'),
+      refresh:()=>personal?.(true),
       tokens:()=>snapshot.tokens,
       save:tokenOptions.save,
       choose:(id,value,pair)=>choose(id,value,defaultLook(id),pair),
@@ -1602,6 +1673,16 @@ async function boot() {
     },
     placeBottles:bottles.place,
     placeReview:inbox.follow,
+    follow(){followQuick();threads.refresh()},
+    placeDesk:deskConversation.place,
+    talkAtDesk(id,origin){
+      if (!deskConversation.open(id,origin)) return false
+      closeQuick()
+      closeCard()
+      closeBoard()
+      if (menu) openMenu(menu)
+      return true
+    },
     helpersChanged(){
       document.querySelectorAll('.helper-link').forEach(updateHelperLink)
       if (reading && ['handoff','out','slip'].includes(reading.kind)) fillBoard()
@@ -1642,19 +1723,13 @@ async function boot() {
     },
   })
   setTimeout(attach, 3500)
-  // The house keeps its own time, and tells the worker it is still on screen.
-  setInterval(() => {
-    if (!snapshot || mode3d === 'hidden') return
-    dress(snapshot.theme)
-    office.timeChanged()
-    if (menu === 'theme') mark()
-    attend(mode3d)
-  }, 60_000)
   addEventListener('pagehide', () => {
     attend('hidden')
     office.close()
   })
   attend(mode3d)
+  $('#metrics').append($('#lost'))
+  $('#readout').setAttribute('aria-describedby','lost')
   host.plugin.on('office.changed', changed)
   host.plugin.on('office.perk', claim)
   window.addEventListener('resize', () => render())
@@ -1663,10 +1738,12 @@ async function boot() {
     return
   }
   snapshot ??= data
+  if(!data.unavailable)lastRead=Date.now()
+  lastText=snapshotKey(snapshot)
   render(true)
   // The second machine may have arrived while this frame was importing the scene.
   if(data.pendingSources)void refresh()
-  void bottles.sync()
+  void bottles.resume()
 }
 boot().catch((e) => {
   lostView()

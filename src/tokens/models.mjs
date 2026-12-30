@@ -14,6 +14,7 @@ import * as T from '../../assets/vendor/three.mjs'
 import { bake, cylinder } from '../geometry.mjs'
 import { defaultStyle } from './catalog.mjs'
 import { ink, milk } from './kit.mjs'
+import { standees, standeeIds } from './standees.mjs'
 
 const builders = {
   boat, bottle, lantern, shell, sub, buoy,
@@ -36,7 +37,7 @@ export function geometry(style, mini) {
   return g.children.find((o) => o.isMesh).geometry
 }
 
-export function toys(world, own, places) {
+export function toys(world, own, places, redraw = () => {}) {
   const batches = new Map()
   const finish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.08 })
   const lamp = new T.MeshBasicMaterial({ toneMapped: false })
@@ -48,14 +49,15 @@ export function toys(world, own, places) {
     world.add(mesh)
     return mesh
   }
-  const lights = add(new T.TorusGeometry(0.885, 0.091, 5, 24).rotateX(Math.PI / 2), lamp, places)
+  const lights = add(new T.TorusGeometry(0.885, 0.091, 4, 18).rotateX(Math.PI / 2), lamp, places)
   const matrix = new T.Matrix4(),
     pos = new T.Vector3(),
     size = new T.Vector3(),
     spin = new T.Quaternion(),
     rot = new T.Group().rotation,
     tint = new T.Color()
-  const small = overview(world, own, places)
+  const small = overview(world, own, places, redraw)
+  let figures
   let entries = [],
     overflow,
     clock = 0,
@@ -100,6 +102,9 @@ export function toys(world, own, places) {
     for (const batch of batches.values()) batch.visible = false
     lights.visible = !far && !!entries.length
     small.mesh.visible = far && !!entries.length
+    const pieces = entries.filter(item => standeeIds.includes(item.style))
+    if (pieces.length) figures ??= standees(add, own, places, redraw)
+    figures?.set(pieces, far)
     if (far) {
       small.set(entries, overflow, tones)
       return
@@ -113,17 +118,19 @@ export function toys(world, own, places) {
         style,
         tone,
       } = item
-      const key = style + (mini ? '-mini' : '')
-      if (!batches.has(key)) batches.set(key, add(geometry(style, mini), finish, places))
-      const batch = (item.batch = batches.get(key))
-      item.index = batch.count++
-      batch.visible = true
+      if (!standeeIds.includes(style)) {
+        const key = style + (mini ? '-mini' : '')
+        if (!batches.has(key)) batches.set(key, add(geometry(style, mini), finish, places))
+        const batch = (item.batch = batches.get(key))
+        item.index = batch.count++
+        batch.visible = true
+        pose(item, clock)
+        batch.instanceMatrix.needsUpdate = true
+      }
       const scale = mini ? 0.116 : 0.206,
         n = lights.count++
       lights.setMatrixAt(n, matrix.makeScale(scale, scale, scale).setPosition(x, y + scale * 0.071, z))
       lights.setColorAt(n, tint.set(tones[tone]))
-      pose(item, clock)
-      batch.instanceMatrix.needsUpdate = true
     }
     if (overflow) {
       const [x, y, z] = overflow,
@@ -165,9 +172,10 @@ export function toys(world, own, places) {
         dirty = false
         arrange()
       }
+      figures?.tick(camera, t, lift)
       if (far) return small.tick(entries, camera, t, lift)
       for (const item of entries)
-        if (!item.mini && (item.tone === 'busy' || item.tone === 'ask')) {
+        if (item.batch && !item.mini && (item.tone === 'busy' || item.tone === 'ask')) {
           pose(item, t)
           item.batch.instanceMatrix.needsUpdate = true
         }

@@ -3,7 +3,7 @@
   "id": "moe",
   "name": {
     "zh": "模型萌娘",
-    "en": "Moe"
+    "en": "AI heroines"
   },
   "author": "kkfor30",
   "license": "MIT",
@@ -264,7 +264,7 @@
         "id": "moe-grok",
         "name": {
           "zh": "Grok 娘 · 哥特双马尾",
-          "en": "Grok · Gothic twins"
+          "en": "Grok · Gothic pigtails"
         },
         "file": "models/moe-grok.gltf",
         "portrait": "portraits/moe-grok.webp",
@@ -459,7 +459,7 @@
         "id": "moe-glm",
         "name": {
           "zh": "GLM 娘 · 赛博清言娘",
-          "en": "GLM · Cyber bull"
+          "en": "GLM · Cyber muse"
         },
         "file": "models/moe-glm.gltf",
         "portrait": "portraits/moe-glm.webp",

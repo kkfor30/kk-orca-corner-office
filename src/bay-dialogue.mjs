@@ -5,9 +5,9 @@
 
 export const WINDOWS = Object.freeze({
   noteMs: 90_000,
-  pairMs: 90_000,
-  tableMs: 120_000,
-  idleMs: 90_000,
+  pairMs: 300_000,
+  tableMs: 300_000,
+  idleMs: 300_000,
 })
 
 export const TALK_WINDOWS = Object.freeze({
@@ -17,7 +17,7 @@ export const TALK_WINDOWS = Object.freeze({
   handoffShowMs: 20_000,
 })
 
-export const DIALOGUE_KINDS = Object.freeze(['question', 'reply', 'chat'])
+export const DIALOGUE_KINDS = Object.freeze(['question', 'reply', 'chat', 'group', 'swarm'])
 export const RESPONSE_KINDS = Object.freeze(['reply', 'chat'])
 export const CANCEL_KINDS = Object.freeze(['cancel', 'cancelled', 'failed', 'closed'])
 export const HANDOFF_KIND = 'handoff'
@@ -57,7 +57,7 @@ function buildEligibleRoster(people) {
     if (blocked.has(id)) continue
     const validKind = person.kind === 'bot' || person.kind === 'agent'
     const unavailable =
-      !validKind ||
+      !validKind || person.asks > 0 || person.askUnknown || person.private ||
       Boolean(person.offline) ||
       Boolean(person.paused) ||
       Boolean(person.unknown) ||
@@ -175,265 +175,24 @@ function normalizeEvents(events, eligible, now) {
   return deduped
 }
 
-/**
- * Segment sorted events into uninterrupted sessions; any silence > idleMs starts a fresh session
- * so an already-exited conversation cannot be resurrected by a single late message.
- */
-function latestActiveSession(sortedEvents, now, idleMs) {
-  if (!sortedEvents.length) return null
-  let start = 0
-  for (let i = 1; i < sortedEvents.length; i++) {
-    if (sortedEvents[i].at - sortedEvents[i - 1].at > idleMs) start = i
+// A room event marks one verified speaker. Its peer only identifies another
+// roster member in that room. Never count a passive recipient as a speaker.
+function discussion(topic, events, eligible, now) {
+  const win = events.filter(e => now - e.at <= WINDOWS.tableMs)
+  if (win.length < 2 || win.some(e => e.kind === 'question' && e.id === topic)) return
+  const ids = sortParticipantIds(new Set(win.map(e => e.from)), eligible)
+  if (ids.length < 2) return
+  const room = ['group', 'swarm'].includes(win[0].kind)
+  if (room) {
+    if (!win.every(e => e.kind === win[0].kind)) return
+  } else {
+    if (!win.some(e => RESPONSE_SET.has(e.kind) && win.some(prev =>
+      prev.at <= e.at && prev.to === e.from && ids.includes(prev.from)))) return
+    if (ids.length === 2 && (ids.some(id => eligible.get(id).kind !== 'bot') ||
+        win.some(e => !ids.includes(e.to)))) return
   }
-  const lastAt = sortedEvents.at(-1).at
-  if (now - lastAt > idleMs) return null
-  return sortedEvents.slice(start)
-}
-
-/** Tarjan's Strongly Connected Components over a directed edge list on vertex set `vertices`. */
-function tarjanSCC(vertices, edges) {
-  const adj = new Map()
-  for (const v of vertices) adj.set(v, [])
-  for (const e of edges) {
-    if (adj.has(e.from) && adj.has(e.to)) adj.get(e.from).push(e.to)
-  }
-
-  let index = 0
-  const indices = new Map()
-  const lowlink = new Map()
-  const onStack = new Set()
-  const stack = []
-  const sccs = []
-
-  function strongConnect(v) {
-    indices.set(v, index)
-    lowlink.set(v, index)
-    index++
-    stack.push(v)
-    onStack.add(v)
-
-    for (const w of adj.get(v)) {
-      if (!indices.has(w)) {
-        strongConnect(w)
-        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)))
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v), indices.get(w)))
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const comp = new Set()
-      while (stack.length) {
-        const w = stack.pop()
-        onStack.delete(w)
-        comp.add(w)
-        if (w === v) break
-      }
-      sccs.push(comp)
-    }
-  }
-
-  for (const v of vertices) {
-    if (!indices.has(v)) strongConnect(v)
-  }
-  return sccs
-}
-
-function canReach(adj, start, target, blockedVertexA, blockedVertexB) {
-  if (start === blockedVertexA || start === blockedVertexB) return false
-  if (target === blockedVertexA || target === blockedVertexB) return false
-  if (start === target) return true
-  const seen = new Set([start])
-  const queue = [start]
-  while (queue.length) {
-    const cur = queue.shift()
-    for (const nxt of adj.get(cur) ?? []) {
-      if (nxt === blockedVertexA || nxt === blockedVertexB || seen.has(nxt)) continue
-      if (nxt === target) return true
-      seen.add(nxt)
-      queue.push(nxt)
-    }
-  }
-  return false
-}
-
-/**
- * Verify that `u` participates in a genuine simple cycle containing at least one verified
- * causal response edge (x -> y), and is not merely attached via an unanswered question loop
- * hanging off a single cut-vertex.
- */
-function onVerifiedResponseCycle(u, vertices, winEdges, responseEdges) {
-  if (!responseEdges.length) return false
-  const adj = new Map()
-  for (const v of vertices) adj.set(v, new Set())
-  for (const e of winEdges) {
-    if (adj.has(e.from) && adj.has(e.to)) adj.get(e.from).add(e.to)
-  }
-
-  for (const resp of responseEdges) {
-    const x = resp.from
-    const y = resp.to
-    if (u === x || u === y) return true
-    if (!canReach(adj, y, u, x, null) || !canReach(adj, u, x, y, null)) continue
-
-    let separatedByCutVertex = false
-    for (const w of vertices) {
-      if (w === u || w === x || w === y) continue
-      if (!canReach(adj, y, u, x, w) || !canReach(adj, u, x, y, w)) {
-        separatedByCutVertex = true
-        break
-      }
-    }
-    if (!separatedByCutVertex) return true
-  }
-  return false
-}
-
-function findTableCandidatesForTopic(topic, topicEvents, eligible, now) {
-  if (topicEvents.length < 3) return []
-  const initial = new Set()
-  for (const e of topicEvents) {
-    initial.add(e.from)
-    initial.add(e.to)
-  }
-  if (initial.size < 3) return []
-
-  const results = []
-  const seenSubsets = new Set()
-  const worklist = [initial]
-
-  while (worklist.length) {
-    const subset = worklist.pop()
-    if (subset.size < 3) continue
-    const key = [...subset].sort(cmp).join('\0')
-    if (seenSubsets.has(key)) continue
-    seenSubsets.add(key)
-
-    const subEvents = topicEvents.filter((e) => subset.has(e.from) && subset.has(e.to))
-    if (subEvents.length < 3) continue
-
-    const session = latestActiveSession(subEvents, now, WINDOWS.idleMs)
-    if (!session || session.length < 3) continue
-
-    const lastAt = session.at(-1).at
-    const win = session.filter((e) => e.at >= lastAt - WINDOWS.tableMs)
-    if (win.length < 3) continue
-
-    const sccs = tarjanSCC(subset, win)
-    if (sccs.length !== 1 || sccs[0].size !== subset.size) {
-      for (const comp of sccs) {
-        if (comp.size >= 3) worklist.push(comp)
-      }
-      continue
-    }
-
-    // Identify causal response edges within the 2-minute table window: recipient of an earlier
-    // (or same-millisecond non-identical) session message responds within 120s.
-    const responseEdges = []
-    let latestResponseAt = -Infinity
-    for (const ev of win) {
-      if (!RESPONSE_SET.has(ev.kind)) continue
-      const hasPrompt = session.some(
-        (prev) =>
-          prev !== ev &&
-          prev.to === ev.from &&
-          prev.at <= ev.at &&
-          ev.at - prev.at <= WINDOWS.tableMs,
-      )
-      if (hasPrompt) {
-        responseEdges.push(ev)
-        if (ev.at > latestResponseAt) latestResponseAt = ev.at
-      }
-    }
-
-    // At least one verified response must have occurred within the 90s idle cutoff,
-    // so unilateral unanswered question spam cannot keep an old table open forever.
-    if (!responseEdges.length || now - latestResponseAt > WINDOWS.idleMs) continue
-
-    const verified = new Set()
-    for (const u of subset) {
-      if (onVerifiedResponseCycle(u, subset, win, responseEdges)) verified.add(u)
-    }
-    if (verified.size < 3) continue
-    if (verified.size < subset.size) {
-      worklist.push(verified)
-      continue
-    }
-
-    results.push({
-      kind: 'table',
-      topic,
-      ids: sortParticipantIds(subset, eligible),
-      at: lastAt,
-    })
-  }
-
-  return results
-}
-
-function findPairCandidatesForTopic(topic, topicEvents, eligible, now) {
-  if (topicEvents.length < 2) return []
-  const byPair = new Map()
-  for (const ev of topicEvents) {
-    const [u, v] = ev.from < ev.to ? [ev.from, ev.to] : [ev.to, ev.from]
-    let inner = byPair.get(u)
-    if (!inner) {
-      inner = new Map()
-      byPair.set(u, inner)
-    }
-    let list = inner.get(v)
-    if (!list) {
-      list = []
-      inner.set(v, list)
-    }
-    list.push(ev)
-  }
-
-  const results = []
-  for (const [u, inner] of byPair) {
-    for (const [v, subEvents] of inner) {
-      if (subEvents.length < 2) continue
-      const session = latestActiveSession(subEvents, now, WINDOWS.idleMs)
-      if (!session || session.length < 2) continue
-
-      const lastAt = session.at(-1).at
-      const win = session.filter((e) => e.at >= lastAt - WINDOWS.pairMs)
-      if (win.length < 2) continue
-
-      let uSpoke = false
-      let vSpoke = false
-      for (const e of win) {
-        if (e.from === u) uSpoke = true
-        else if (e.from === v) vSpoke = true
-      }
-      if (!uSpoke || !vSpoke) continue
-
-      // Verify a causal response (reply or chat) after the other person spoke within 90s,
-      // and ensure the latest causal response has not expired past the 90s idle cutoff.
-      const hasActiveCausalResponse = session.some(
-        (ev) =>
-          RESPONSE_SET.has(ev.kind) &&
-          now - ev.at <= WINDOWS.idleMs &&
-          session.some(
-            (prev) =>
-              prev !== ev &&
-              prev.from !== ev.from &&
-              prev.at <= ev.at &&
-              ev.at - prev.at <= WINDOWS.pairMs,
-          ),
-      )
-
-      if (!hasActiveCausalResponse) continue
-
-      results.push({
-        kind: 'pair',
-        topic,
-        ids: sortParticipantIds([u, v], eligible),
-        at: lastAt,
-      })
-    }
-  }
-  return results
+  const kind = room || ids.length >= 3 ? 'table' : 'pair'
+  return { kind, topic, ids, room, at: win.at(-1).at }
 }
 
 function compareDiscussionCandidates(a, b) {
@@ -555,51 +314,35 @@ export function interactions(events, people, now = Date.now()) {
   }
 
   const out = []
-  const tableSetsByTopic = new Map()
+  const discussionSets = new Map()
 
   for (const [topic, list] of dialogueByTopic) {
-    const tables = findTableCandidatesForTopic(topic, list, eligible, now)
-    if (!tables.length) continue
-    const sets = []
-    for (const table of tables) {
-      const set = new Set(table.ids)
-      sets.push(set)
-      const sub = list.filter((e) => set.has(e.from) && set.has(e.to))
-      const lastEv = sub.findLast((e) => e.at === table.at) ?? sub.at(-1)
-      out.push({
-        id: 'table:' + topic + ':' + table.ids.join(','),
-        kind: 'table',
-        ids: table.ids,
-        from: lastEv?.from ?? table.ids[0],
-        to: lastEv?.to ?? table.ids[1],
-        speaker: uniqueSpeaker(sub, table.at),
-        topic,
-        at: table.at,
-      })
-    }
-    tableSetsByTopic.set(topic, sets)
+    const item = discussion(topic, list, eligible, now)
+    if (!item) continue
+    const { kind, ids, at } = item
+    const speaker = uniqueSpeaker(list, at)
+    const from = speaker ?? ids[0]
+    out.push({ ...item, id: kind + ':' + topic + ':' + ids.join(','),
+      from, to: ids.find(id => id !== from), speaker })
+    discussionSets.set(topic, [new Set(ids)])
   }
 
-  const inSameTable = (topic, from, to) => {
-    const sets = tableSetsByTopic.get(topic)
+  const inDiscussion = (topic, from, to) => {
+    const sets = discussionSets.get(topic)
     return !!sets && sets.some((s) => s.has(from) && s.has(to))
   }
 
   for (const [topic, list] of allByTopic) {
     const pending = new Map()
     const replied = new Map()
-    const pairUsed = new Set()
-    const chatOnly = []
 
     for (const ev of list) {
-      if (inSameTable(topic, ev.from, ev.to)) continue
+      if (inDiscussion(topic, ev.from, ev.to)) continue
       const dirKey = ev.from + '\0' + ev.to
       const revKey = ev.to + '\0' + ev.from
-      const pairKey = ev.from < ev.to ? dirKey : revKey
 
       if (ev.kind === 'question') {
         pending.set(dirKey, ev)
-        pairUsed.add(pairKey)
       } else if (CANCEL_SET.has(ev.kind)) {
         const direct = pending.get(dirKey)
         if (direct && ev.at >= direct.at) pending.delete(dirKey)
@@ -620,9 +363,8 @@ export function interactions(events, people, now = Date.now()) {
             askedAt: open.at,
             at: ev.at,
           })
-          pairUsed.add(pairKey)
-        } else if (ev.kind === 'chat') {
-          chatOnly.push(ev)
+        } else if (ev.kind === 'chat' && now - ev.at <= TALK_WINDOWS.handoffShowMs) {
+          recentHandoffs.push(ev)
         }
       }
     }
@@ -648,27 +390,6 @@ export function interactions(events, people, now = Date.now()) {
       out.push(rep)
     }
 
-    if (chatOnly.length >= 2) {
-      for (const pair of findPairCandidatesForTopic(topic, chatOnly, eligible, now)) {
-        const pairKey = pair.ids[0] < pair.ids[1] ? pair.ids[0] + '\0' + pair.ids[1] : pair.ids[1] + '\0' + pair.ids[0]
-        if (pairUsed.has(pairKey)) continue
-        const set = new Set(pair.ids)
-        const sub = chatOnly.filter((e) => set.has(e.from) && set.has(e.to))
-        const speaker = uniqueSpeaker(sub, pair.at)
-        const from = speaker ?? pair.ids[0]
-        const to = pair.ids.find((id) => id !== from) ?? pair.ids[1]
-        out.push({
-          id: 'pair:' + topic + ':' + pair.ids.join(','),
-          kind: 'pair',
-          ids: pair.ids,
-          from,
-          to,
-          speaker,
-          topic,
-          at: pair.at,
-        })
-      }
-    }
   }
 
   for (const ev of recentHandoffs) {
@@ -794,9 +515,11 @@ export function dialogue(events, people, now = Date.now()) {
   return result
 }
 function bestSignal(byTopic,handoffs,eligible,now){
-  const tables = []
+  const tables = [], pairs = []
   for (const [topic, list] of byTopic) {
-    tables.push(...findTableCandidatesForTopic(topic, list, eligible, now))
+    const item = discussion(topic, list, eligible, now)
+    if (item?.kind === 'table') tables.push(item)
+    else if (item) pairs.push(item)
   }
   if (tables.length) {
     tables.sort(compareDiscussionCandidates)
@@ -804,10 +527,6 @@ function bestSignal(byTopic,handoffs,eligible,now){
     return { kind: 'table', ids: best.ids, at: best.at }
   }
 
-  const pairs = []
-  for (const [topic, list] of byTopic) {
-    pairs.push(...findPairCandidatesForTopic(topic, list, eligible, now))
-  }
   if (pairs.length) {
     pairs.sort(compareDiscussionCandidates)
     const best = pairs[0]

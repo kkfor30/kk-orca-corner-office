@@ -2,8 +2,8 @@
   "format": 1,
   "id": "roles",
   "name": {
-    "zh": "通用岗位",
-    "en": "Specialists"
+    "zh": "岗位角色",
+    "en": "Job roles"
   },
   "author": "kkfor30",
   "license": "MIT",
@@ -52,7 +52,7 @@
       "id": "ops",
       "name": {
         "zh": "运维",
-        "en": "Tender"
+        "en": "IT operations"
       },
       "file": "models/ops.gltf",
       "portrait": "portraits/ops.webp",

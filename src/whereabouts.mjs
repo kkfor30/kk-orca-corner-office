@@ -3,15 +3,15 @@ import { tr } from './language.mjs'
 export const minute = 60_000
 export const stops = ['cafeSeat', 'fishingSpot', 'kayakRail', 'seawall', 'gangway']
 export const places = {
-  cafeSeat: '喝咖啡',
-  fishingSpot: '钓鱼中',
-  kayakRail: '玩皮划艇',
-  seawall: '看海',
-  gangway: '散步',
-  tv: '在家',
-  sleep: '睡觉中',
-  porch: '看烟花',
-  paused: '暂停中',
+  get cafeSeat() { return tr('喝咖啡', 'Coffee break') },
+  get fishingSpot() { return tr('钓鱼中', 'Fishing') },
+  get kayakRail() { return tr('玩皮划艇', 'Kayaking') },
+  get seawall() { return tr('看海', 'Watching the sea') },
+  get gangway() { return tr('散步', 'Taking a walk') },
+  get tv() { return tr('在家', 'Home') },
+  get sleep() { return tr('睡觉中', 'Sleeping') },
+  get porch() { return tr('看烟花', 'Watching fireworks') },
+  get paused() { return tr('暂停中', 'Paused') },
 }
 
 export function duty(p) {

@@ -375,6 +375,28 @@ export function slice(p, y = 0) {
   box(p, 0, y + 0.03, -0.08, 0.36, 0.05, 0.05, '#b5762f', 0.02)
 }
 
+// All hands use the same two shapes. Only transforms and visibility belong
+// to the individual model. Cloning the group shares its geometry and paint.
+const handheld = new Map()
+function takeProp(kind) {
+  if (!handheld.has(kind)) {
+    const shape = new T.Group()
+    if (kind === 'cup') takeaway(shape, -0.06)
+    else slice(shape)
+    bake(shape)
+    handheld.set(kind, { shape, users: 0 })
+  }
+  const entry = handheld.get(kind)
+  entry.users++
+  return entry.shape.clone()
+}
+function releaseProp(kind) {
+  const entry = handheld.get(kind)
+  if (--entry.users) return
+  handheld.delete(kind)
+  for (const mesh of entry.shape.children) mesh.geometry.dispose()
+}
+
 // Metres covered by one cycle, so the walking pace always matches the feet.
 function strideOf(file, root, bones, live, clip, scale) {
   if (strides.has(file)) return strides.get(file)
@@ -560,21 +582,16 @@ export async function model(spec, manifest) {
   }
   const stride = live ? strideOf(file, body, bones, live, clip, 1.2) : 1.2
   const hand = friend?.hand ?? bones?.find((b) => b.name === 'RightHand') ?? root.getObjectByName('Right')
-  // Only build a handheld prop when someone actually picks it up.
-  // Bake off the animated parent, whose scale may still be zero on entry.
   const props = {}
   let heldProp
   function equip(name) {
     if (!name) return
-    if (!props[name]) {
-      const item = new T.Group()
-      if (name === 'cup') takeaway(item, -0.06)
-      else slice(item)
-      bake(item)
-      props[name] = item
-      body.add(item)
+    const kind = name === 'cup' ? 'cup' : 'slice'
+    if (!props[kind]) {
+      props[kind] = takeProp(kind)
+      body.add(props[kind])
     }
-    return props[name]
+    return props[kind]
   }
   const point = new T.Vector3()
   let phase = 0,
@@ -732,7 +749,7 @@ export async function model(spec, manifest) {
       if (file) giveBack(file)
       body.removeFromParent()
       for(const m of materials)m.dispose()
-      for (const p of Object.values(props)) p.children.forEach((o) => o.geometry?.dispose())
+      for (const kind of Object.keys(props)) releaseProp(kind)
       root.traverse((o) => o.skeleton?.dispose())
       if (!file)
         root.traverse((o) => {

@@ -24,9 +24,8 @@ export function threadOverlay(lookup,anchor){
   svg.setAttribute('aria-hidden','true')
   svg.append(path)
   document.querySelector('main').insertBefore(svg,document.querySelector('#pins'))
-  let frame,selected='',hover=''
+  let selected='',hover=''
   function draw(){
-    cancelAnimationFrame(frame)
     const id=hover||selected
     const start=id&&anchor(id)
     let d=''
@@ -40,7 +39,6 @@ export function threadOverlay(lookup,anchor){
       }
     }
     if(path.getAttribute('d')!==d)path.setAttribute('d',d)
-    if(id&&d)frame=requestAnimationFrame(draw)
   }
   return {
     hover(id){hover=id;draw()},

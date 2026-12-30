@@ -349,7 +349,7 @@ export function broadcast(watched, t, rate = 12) {
   let fresh = false
   for (const name of watched) {
     const i = names.indexOf(name)
-    if (i < 0 || seen[i] === now || (name === 'off' && seen[i] >= 0)) continue
+    if (i < 0 || seen[i] === now || ((!rate || name === 'off') && seen[i] >= 0)) continue
     seen[i] = now
     fresh = true
     pen.save()

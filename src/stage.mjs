@@ -13,7 +13,7 @@ import { effects } from './fx.mjs'
 import { weather } from './weather.mjs'
 import { themeOf } from './themes.mjs'
 import { dressed, blend } from './ambience.mjs'
-import { instrument } from './meter.mjs'
+import { instrument, REST } from './meter.mjs'
 import { performances } from './skill-show.mjs'
 import { summoning } from './summoning.mjs'
 import { ledger } from './tokens/roster.mjs'
@@ -24,12 +24,9 @@ import { layered } from './still.mjs'
 import { lanternTurn, mayTurn } from './lantern-turn.mjs'
 import { model as loadOutfit, repaint } from './models.mjs'
 import { clarity, STEPS } from './clarity.mjs'
-import { navigator, assignDesks, floorY, SHADOW_DEPTH } from './plan.mjs'
+import { navigator, assignDesks, fitChair, floorY, SHADOW_DEPTH } from './plan.mjs'
 import { angle, axes, choosePlan, dot, framePlan, layouts, limitBay, officeAngle, officeFrame, shapeOf } from './panel-shape.mjs'
 import { measureNames, packNames, positionName, signRects } from './nameplates.mjs'
-
-// Only a quiet desktop sidebar uses this cadence. Keep both settings together.
-const REST = { after: 20_000, lively: 60_000, interval: 60_000, narrow: 8, wide: 9 }
 
 export function studioLights(scene, renderer) {
   renderer.shadowMap.enabled = true
@@ -37,10 +34,13 @@ export function studioLights(scene, renderer) {
   renderer.shadowMap.autoUpdate = false
   renderer.info.autoReset = false
   renderer.toneMapping = T.ACESFilmicToneMapping
+  let environment
   const surround = () => {
     const studio = new T.RoomEnvironment(),
       pmrem = new T.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(studio, 0.035).texture
+    environment?.dispose()
+    environment = pmrem.fromScene(studio, 0.035)
+    scene.environment = environment.texture
     studio.dispose()
     pmrem.dispose()
   }
@@ -96,6 +96,7 @@ export function studioLights(scene, renderer) {
   }
   light.key = key
   light.surround = surround
+  light.dispose = () => environment.dispose()
   // Spend the shadow map on the room that is actually on screen.
   light.fit = (radius) => {
     Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
@@ -106,11 +107,11 @@ export function studioLights(scene, renderer) {
 
 export function stage(
   manifest,
-  { helpersChanged, standReady, showChanged = () => {}, placeBottles, placeReview, hover, spotNames, remarks, lines, act, progress, failed, moved: onMove, attend, tourScope, notify = () => {}, interrupted = () => {} },
+  { helpersChanged, standReady, showChanged = () => {}, placeBottles, placeReview, follow, placeDesk, talkAtDesk, hover, spotNames, remarks, lines, act, progress, failed, moved: onMove, attend, tourScope, notify = () => {}, interrupted = () => {} },
 ) {
   const { desktop, view: panelView } = document.documentElement.dataset
   const sidebar = !!desktop && panelView !== 'wide'
-  let lastInput = performance.now(), quietSince = lastInput, resting = false
+  let lastInput = performance.now(), inputSince = lastInput, resting = false, parked = false
   const canvas = document.querySelector('#art'),
     pins = document.querySelector('#pins'),
     surface = canvas.parentElement
@@ -190,8 +191,9 @@ export function stage(
     motionUntil = 0,
     spotsAt = 0,
     highlight = '',
+    deskSelection = null,
     highlightUntil = 0
-  let savedCamera=null,asks=0
+  let savedCamera=null,asks=0,busyCount=0
   const beacon=document.createElement('button')
   beacon.id='bay-beacon';beacon.hidden=true
   surface.append(beacon)
@@ -251,7 +253,7 @@ export function stage(
   const displayStand=bayDock(renderer,scene,manifest,canvas,()=>{
     dirty=true;due=0;halt();schedule()
   },()=>{
-    perks.stop();skills.clear();calls.cancel();assembly.stop(true);hover('')
+    visit.dismiss();perks.stop();skills.clear();calls.cancel();assembly.stop(true);hover('')
   },()=>startConversation(),quietSkills,standReady)
   function shootDiscussion(which,members){
     if(which==='save'){
@@ -321,7 +323,7 @@ export function stage(
     if (!whaleAt || t < whaleAt || !coast()) return
     whaleAt = 0
     // The open water left of the house, as wide as it is on screen right now.
-    const { x, y, z } = coast().reach, s = fit.scale * view.zoom
+    const { x, y, z } = coast().reach, s = fit.scale * frameView.zoom
     const [px, py] = project(x, y, z), gap = px / s
     if (gap < 0.9 || py < 40 || py > h - 10) return
     const lasts = coast().hail(t, gap)
@@ -358,7 +360,7 @@ export function stage(
       if (spot.pin.hidden !== gone) spot.pin.hidden = gone
     }
   }
-  const familyView=()=>({plan,compact:plan.narrow,still:manual})
+  const familyView=()=>({plan,navigation,compact:plan.narrow,still:manual})
   function startConversation(){
     if(!crewDirector||!plan)return
     if(scope!=='all|')tourScope('all')
@@ -374,18 +376,20 @@ export function stage(
   stats = instrument(renderer,canvas,key=>{
     manual=key==='still'
     chosen=key
+    inputSince=lastInput=performance.now()
     // Whoever picks a mode by hand gets the full picture. Only the automatic one adapts.
     if((crisp.reset()||manual)&&w&&h)sharpen()
     stats?.clarity(crisp.step)
     if(manual){
       stopTurn()
+      perks.stop()
+      whaleAt = 0
       room?.town?.mail.cancel()
       motionUntil=0
-      calls.cancel()
+      calls.land()
       assembly.stop(true)
       assembly.settleStatic()
       if(crewDirector)for(const a of crew.values()){
-        calls.finish(a)
         if(a.leaving) {crewDirector.leave(a);a.dispose();for(const [key,v] of crew)if(v===a)crew.delete(key);continue}
         if(a.base) {crewDirector.settle(a,a.base);a.next=null;a.until=0;a.riding=false;a.grow=1}
       }
@@ -393,9 +397,9 @@ export function stage(
     dirty=true
     halt();due=0;schedule()
   },(ms,rate,gear)=>{
-    if(zooming||fitting||chosen!=='auto'||gear!==mode||!crisp.weigh(ms,rate,gear,performance.now(),i=>grain(i)**2))return
+    if(resting||zooming||fitting||chosen!=='auto'||gear!==mode||!crisp.weigh(ms,rate,gear,performance.now(),i=>grain(i)**2))return
     sharpen()
-    layers.spoil()
+    layers.spoil(true)
     stats.clarity(crisp.step)
     dirty=true
   })
@@ -403,6 +407,9 @@ export function stage(
     touched = false
   const view = { yaw: 0.3, pitch: 0.75, zoom: 1, x: 0, z: 0 },
     goal = { ...view }
+  // Hit areas, level of detail and nameplates follow the camera that is on
+  // screen, including a temporary lens during a celebration or inspection.
+  let frameView = view
   const choices = layouts()
   let picture = 'auto'
   function updatePicture() {
@@ -571,7 +578,8 @@ export function stage(
     }
     return moving
   }
-  function place(frameView = view) {
+  function place(next = view) {
+    frameView = next
     const { yaw, pitch, zoom, x, z } = frameView,
       s = fit.scale * zoom
     // Keep the nearest visible water in front of the clipping plane even in
@@ -620,7 +628,7 @@ export function stage(
     // setPixelRatio already resizes the backing store. A second resize clears
     // the same buffer again. Commit size and scale together, only if changed.
     // A still view may never get a settling frame after a drag or rotation.
-    const next = grain(crisp.step, !manual && quick && !zooming)
+    const next = grain(crisp.step, !manual && !resting && quick && !zooming)
     if (next === ratio && canvas.width === Math.floor(w * next) && canvas.height === Math.floor(h * next)) return
     ratio = next
     renderer.setDrawingBufferSize(w, h, ratio)
@@ -660,7 +668,7 @@ export function stage(
     schedule()
   }
   function label(now, dt) {
-    const s = fit.scale * view.zoom,
+    const s = fit.scale * frameView.zoom,
       list = [...crew.values()].filter((a) => a.mesh && !a.leaving && !a.inside)
     for (const a of crew.values()) if (a.inside) {
       const [x,y]=project(a.x,floorY+a.y,a.z)
@@ -680,7 +688,7 @@ export function stage(
       occupied.push({left:x-half, right:x+half, top:bottom-24, bottom})
     }
     // Use separate enter and exit thresholds so a pinch near the boundary stays steady.
-    nearNames = view.zoom >= (nearNames ? 1.13 : 1.32)
+    nearNames = frameView.zoom >= (nearNames ? 1.13 : 1.32)
     const quiet = !allNames && !nearNames && !plan.focused && !scan.active && !trips.active
     for (const a of list) {
       const p = a.p
@@ -694,7 +702,7 @@ export function stage(
     measureNames(list,w,s)
     for(const a of list){
       const [x,y]=a.perkShift || room.newyear?.carried(a) ? project(...a.anchor.position.toArray()) : project(a.x,floorY+a.y,a.z)
-      const body=(a.mesh.height-(a.state==='seated'?a.mesh.seatDrop:0))*s*(a.scale??1)*Math.cos(view.pitch)
+      const body=(a.mesh.height-(a.state==='seated'?a.mesh.seatDrop:0))*s*(a.scale??1)*Math.cos(frameView.pitch)
       a.tagX=x;a.tagY=y;a.sy=y-body
       if(a.transfer||x<-s||x>w+s)continue
       // Protect the whole clickable body, even for a person with no visible label.
@@ -709,7 +717,7 @@ export function stage(
       a.lineTop = null
       if (a.visit !== 'muster' || a.road) continue
       if (!a.slot.row) a.lineTop = occupied[0].bottom + 5
-      else rearTop = Math.min(rearTop, a.tagY - a.mesh.height * s * a.scale * Math.cos(view.pitch) - a.plate.height - 6)
+      else rearTop = Math.min(rearTop, a.tagY - a.mesh.height * s * a.scale * Math.cos(frameView.pitch) - a.plate.height - 6)
     }
     if (Number.isFinite(rearTop)) for (const a of list)
       if (a.visit === 'muster' && !a.road && a.slot.row) a.lineTop = rearTop
@@ -719,7 +727,7 @@ export function stage(
       Number(a.lineTop==null)-Number(b.lineTop==null)||(!a.p.asks&&Number(b.expanded)-Number(a.expanded))||
       Number(a.phase!=='settled')-Number(b.phase!=='settled')||a.tagY-b.tagY)
     let screensReserved = false
-    const beat = manual || reduced.matches ? '' : String(Math.floor(t * 3) % 3)
+    const beat = manual || resting || reduced.matches ? '' : String(Math.floor(t * 3) % 3)
     for (const a of list) {
       const x=a.tagX, y=a.tagY,
         kind = a.at?.kind
@@ -729,7 +737,7 @@ export function stage(
       const margin = 3 * s
       a.away = x < -margin || x > w + margin || y < -margin || y > h + margin * 1.5
       a.anchor.visible = !!a.transfer || !a.away
-      a.mesh.detail(a.mesh.height * s * ratio * (a.scale??1))
+      if (!a.away || a.transfer) a.mesh.detail(a.mesh.height * s * ratio * (a.scale??1))
       a.foot = y
       // Touch the page only where something changed.
       const set = (key, value, apply) => {
@@ -776,6 +784,8 @@ export function stage(
     if(!scan.active)trips.labels(crew,project,manual,occupied,faces,w,h,s,!allNames)
     if(!scan.active&&(!trips.active||w>=1400))assembly.overlay(project,w,h,s,occupied,faces)
     placeReview?.()
+    follow?.()
+    if (deskSelection) placeDesk?.(occupied)
     // A still picture has no later frame to catch up on.
     if (now < spotsAt && !manual) return occupied
     spotsAt = now + (dirty ? 0 : 200)
@@ -943,7 +953,7 @@ export function stage(
       over = false
       hover('')
     }
-    face.onclick = () => {
+    const oldClick = () => {
       if(waiting)return act('board',p.id)
       // A friendly wave, or a scramble for the boss key.
       if (!manual && crewDirector?.caught(a, t))
@@ -957,7 +967,12 @@ export function stage(
     line.tabIndex=-1
     line.setAttribute('aria-label',face.getAttribute('aria-label'))
     line.setAttribute('aria-haspopup',waiting?'dialog':'true')
-    line.onclick=face.onclick
+    face.onclick = event => {
+      if (a.p.kind === 'bot' && !a.outside && a.at?.kind === 'desk' && a.phase === 'settled' &&
+        talkAtDesk?.(p.id, event.currentTarget)) return
+      oldClick()
+    }
+    line.onclick=oldClick
     line.onpointerenter=line.onpointermove=face.onpointermove
     line.onpointerleave=face.onpointerleave
     if(waiting)face.setAttribute('aria-haspopup','dialog')
@@ -966,6 +981,7 @@ export function stage(
     a.speech.textContent = a.line ?? ''
     a.pin.replaceChildren(line, a.speech, face)
     a.pin.classList.toggle('mark', highlight === p.id)
+    a.pin.toggleAttribute('data-desk-selected', deskSelection === p.id)
     a.pin.classList.toggle('talking', !!a.line)
     a.spot = ''
     a.dom = {}
@@ -976,11 +992,13 @@ export function stage(
     if(!room?.station) return
     const slots=plan.desks.map(()=>null), colors=[]
     const indicators=plan.desks.map(()=>0)
+    for (const seat of plan.desks) fitChair(seat)
     for(const p of people){
       const i=desks.get(p.id)
       if(i!==undefined){
         // A desk follows the job, so another outfit keeps the props. Helpers share one kind.
         colors[i]=p.model.color
+        fitChair(plan.desks[i],p.model)
         slots[i]=p.kind==='agent'?{desk:'arm',seat:'captain'}:manifest.skills[p.roleKey]??p.model
         // Tails, instruments and magnetic rings need the backless stool, even after a wardrobe change.
         if(p.model.seat==='lily' && ['carry','trot','levitate'].includes(p.model.gait)) slots[i]={...slots[i],seat:p.model.seat}
@@ -997,6 +1015,7 @@ export function stage(
   let summary, slips = [],
     fading = 0,
     homing = 0
+  function redrawTokens() { dirty = true; schedule() }
   const working = new Map(), helpers = ledger(), voyages = new Map()
   let handoff = []
   const certain = (p) => !p.offline && !p.unknown
@@ -1029,9 +1048,9 @@ export function stage(
       const here = everyone.filter((p) => p.host === host && p.kind === 'bot')
       return here.length && !here.some(certain)
     })
-    const note = (summary?.missing ?? quiet)
+    const note = (summary ? [...summary.missing,...summary.activity] : quiet)
       .map((host) => called(host) + ' ' +
-        (everyone.some((p) => p.host === host && p.offline) ? remarks.offline : remarks.unknown))
+        (everyone.some((p) => (p.computer??p.host) === host && p.offline) ? remarks.offline : remarks.unknown))
       .join(' · ')
     // An office without a single bot is known to be quiet, unless Orca could not be asked.
     const heard = sure.length || (!everyone.length && !house.lost)
@@ -1044,15 +1063,22 @@ export function stage(
     const waiting = sure.filter((p) => p.asks > 0).sort((a, b) => b.asks - a.asks)
     const active = sure.filter((p) => p.busy).sort((a, b) => Number(a.kind === 'agent') - Number(b.kind === 'agent'))
     const present = new Set(sure.map((p) => p.id))
-    const landed = slips.filter((s) => !flying.has(s.id) && present.has(s.owner))
-    handoff = helpers.rows(sure, landed, desks)
+    const landed = slips.filter((s) => now - s.at < FRESH && !flying.has(s.id) && present.has(s.owner))
+    const seated = new Set()
+    for (const [id, a] of crew)
+      if (a.p.kind === 'agent' && a.mesh && !a.leaving && desks.has(id)) seated.add(id)
+    handoff = helpers.rows(sure, landed, desks, seated)
     room.station?.fore?.update(handoff, voyages, manual, !opened || switching || muted || resumePending, flying)
     helpersChanged?.()
+    const pending=!!summary?.uncertain.length
+    room.studio.tick.redraw = redrawTokens
     room.studio.show({
       asks: {
-        title: remarks.boardAsks, tone: waiting.length ? '#ffb347' : '#5fe0b8',
+        title: remarks.boardAsks, tone: waiting.length ? '#ffb347' : pending ? '#accde1' : '#5fe0b8',
         calm: summary?.askCount==='—' ? remarks.unknown : remarks.boardClear,
         ...face(waiting, 3, (p) => ({ name: title(p), text: p.asks > 1 ? '× ' + p.asks : '' })),
+        note:[note,pending && remarks.boardPending].filter(Boolean).join(' · '),
+        pending,
         count:summary?.askCount??waiting.reduce((n,p)=>n+p.asks,0),
       },
       busy: {
@@ -1064,7 +1090,7 @@ export function stage(
       helpers: handoff,
     })
     const want = new Map()
-    for (const row of handoff) if (row.desk >= 0 && row.tone !== 'done')
+    for (const row of handoff) if (row.desk >= 0 && (row.tone === 'busy' || row.tone === 'ask'))
       want.set(row.owner, ['out', room.studio.markAt(row.desk)])
     const next = JSON.stringify([...want])
     if (next === tagged) return
@@ -1288,24 +1314,28 @@ export function stage(
   }
   const arrivals=new Map()
   let resumePending=document.hidden,lastActive=Date.now()
+  // An intentionally parked canvas has no frame heartbeat. Its feed is still live.
+  const stalled = () => !parked && !manual && !(displayStand.active && displayStand.paused) && Date.now()-lastActive > 20000
   const reconnect = () => { resumePending = true }
   listen(window, 'tide-reconnected', reconnect)
   function show(list,nextScope='all|',signal=null,reported=list,floor=list,fresh=true,stats,events=null,welcome=false,outfit) {
     if (visiting !== welcome) addresses = undefined
     visiting = welcome
     summary=stats
-    if (fresh && floor.some(p => p.asks && p.asks > (everyone.find(q => q.id === p.id)?.asks ?? 0))) activity()
+    if (fresh && opened && !resumePending && shown()) activity()
     everyone=floor
     helpers.update(reported,floor)
     assembly.feed(signal,floor)
-    if(fresh && Array.isArray(signal) && signal.some(it=>it.kind!=='question'||it.phase==='ask')) activity()
-    asks=list.reduce((n,p)=>n+(!p.offline&&p.asks||0),0)
+    asks=stats?.askCount??floor.reduce((n,p)=>n+(certain(p)&&p.asks||0),0)
+    busyCount=stats?.busyCount??floor.filter(p=>certain(p)&&p.busy).length
     const previous=people
     switching=scope!==nextScope
     // A resumed feed reconciles the current room. No playback of old arrivals or exits.
-    const reconciling=resumePending||document.hidden||Date.now()-lastActive>20000
+    const reconciling=resumePending||document.hidden||stalled()
     // Only a new snapshot settles it. Repainting the old one, on a resize, does not.
-    resumePending=!shown()||resumePending&&!fresh
+    // The first snapshot can precede ResizeObserver. A not-yet-measured canvas
+    // is not a hidden panel: that snapshot already established the event baseline.
+    resumePending = document.hidden || !visible || mode === 'hidden' || (resumePending && !fresh)
     if(fresh&&shown())delete document.getElementById('drawer').dataset.syncing
     if(!document.hidden)lastActive=Date.now()
     // A whole deck shows real dispatches in place just as the overview does. A list
@@ -1329,10 +1359,12 @@ export function stage(
       if(!certain(p)||!ownerNow||!certain(ownerNow)){working.delete(p.id);continue}
       if((p.busy||p.asks)&&reliable(p)){
         slips=slips.filter(s=>s.id!==p.id)
-        if(opened)working.set(p.id,{sent:helpers.sent(p.id),name:title(shownAs.get(p.id)??p),model:shownAs.get(p.id)?.model,activity:p.activity||''})
+        // A worker already seated on first load can finish before the next
+        // snapshot. Record that baseline even while the models are loading.
+        working.set(p.id,{owner:p.owner,agent:p.agent,sent:helpers.sent(p.id),name:title(shownAs.get(p.id)??p),model:shownAs.get(p.id)?.model,activity:p.activity||''})
       }else if(!p.unknown&&!p.offline&&working.has(p.id)){
-        if(p.finished&&!p.busy&&!p.asks&&!p.failed&&!reconciling&&reliable(ownerNow)&&ownerNow.host===p.host)
-          slips=[{id:p.id,owner:p.owner,at:Date.now(),...working.get(p.id)},...slips]
+        if(opened&&(p.finished||p.failed)&&!p.busy&&!p.asks&&!reconciling&&reliable(ownerNow)&&ownerNow.host===p.host&&working.get(p.id).owner===p.owner)
+          slips=[{id:p.id,at:Date.now(),failed:!!p.failed,told:!!p.failed,...working.get(p.id)},...slips]
         if(!p.paused)working.delete(p.id)
       }
     }
@@ -1481,7 +1513,8 @@ export function stage(
       a.mesh.warm(light)
       a.pin.dataset.model = a.mesh.file || 'geometry'
       a.pin.dataset.rig = String(a.mesh.posed && (a.mesh.shared || a.mesh.customRig))
-      a.pin.hidden = false 
+      a.pin.hidden = false
+      if (p.kind === 'agent' && desks.has(p.id)) brief()
       renderer.shadowMap.needsUpdate = true
       ready()
       schedule()
@@ -1534,6 +1567,7 @@ export function stage(
     attempt++
     if (closed) return
     lost = true
+    stats.sleep(true)
     stopTurn()
     cancelDress()
     halt()
@@ -1573,7 +1607,7 @@ export function stage(
     return mayTurn(theme, next, {
       shown: shown() && opened && room?.lit && !lost && !closed,
       quiet: quietSkills(),
-      resuming: resumePending || Date.now()-lastActive > 20000,
+      resuming: resumePending || stalled(),
       // A completed inspection may still have a wake timer. Only the live
       // beam or a conflicting camera should veto the next transition.
       busy: scan.active || coast()?.shining || room?.newyear?.active || perks.active || trips.active ||
@@ -1655,7 +1689,7 @@ export function stage(
         sky.set(theme.season, plan, theme.dark)
       }
     } else if (JSON.stringify(target) === JSON.stringify(next.light)) {
-      if (manual && room?.newyear?.clockDue()) {dirty=true;schedule()}
+      if ((manual || parked) && room?.newyear?.clockDue()) {dirty=true;schedule()}
       return
     }
     target = next.light
@@ -1671,26 +1705,28 @@ export function stage(
     dirty = true
     schedule()
   }
-  // Rest is a slower ambient cadence. It never changes the host's presence state.
   const shown = () => visible && !document.hidden && w > 0 && h > 0
-  // Count the moving lens and the walk to assembly, but not a parked
-  // periscope or a roster left open for reading. A bottle may wait for a desk.
-  const showRunning = () => !!turn || room?.newyear?.active || holidayState.replay || skills.playing || displayStand.active || assembly.preview ||
-    perks.moving || trips.calling || coast()?.mailing() || motionUntil > t || calls.active
+  // Deadlines never interrupt a performance, an actual commute or its return.
+  const showRunning = () => !!turn || room?.newyear?.active || holidayState.replay || skills.playing || assembly.preview ||
+    perks.moving || trips.calling || coast()?.mailing() || motionUntil > t || calls.active || visit.answering
   const engaged = () => performance.now() < activeUntil || showRunning()
-  const animated = () => showRunning() || scan.active || assembly.active ||
-    room?.town?.mail.boat.visible || homing || lightAge < 1 || !opened || pointers.size
+  const finishing = () => showRunning() || assembly.moving || room?.town?.mail.boat.visible || whaleAt ||
+    homing || lightAge < 1 || changing || room?.station?.transitioning || room?.newyear?.cue?.at < 0 ||
+    strolling || quick || !opened
+  const expired = now => manual || now - lastInput >= REST[chosen].stop
+  function needsFrame() {
+    if (dirty) return true
+    if (displayStand.active) return !displayStand.paused
+    if (manual) return motionUntil > t || calls.previewing || assembly.preview
+    // Let the last live frame settle at full resolution before parking.
+    return !expired(performance.now()) || mode === 'live' || finishing()
+  }
   function activity(now = performance.now()) {
-    quietSince = now
-    if (!resting) return
-    // Do not wait for the remainder of the slow timer. Keep the animation
-    // clock intact so a wake-up never replays or skips a slice of motion.
-    resting = false
-    due = 0
-    halt()
+    activeUntil = Math.max(activeUntil, now + 1450)
+    dirty = true
     schedule()
   }
-  let releaseTimer
+  let releaseTimer, visitTimer
   function gear() {
     const next = !shown() ? 'hidden' : engaged() ? 'live' : 'ambient'
     if (next === mode) return
@@ -1703,11 +1739,15 @@ export function stage(
         renderer.renderLists.dispose()
         // Covered panels can stay full-sized for their entire hidden life.
         renderer.setDrawingBufferSize(1, 1, 1)
+        measureResources()
         shadowAt = wholeAt = 0
         dirty = true
       }, 20_000)
       stopTurn()
       if (changing) nextDress(true)
+      clearTimeout(visitTimer)
+      pins.classList.add('quiet')
+      stats.sleep(true)
       resting=false
       resumePending=true
       // Hide stale rows before the host can expose the frame again. A resize
@@ -1717,7 +1757,8 @@ export function stage(
     if (mode === 'hidden') {
       clearTimeout(releaseTimer)
       sharpen()
-      quietSince = performance.now()
+      inputSince = lastInput = performance.now()
+      activeUntil = lastInput + 1450
     }
     mode = canvas.dataset.mode = next
     attend(mode)
@@ -1727,10 +1768,33 @@ export function stage(
     clearTimeout(timer)
     frame = timer = 0
   }
+  function timeChanged() {
+    if (!shown() || closed || lost) return
+    if (trips.sync(everyone,crew)) {
+      dirty = true
+      schedule()
+    } else if (parked) planVisit()
+  }
+  function planVisit() {
+    clearTimeout(visitTimer)
+    const next = trips.nextVisit
+    if (!manual && next) visitTimer = setTimeout(timeChanged, Math.max(0, next - Date.now()))
+  }
   function schedule() {
-    if (resting && engaged()) return activity()
-    if (closed || frame || timer || lost || !plan || !shown()) return
-    if (!dirty && (displayStand.active ? displayStand.paused : manual && motionUntil <= t && !calls.previewing && !assembly.preview))return
+    if (closed || lost || !plan || !shown()) return
+    if (!needsFrame()) {
+      parked = true
+      planVisit()
+      due = 0
+      pins.classList.add('quiet')
+      stats.sleep()
+      return
+    }
+    if (mode === 'ambient' && engaged()) {
+      if (timer) halt()
+      due = 0
+    }
+    if (frame || timer) return
     if (mode === 'ambient' && due)
       // Sleep through the frames in between instead of waking up to skip them.
       timer = setTimeout(
@@ -1744,43 +1808,44 @@ export function stage(
   }
   /** Any sign of a person brings back full speed on the very next frame. */
   function wake(e) {
-    // Only people extend the lively minute. Walks and real events still wake
-    // rendering, but cannot keep restarting the spontaneous outing schedule.
-    lastInput = performance.now()
+    if (e.target?.closest?.('#metrics')) return
+    if (e.type === 'pointermove' && !pointers.size && !e.buttons && !stirred(e)) return
+    const now = performance.now()
+    if (parked || resting || manual || now - lastInput >= REST[chosen].quiet) inputSince = now
+    lastInput = now
+    if (e.type === 'pointerenter' || (e.type === 'pointermove' && !pointers.size && !e.buttons)) {
+      if (!manual && (resting || parked)) activity(lastInput)
+      return
+    }
     activity(lastInput)
-    if (e?.type === 'pointerenter') return
-    if(e?.target?.closest?.('#metrics'))return
-    if(e?.type==='pointermove'&&!pointers.size&&!e.buttons)return
-    activeUntil = performance.now() + 1450
-    if (mode !== 'ambient') return
-    gear()
-    halt()
-    due = 0
-    schedule()
   }
   listen(document.documentElement, 'pointerenter', wake, { passive: true })
-  for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus'])
+  for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown'])
     listen(window, type, wake, { passive: true, capture: true })
   function draw(now) {
     frame = 0
     if (closed || lost || !shown()) return
     gear()
-    // At rest keep the fractional remainder across vsyncs (8 fps on a 60 Hz
-    // display alternates seven and eight refreshes). The clock always uses real dt.
-    const automatic = sidebar && chosen === 'auto'
-    const grouped = automatic && now - lastInput >= REST.lively
-    const occupied = strolling || animated()
-    if (occupied) quietSince = now
-    const slow = automatic && mode === 'ambient' && !occupied && (grouped || now - quietSince >= REST.after)
-    const outings = !grouped ? 'free' : slow && now - quietSince >= REST.interval ? 'group' : 'pause'
-    if (resting && !slow) due = 0
-    resting = slow
-    const cap = slow ? (plan.narrow ? REST.narrow : REST.wide) : Infinity
+    const quiet = manual || now - lastInput >= REST[chosen].quiet
+    const slow = !manual && mode === 'ambient' && quiet
+    // A single hover or reply shouldn't launch a long, unrelated coffee trip.
+    // Let ongoing walks finish and start new ones during sustained interaction.
+    const outings = quiet || lastInput - inputSince < 900 ? 'pause' : 'free'
+    const cap = slow ? (finishing() ? 8 : 4) : Infinity
     const beat = 1000/stats.rate(mode==='live',plan.narrow,strolling,cap)
-    if (now < due - (mode === 'live' ? 4 : 9)) return schedule()
-    due = now - due > beat ? now + beat : (slow ? due : Math.min(due, now)) + beat
-    const real = Math.max(0, Math.min((now - last) / 1000, 0.15))
-    if(Date.now()-lastActive>20000&&!manual)resumePending=true
+    if (now < due - (mode === 'live' ? 2 : 8)) return schedule()
+    due = (now - due > beat ? now : due) + beat
+    resting = slow
+    if ((resting || parked) && crisp.step && crisp.reset()) {
+      stats.clarity(0)
+      sharpen()
+    }
+    pins.classList.toggle('quiet', manual || slow || scan.active || displayStand.active)
+    stats.wake()
+    const real = Math.max(0, Math.min((now - last) / 1000, slow && !parked ? 0.3 : 0.15))
+    if(stalled())resumePending=true
+    if (parked) clearTimeout(visitTimer)
+    parked = false
     lastActive=Date.now()
     last = now
     dirty = false
@@ -1788,7 +1853,7 @@ export function stage(
       stopTurn()
       renderer.info.reset()
       stats.begin(now)
-      try{displayStand.tick(real,w,h)}finally{stats.end()}
+      try{displayStand.tick(real,w,h,manual || expired(now))}finally{stats.end()}
       measureFrame()
       schedule()
       return
@@ -1813,22 +1878,23 @@ export function stage(
       crew.get(highlight)?.pin.classList.remove('mark')
       highlight = ''
     }
-    const frameView = perks.lens ?? view
-    place(frameView)
-    const stance = [frameView.yaw, frameView.pitch, frameView.x, frameView.z, fit.scale * frameView.zoom, w, h].join()
+    place(perks.lens ?? view)
+    const frameScale = fit.scale * frameView.zoom
+    const stance = [frameView.yaw, frameView.pitch, frameView.x, frameView.z, frameScale, w, h].join()
     if (stance !== posture) {
       posture = stance
       spotsAt = 0
-      calmAt = now + 140
+      calmAt = now + 95
       if (!zooming) layers.spoil()
     }
-    const calm = (now >= calmAt || (zooming && manual)) && lightAge >= 1
+    const calm = (now >= calmAt || manual) && lightAge >= 1
+    if (calm && quick && crisp.reset()) stats.clarity(0)
     room.lettering?.update(project, stance, w, h, calm || manual)
     if (quick === calm || (zooming && (calm || ratio !== grain(0)))) {
       quick = !calm
       if (calm) zooming = false
       sharpen()
-      if (!zooming) layers.spoil()
+      if (!zooming) layers.spoil(true)
     }
     if (lightAge < 1) {
       lightAge = Math.min(1, lightAge + real / 1.4)
@@ -1837,14 +1903,13 @@ export function stage(
       dirty = true
     }
     const all = [...crew.values()]
-    assembly.update(t,all,familyView(),crewDirector,view.yaw)
-    room.bayState?.({asks,meeting:assembly.meeting,participants:assembly.count,
-      busy:everyone.filter(p=>certain(p)&&p.busy).length,still:manual})
+    if (!trips.active) assembly.update(t,all,familyView(),crewDirector,view.yaw)
+    room.bayState?.({asks,meeting:assembly.meeting,participants:assembly.count,busy:busyCount,still:manual})
     if(room.station?.tide(real))layers.spoil(true)
     room.town?.tick(t)
-    room.cabin?.tick(now, quietSkills(), assembly.usesTable, room.newyear?.cue, project, fit.scale * view.zoom)
-    room.tick(t, acts, fit.scale * view.zoom * ratio, camera)
-    sky.tick(t)
+    room.cabin?.tick(now, quietSkills(), assembly.usesTable, room.newyear?.cue, project, frameScale)
+    room.tick(t, acts, frameScale * ratio, camera)
+    if (!resting) sky.tick(t)
     fx.tick(t, acts, room.turntable, camera)
     calls.before(t,all)
     if (room.newyear?.active) skills.yieldToShow()
@@ -1864,18 +1929,18 @@ export function stage(
     }
     perks.before(t)
     if (perks.moving) hold(.12)
-    crewDirector.update(all, t, dt, acts, view.yaw, manual, outings)
-    calls.after(t,dt,view.yaw)
-    skills.after(view.yaw,fit.scale*view.zoom)
+    crewDirector.update(all, t, dt, acts, frameView.yaw, manual, outings)
+    calls.after(t,dt,frameView.yaw)
+    skills.after(frameView.yaw,frameScale)
     perks.after(t,view,w,h,fit.scale*view.zoom,project,ground,theme.phase)
-    assembly.props(t,view.yaw,fit.scale*view.zoom)
+    assembly.props(t,frameView.yaw,frameScale)
     room.station?.tick(t,all)
     scan.tick(t,crew,project,w,h)
     visit.tick(w,h,manual||reduced.matches,posture)
     shoreline(dt)
-    room.newyear?.tick(camera, w, h, view.zoom, light)
+    room.newyear?.tick(camera, w, h, frameView.zoom, light)
     // From the side the right-hand monitors face the viewer. No picture needed.
-    const facing = view.yaw > 0.6 && fit.scale * view.zoom > 58
+    const facing = frameView.yaw > 0.6 && frameScale > 58
     room.peek(
       new Set([...crewDirector.peeking].filter((i) => !facing || plan.desks[i].yaw > 0)),
       crewDirector.guests,
@@ -1883,6 +1948,7 @@ export function stage(
       dt,
       t,
       mode !== 'live',
+      resting,
     )
     for (const a of all)
       if (a.noted !== a.note && !a.leaving) {
@@ -1897,7 +1963,7 @@ export function stage(
         // The work changes hands here, so its slip need not wait for the way home.
         f.rang = a.handed = true
         const k = 0.42
-        calls.touch(tmp.set(a.x + (f.peer.x - a.x) * k, floorY + a.y + 1.75, a.z + (f.peer.z - a.z) * k), t, view.yaw)
+        calls.touch(tmp.set(a.x + (f.peer.x - a.x) * k, floorY + a.y + 1.75, a.z + (f.peer.z - a.z) * k), t, frameView.yaw)
       }
       if (!f.over) continue
       a.five = null
@@ -1917,10 +1983,10 @@ export function stage(
       const [x,y]=project(bx,by,bz)
       beacon.hidden=x<6||x>w-6||y<9||y>h-10
       const {baseTop,radius,plaque}=room.bayBeacon.userData
-      const scale=fit.scale*view.zoom
+      const scale=frameScale
       const r=Math.round(Math.max(27,scale*radius+8))
       const bottom=project(bx,baseTop,bz)[1]
-      const top=project(bx,plaque.y,bz)[1]+Math.sin(view.pitch)*scale*plaque.rim+2
+      const top=project(bx,plaque.y,bz)[1]+Math.sin(frameView.pitch)*scale*plaque.rim+2
       scan.place(!beacon.hidden&&room.town&&!trips.active&&{x,top,base:bottom,shaft:scale*plaque.width},w,h,labels)
       const size=2*r+'px',length=Math.ceil(Math.max(2*r,bottom-y+r+6))+'px'
       if(beacon.style.width!==size)beacon.style.width=size
@@ -1931,8 +1997,17 @@ export function stage(
     }else {beacon.hidden=true;scan.place()}
     const moving = trips.calling || calls.active || all.some((a) => a.road || a.phase !== 'settled' || a.grow < 1)
     // Walkers need a shadow that keeps up. Seated people hardly change theirs.
-    const crowd = automatic && mode === 'ambient' && calm && layers.kept && all.length >= 15
-    if (now > shadowAt || (crowd && strolling !== moving)) {
+    const crowd = chosen === 'auto' && mode === 'ambient' && calm && layers.kept && all.length >= 15
+    // A snap home (or back to a desk) can change casters without a walking frame.
+    for (const a of all) {
+      if (a.shadowVisible !== a.anchor.visible) {
+        a.shadowVisible = a.anchor.visible
+        shadowAt = wholeAt = 0
+      }
+    }
+    const casting = moving || showRunning() || assembly.active || bell?.swinging ||
+      (!resting && all.some(a => a.anchor.visible && a.mesh))
+    if ((casting && now > shadowAt) || strolling !== moving || !shadowAt) {
       // The scissor clips the composite, not the shadow map. In a busy
       // sidebar a walker still reskins every seated character in that pass.
       // Skip one shadow refresh between steps, never a character update.
@@ -1940,12 +2015,10 @@ export function stage(
       renderer.shadowMap.needsUpdate = true
     }
     strolling = moving
-    // A walk, performance or handoff may have started in this very update.
-    if (moving || animated()) activity(now)
     // Between two full rounds only the shadows of those on the move change.
     let area = null
     if (renderer.shadowMap.needsUpdate && now < wholeAt) {
-      const reach = 5.5 * fit.scale * frameView.zoom
+      const reach = 5.5 * frameScale
       const here = all
         .filter((a) => a.mesh && (a.road || a.phase !== 'settled' || a.grow < 1))
         .map((a) => project(a.x, floorY + a.y, a.z))
@@ -1967,20 +2040,28 @@ export function stage(
     try {
       if (turn && (turn.posture !== posture || quietSkills() || scan.active || coast()?.shining ||
         perks.active || room.newyear?.active || (!room.lit && now > turn.deadline) || !turn.advance(room,t,room.lit))) stopTurn()
-      if (turn) layers.turn(room.world,turn,()=>layers.draw(calm,renderer.shadowMap.needsUpdate,now,area))
-      else layers.draw(calm, renderer.shadowMap.needsUpdate, now, area, zooming && !moving && !showRunning())
+      const singleFrame = !needsFrame()
+      if (turn) layers.turn(room.world,turn,()=>layers.draw(calm,renderer.shadowMap.needsUpdate,now,area,false,singleFrame))
+      else layers.draw(calm, renderer.shadowMap.needsUpdate, now, area, zooming && !moving && !showRunning(), singleFrame)
     } finally {stats.end()}
     measureFrame()
     if (opened && room.station && !room.loadingTown) addTown(room)
     if (changing) nextDress()
     schedule()
   }
+  function metric(name, value) {
+    const text = String(value)
+    if (canvas.dataset[name] !== text) canvas.dataset[name] = text
+  }
+  function measureResources(){
+    metric('kept', layers.kept&&!displayStand.active)
+    metric('geometries', renderer.info.memory.geometries)
+    metric('textures', renderer.info.memory.textures)
+  }
   function measureFrame(){
-    canvas.dataset.kept = String(layers.kept&&!displayStand.active)
-    canvas.dataset.calls = String(renderer.info.render.calls)
-    canvas.dataset.geometries = String(renderer.info.memory.geometries)
-    canvas.dataset.textures = String(renderer.info.memory.textures)
-    canvas.dataset.triangles = String(renderer.info.render.triangles)
+    measureResources()
+    metric('calls', renderer.info.render.calls)
+    metric('triangles', renderer.info.render.triangles)
     canvas.dataset.frames = String(++rendered)
   }
   function visibility() {
@@ -2185,7 +2266,7 @@ export function stage(
       bayReturn=previous.bayReturn
       aim(manual||reduced.matches)
     }
-  },id=>{if(!crew.has(id))everybody();locate(id)},seconds=>{hold(seconds);dirty=true;schedule()},window.cornerDemo?.preview ? null : id=>act('bottle',id))
+  },id=>{if(!crew.has(id))everybody();locate(id)},()=>{layers.prepare(scene);dirty=true;schedule()},window.cornerDemo?.preview ? null : id=>act('bottle',id))
   const picker=new T.Raycaster()
   function targetOnShore(e){
     if (!room?.town || calls.previewing || assembly.preview || displayStand.active) return null
@@ -2272,8 +2353,10 @@ export function stage(
   }
   async function showSkill(id,spec,label){
     const a=crew.get(id)
-    if(!a?.mesh || !a.base || a.leaving || a.p.offline || a.p.unknown || !spec)return false
-    if(assembly.active&&!assembly.preview||a.transfer||a.signal)return displayStand.show(a.p.roleKey,false)
+    if(!a?.mesh || !a.base || a.leaving || a.p.offline || a.p.unknown)return false
+    spec??=a.p.model
+    if(quietSkills() || a.outside || a.inside || a.road || (assembly.active && !assembly.preview) || a.transfer || a.signal)
+      return displayStand.show(spec.id ?? a.p.roleKey)
     calls.cancel()
     assembly.stop(true)
     const saved={...goal},wasTouched=touched
@@ -2301,15 +2384,14 @@ export function stage(
       a.until=0
     }
     focus(id)
-    goal.zoom=Math.max(1,Math.min(8,Math.min(w/4.49,h/3.96)/fit.scale))
+    goal.zoom=Math.max(1,Math.min(8,Math.min(w/5.55,h/5.95)/fit.scale))
     goal.pitch=.408
     goal.yaw=a.base.yaw<0?-.265:.282
-    const lift=(a.base.y+1.22)/Math.tan(goal.pitch)
-    const adjust=a.base.yaw<0?.536:-.536
-    goal.x=a.base.x-Math.sin(goal.yaw)*lift+Math.cos(goal.yaw)*adjust
-    goal.z=a.base.z-Math.cos(goal.yaw)*lift-Math.sin(goal.yaw)*adjust
+    const lift=(a.base.y+2.55)/Math.tan(goal.pitch)
+    goal.x=a.base.x-Math.sin(goal.yaw)*lift
+    goal.z=a.base.z-Math.cos(goal.yaw)*lift
     aim(manual)
-    canvas.dataset.demo=spec.id
+    canvas.dataset.demo=a.p.model.id
     pins.dataset.preview='true'
     const zh=document.documentElement.lang.startsWith('zh')
     demoTag.textContent=(zh?'演示 · ':'Preview · ')+a.p.name+' · '+label+'   ×'
@@ -2325,6 +2407,7 @@ export function stage(
     closed = true
     attempt++
     clearTimeout(releaseTimer)
+    clearTimeout(visitTimer)
     resize.disconnect()
     events.abort()
     stopTurn()
@@ -2332,6 +2415,7 @@ export function stage(
     skills.clear()
     perks.stop()
     fx.close()
+    sky.dispose()
     displayStand.destroy()
     clockTip.remove()
     visit.dispose()
@@ -2345,7 +2429,8 @@ export function stage(
     crew.clear()
     room?.dispose()
     stats.close()
-    layers.release()
+    layers.dispose()
+    illuminate.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }
@@ -2400,6 +2485,7 @@ export function stage(
       room?.newyear?.stopCamera()
       room?.newyear?.dismiss(crewDirector)
       everybody()
+      assembly.dismissLive()
       trips.gather(done)
       this.strikeBell()
       overview();aim(manual)
@@ -2410,8 +2496,8 @@ export function stage(
     // The review sheet can also open from the keyboard, without a pointerdown outside the house.
     stopScan(){visit.dismiss();scan.stop()},
     skipRoll(){trips.skip();dirty=true;schedule()},
-    dismissRoll(){trips.dismiss(everyone,crew);overview();aim(manual);dirty=true;schedule()},
-    timeChanged(){trips.sync(everyone,crew);dirty=true;schedule()},
+    dismissRoll(){assembly.dismissLive();trips.dismiss(everyone,crew);overview();aim(manual);dirty=true;schedule()},
+    timeChanged,
     location(id){return crew.get(id)?.visit},
     get shapeMode(){return choices.at(canvas.clientWidth, canvas.clientHeight)},
     setShapeMode(value) {
@@ -2431,7 +2517,7 @@ export function stage(
       schedule()
     },
     sync:stats.sync,
-    get awaitingResume(){return !document.hidden&&(resumePending||Date.now()-lastActive>20000)},
+    get awaitingResume(){return !document.hidden&&(resumePending||stalled())},
     relabel,
     close,
     dress,
@@ -2489,8 +2575,25 @@ export function stage(
     get slips(){const flying=homeward();return slips.filter(s=>!flying.has(s.id))},
     // The canvas fills the viewport. These are the same coordinates used in
     // label(), so a moving review card never has to measure the DOM.
+    selectDesk(id) {
+      if (deskSelection === id) return
+      crew.get(deskSelection)?.pin.removeAttribute('data-desk-selected')
+      deskSelection = id
+      const a = crew.get(id)
+      if (!a) return
+      a.pin.setAttribute('data-desk-selected', '')
+      if (!shown() || a.at?.kind !== 'desk') return
+      const span = quietSkills() ? 0 : crewDirector?.glance(a, t, false, true)
+      if (span) {
+        hold(span)
+        activity()
+      }
+      // A still scene supplies this selection with one fresh set of obstacles.
+      dirty = true
+      schedule()
+    },
     reviewBounds(id){
-      const s=fit.scale*view.zoom
+      const s=fit.scale*frameView.zoom
       if(!id){
         const spot=spots.find(p=>p.act==='board')
         if(!spot)return null
@@ -2519,7 +2622,7 @@ export function stage(
         x: r.left + a.sx,
         y: r.top + a.sy,
         foot: r.top + a.foot,
-        half: 0.6 * fit.scale * view.zoom,
+        half: 0.6 * fit.scale * frameView.zoom,
       }
     },
   }

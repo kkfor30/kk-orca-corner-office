@@ -9,20 +9,33 @@ function corner({ x, y, z, yaw }, side = 0.88, forward = 0.85, lift = 0.13) {
     s = Math.sin(yaw)
   return [x + c * side + s * forward, y + floorY + DESK + lift, z - s * side + c * forward]
 }
+// A dispatch occupies exactly one place. Receipts use the counter, overflow
+// workers use their owner's desk when it is visible.
+export function placements(rows, desks) {
+  const perDesk = new Map(), counter = []
+  for (const row of rows) {
+    if (row.tone === 'done' || row.tone === 'failed' || !desks[row.desk]) {
+      counter.push(row)
+      continue
+    }
+    if (!perDesk.has(row.desk)) perDesk.set(row.desk, [])
+    perDesk.get(row.desk).push(row)
+  }
+  return { perDesk, counter }
+}
 export function display(world, own, desks, spots) {
-  const models = toys(world, own, spots.length + 3 * desks.length)
+  // The studio exposes this tick function directly to the stage.
+  function tick(t, camera, scale) {
+    models.tick(t, camera, scale)
+    labels.tick(camera)
+  }
+  const models = toys(world, own, spots.length + 3 * desks.length, () => tick.redraw?.())
   const labels = plates(world, own, spots.length + desks.length)
   return {
     markAt: (i) => corner(desks[i]),
     show(rows) {
-      const items = [],
-        signs = [],
-        perDesk = new Map()
-      for (const row of rows) {
-        if (row.tone === 'done' || !desks[row.desk]) continue
-        if (!perDesk.has(row.desk)) perDesk.set(row.desk, [])
-        perDesk.get(row.desk).push(row)
-      }
+      const items = [], signs = []
+      const { perDesk, counter } = placements(rows, desks)
       for (const [i, list] of perDesk) {
         const seat = desks[i]
         list.slice(0, 3).forEach((row, j) => {
@@ -32,7 +45,7 @@ export function display(world, own, desks, spots) {
         if (list.length > 3)
           signs.push({ at: corner(seat, 0.903, 0.846, 0.435), text: '×' + list.length, width: 0.434 })
       }
-      const { visible, more } = seats(rows)
+      const { visible, more } = seats(counter)
       visible.forEach((row, i) => {
         const [x, y, z] = spots[i],
           yaw = (i - 2.5) * 0.17
@@ -57,9 +70,6 @@ export function display(world, own, desks, spots) {
       models.set(items, more ? spots.at(-1) : null)
       labels.set(signs)
     },
-    tick(t, camera, scale) {
-      models.tick(t, camera, scale)
-      labels.tick(camera)
-    },
+    tick,
   }
 }

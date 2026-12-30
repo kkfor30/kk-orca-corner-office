@@ -118,6 +118,6 @@ export function performances(scene,crew,blocked,still,request,flash){
       const now=Date.now()
       queue.add({kind:'reply',id,at:now},now)
     },
-    get playing(){return runs.size>0},
+    get playing(){return runs.size>0 || queue.pending>0},
   }
 }

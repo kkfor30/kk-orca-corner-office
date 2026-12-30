@@ -12,16 +12,20 @@ export function tally(people, snapshot={}, district='all'){
   const here=host=>district==='all'||(district.startsWith('at:') ? district.slice(3)===host : district===host)
   const source=p=>p.computer??p.host, site=people.filter(p=>here(p.host))
   const missing=new Set([...(snapshot.lost??[]),...(snapshot.unknownHosts??[])].filter(h=>here(h)||site.some(p=>source(p)===h)))
-  for(const p of site)if(p.unknown||p.offline)missing.add(source(p))
-  const sure=snapshot.unavailable?[]:site.filter(p=>!missing.has(source(p)))
+  for(const p of site)if(p.offline)missing.add(source(p))
+  const present=snapshot.unavailable?[]:site.filter(p=>!missing.has(source(p)))
+  const activity=[...new Set(present.filter(p=>p.unknown).map(source))]
+  const sure=present.filter(p=>!p.unknown)
+  const retrying=[...missing].filter(h=>snapshot.unknownHosts?.includes(h) ||
+    snapshot.why?.[snapshot.lost?.indexOf(h)]==='slow')
   const noData=!!snapshot.unavailable||(!sure.length&&(missing.size>0||!Array.isArray(snapshot.people)))
   const waiting=sure.filter(p=>p.asks>0).sort((a,b)=>b.asks-a.asks)
   const busy=sure.filter(p=>p.busy)
   const asks=waiting.reduce((n,p)=>n+p.asks,0)
   const uncertain=sure.filter(p=>p.askUnknown).map(source)
-  const partial=noData||missing.size>0
+  const partial=noData||missing.size>0||activity.length>0
   return {
-    noData,missing:[...missing],uncertain:[...new Set(uncertain)],waiting,busy,
+    noData,missing:[...missing],activity,retrying,uncertain:[...new Set(uncertain)],waiting,busy,
     laterCount:sure.reduce((n,p)=>n+(p.snoozed||0),0),
     busyCount:busy.length||(partial?'—':0),
     askCount:asks||(partial||uncertain.length?'—':0),
