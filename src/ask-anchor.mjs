@@ -47,7 +47,7 @@ export function reviewAnchor(dialog,project){
   const tip=document.createElement('i')
   tip.className='ask-tip'
   tip.setAttribute('aria-hidden','true')
-  let source,screen,card,target,last,frame
+  let source,screen,card,target,last,frame,frozen
   const vv=window.visualViewport
   const resize=new ResizeObserver(([entry])=>{
     const size=entry.borderBoxSize[0]
@@ -56,6 +56,14 @@ export function reviewAnchor(dialog,project){
   })
   function place(){
     if(!source||screen.width<560||!card?.height)return
+    if(frozen){
+      const limit=Math.min(frozen.limit,Math.max(0,screen.height-2*edge))
+      const x=clamp(frozen.x,edge,Math.floor(screen.width-edge-card.width))
+      const y=clamp(frozen.y,edge,Math.floor(screen.height-edge-Math.min(card.height,limit)))
+      dialog.style.maxHeight=limit+'px'
+      dialog.style.transform='translate3d('+x+'px,'+y+'px,0)'
+      return
+    }
     const near=source.scene?project(source.id):target
     if(!near&&last)return
     const box=reviewPosition(near??{left:screen.width-60,right:screen.width,top:12,bottom:44,bar:true},card,screen,last)
@@ -69,6 +77,12 @@ export function reviewAnchor(dialog,project){
     }
     last=box
   }
+  function freeze(){
+    // Locate framed the person around this exact card. Only viewport constraints may move it.
+    if(!last||frozen)return
+    frozen=last
+    delete dialog.dataset.arrow
+  }
   function refresh(){
     if(!source)return
     screen={width:Math.floor(vv?.width??innerWidth),height:Math.floor(vv?.height??innerHeight)}
@@ -80,7 +94,7 @@ export function reviewAnchor(dialog,project){
       delete dialog.dataset.arrow
       return
     }
-    if(!source.scene){
+    if(!frozen&&!source.scene){
       const node=source.element()
       if(node){
         const r=node.getBoundingClientRect(),dx=vv?.offsetLeft||0,dy=vv?.offsetTop||0
@@ -104,7 +118,7 @@ export function reviewAnchor(dialog,project){
     source=origin==='bar'?{bar:true,element:()=>document.querySelector('[data-zone=asks]')}:
       project?{id,scene:true}:{element:()=>id?document.querySelector('[data-member="'+CSS.escape(id)+'"]')?.closest('.pb-item'):
         document.querySelector('.pb-pending')}
-    target=last=null
+    target=last=frozen=null
     // Set the height cap before observing the first content-sized box.
     card??={width:dialog.offsetWidth,height:1}
     refresh()
@@ -117,9 +131,9 @@ export function reviewAnchor(dialog,project){
     vv?.removeEventListener('scroll',refresh)
     cancelAnimationFrame(frame)
     frame=0
-    source=target=last=card=null
+    source=target=last=card=frozen=null
     dialog.style.transform=dialog.style.maxHeight=dialog.style.height=''
     delete dialog.dataset.arrow
   }
-  return {tip,show,close,refresh,follow(){if(source?.scene)place()}}
+  return {tip,show,close,refresh,freeze,follow(){if(source?.scene&&!frozen)place()}}
 }

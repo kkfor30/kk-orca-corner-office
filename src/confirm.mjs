@@ -432,6 +432,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         const locate=button(tr('看看它在哪','Locate'),()=>{
           if(event({type:'locate',id:row.person,area:visibleOffice(dialog)})===false)
             status.textContent=tr('当前范围里找不到这位成员','This member is outside the current view.')
+          else anchor.freeze()
         },'ask-locate')
         locate.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/></svg>')
         foot.append(locate)
