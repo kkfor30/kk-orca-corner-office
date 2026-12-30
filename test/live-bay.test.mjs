@@ -10,7 +10,9 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
   const { chromium } = await import('playwright-core')
   const browser = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })
+  const page = await browser.newPage({ viewport: { width: 1024, height: 720 }, locale: 'zh-CN' })
+  // On software WebGL even two stable frames for a click can take over 30s.
+  page.setDefaultTimeout(120_000)
   const house = publicHouse(settle())
   const people = ['Captain', 'Pilot', 'Painter', 'Editor', 'Maker', 'Scout'].map((name, i) => ({
     id: 'b' + i, name, kind: 'bot', host: 'local', computer: 'local', busy: false,
@@ -35,10 +37,15 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
     return route.fulfill({ contentType: 'text/html', body })
   })
   await page.addInitScript(key => {
-    history.replaceState({ tideView: '3d' }, '')
+    // Opt into 3D on software WebGL without masking a real context-loss fallback.
+    localStorage.setItem('corner-office:tide.view', '3d')
+    // Still mode renders the linked wave pose without racing its wall-time window.
+    localStorage.setItem('corner-office:tide-power', 'still')
     localStorage.setItem(key, JSON.stringify({ tokens: { all: 'boat', byBot: { b0: 'shell' } } }))
   }, house.store)
   await page.goto('http://localhost/src/wide.html', { waitUntil: 'domcontentloaded' })
+  // DOMContentLoaded precedes the dynamic scene imports and first draw.
+  await page.waitForSelector('main:not(.loading) #art')
   await t.test('dropping a preloaded show before its first draw releases both shaders', async () => {
     const result = await page.evaluate(async () => {
       const T = await import('/assets/vendor/three.mjs')
