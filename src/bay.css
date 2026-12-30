@@ -15,11 +15,6 @@
 #bay-dock button:hover{background:#d7eee9}
 #bay-dock i{height:16px;width:1px;background:#164f5b28}
 #bay-dock [aria-busy=true]{opacity:.66}
-#lost:not([hidden]){bottom:60px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);overflow-wrap:anywhere;text-align:center}
-@media(min-width:951px){
-  #lost:not([hidden]){bottom:max(13px,env(safe-area-inset-bottom));max-width:calc(100vw - 452px)}
-  body:has(#lost:not([hidden])) #bay-live{visibility:hidden}
-}
 body:has(main.loading) #bay-dock,body:has(#skill-preview:not([hidden])) #bay-dock,body:has(#card[data-open=true]) #bay-dock{display:none}
 .wall-ink{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .clock-tip{position:fixed;pointer-events:none;z-index:6;border-radius:14px;background:#123e50ed;color:white;padding:6px 10px;font-size:12px;box-shadow:var(--shade)}
@@ -54,7 +49,7 @@ body.on-plinth :is(header,#pins,#message,#lost,#metrics,#bay-dock,.pop,#bay-boar
 #plinth{position:fixed;inset:0;z-index:30;color:var(--hue);font-family:inherit;display:flex;flex-direction:column;justify-content:space-between;touch-action:none}
 .plinth-title{position:absolute;top:max(env(safe-area-inset-top),22px);left:3.5%;width:93%;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:1}
 .plinth-title small{display:block;font-weight:600;letter-spacing:.105em;opacity:.74;font-size:12px}
-.plinth-title h2{font-size:clamp(19px,2.35vw,32px);margin:5px 0;line-height:1.32;font-weight:740;white-space:nowrap}
+.plinth-title h2{font-size:clamp(19px,2.35vw,32px);margin:5px 0;line-height:1.32;font-weight:740;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #plinth button{color:var(--hue);pointer-events:auto}
 #plinth .back{background:#ffffffac;border:1px solid #fff9;border-radius:36px;padding:9px 13px;font-size:13px;font-weight:660}
 #plinth .back:hover{background:#fff}
@@ -80,8 +75,8 @@ html[lang^=en] .cuebar b{width:9em}
 #plinth .cast-tabs button:hover:not([aria-pressed=true]){background:#fff9}
 @media(max-width:540px){
  #bay-dock{left:9px;bottom:max(8px,env(safe-area-inset-bottom));padding:2px}
- #toast{bottom:max(52px,calc(env(safe-area-inset-bottom) + 42px));padding:6px 12px}
- body:has(#toast[data-open=true]) #bay-live{visibility:hidden}
+ #toast{padding:6px 12px}
+
  #bay-dock button{font-size:11px;padding:5px 7px;gap:4px;min-height:26px}
  #plinth .cast-tabs button{font-size:12px;gap:4px;height:42px;padding:3px 6px}
  #plinth .cast-tabs img{width:31px;height:31px}
@@ -107,8 +102,8 @@ html[lang^=en] .cuebar b{width:9em}
 #bay-board span{font-size:11px;font-weight:650;color:#8fe8d5}
 #bay-board .forward{border-radius:24px;font-size:12px;background:#d0f5eb;color:#143d46;font-weight:660}
 #bay-board .dismiss{padding:0;width:32px;height:32px;border-radius:50%;font-size:20px}
-#bay-live{padding:7px 15px;bottom:14px;font-size:12px;max-width:calc(100vw - 26px);overflow:hidden;text-overflow:ellipsis;display:block;font-weight:600}
-@media(max-width:900px){#bay-live{bottom:max(58px,calc(env(safe-area-inset-bottom) + 49px))}}
+#bay-live{padding:7px 15px;top:calc(62px + env(safe-area-inset-top));bottom:auto;font-size:12px;max-width:calc(100vw - 26px);overflow:hidden;text-overflow:ellipsis;display:block;font-weight:600}
+
 body:has(#bay-board:not([hidden])) :is(#bay-dock,#metrics,#quick,#talk-links,#talk-tags){display:none}
 body:has(#bay-board:not([hidden])) header{visibility:hidden}
 body:has(#bay-board:not([hidden])) .pin:not([data-discussion]) :is(.name,.say){visibility:hidden}
@@ -182,7 +177,8 @@ body[data-night=true] .talk-tag[data-kind=handoff]{background:#4a3316f2;border-c
 }
 .quiet-desks .desk-name{display:inline}
 .roof-nap{font:bold 13px Georgia,serif;color:#fff;letter-spacing:1px;text-shadow:0 1px 3px #042744,1px 0 3px #06314f;animation:nap 4s ease-in-out infinite alternate}
-@keyframes nap{0%{margin-top:1px;opacity:.72}100%{margin-top:-2px;opacity:1}}
+@keyframes nap{0%{translate:0 1px;opacity:.72}100%{translate:0 -2px;opacity:1}}
+#pins.quiet .roof-nap,.roof-nap[data-out]{animation-play-state:paused}
 .pin[data-visit] .face{min-width:36px;min-height:35px}
 .pin[data-visit] button.name{background:#eafff9;color:#164956;box-shadow:0 1px 4px #092f4260}
 .pin[data-visit] button.name .state{display:none}
@@ -197,29 +193,23 @@ html[data-keys] #bay-beacon:focus-visible{box-shadow:0 0 0 2px #fffc,0 0 0 4px #
 /* No scale while pressed: it would multiply the translation too and slide the button away. */
 @media(max-width:650px){
  #bay-board{gap:8px;bottom:max(13px,env(safe-area-inset-bottom));padding:5px 5px 5px 12px;max-width:98vw}
- #bay-live{bottom:60px}
+
  #bay-board span{font-size:10px}
  #bay-board .forward{padding:6px 10px}
 }
-/* The centre of the bottom row stays clear of the dock and the GPU readout.
-   Temporary feedback takes precedence over the ambient conversation notice. */
+
 @media(min-width:541px) and (max-width:950px){
   #bay-dock{left:10px}
   #bay-dock button{padding-inline:7px}
   #metrics{right:10px}
-  #toast,#lost:not([hidden]),#bay-live{
-    left:198px;right:184px;bottom:max(14px,env(safe-area-inset-bottom));margin-inline:auto;
-    width:max-content;max-width:calc(100vw - 382px);padding:7px 10px;transform:none;
-    font-size:11px;line-height:16px;text-align:center
-  }
-  #toast[data-open=false]{transform:translateY(8px)}
-  body:has(#toast[data-open=true]) #lost:not([hidden]){bottom:62px}
-  body:has(#toast[data-open=true],#lost:not([hidden])) #bay-live{visibility:hidden}
 }
 
-#plinth .actions{display:flex;gap:6px;align-items:center}
-#plinth .edition{border-radius:32px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--hue) 30%,transparent);font-size:13px;background:#ffffff38;font-weight:630}
-#plinth .edition:hover{background:#ffffff72}
+#plinth .actions{display:flex;flex:none}
+.plinth-title>div:first-child{min-width:0;padding-right:8px}
+@media(max-width:540px){
+  .plinth-title>div:first-child{display:flex;flex-direction:column-reverse}
+  .plinth-title small{letter-spacing:normal;overflow-wrap:anywhere}
+}
 .plinth-controls{width:min(690px,94vw)}
 #plinth .cuebar{width:min(93%,420px)}
 #plinth .cast-scroll{display:flex;gap:4px;align-items:center;min-width:0}
@@ -233,11 +223,8 @@ html[data-keys] #bay-beacon:focus-visible{box-shadow:0 0 0 2px #fffc,0 0 0 4px #
 #plinth .plinth-title h2{font-size:clamp(14px,4.3vw,19px)}
 #plinth .cast-scroll{gap:3px}
 #plinth .prev,#plinth .next{height:30px;width:30px;padding:5px}
-#plinth .back,#plinth .edition{font-size:12px;padding:7px 9px}
+#plinth .back{font-size:12px;padding:7px 9px}
 #plinth .back svg{display:none}
-}
-@media(max-width:360px){
-#plinth .actions{flex-direction:column-reverse;align-items:end;gap:4px}
 }
 @media(max-height:525px){
 #plinth .cast-scroll{flex:1}
@@ -250,9 +237,9 @@ html[data-keys] #bay-beacon:focus-visible{box-shadow:0 0 0 2px #fffc,0 0 0 4px #
 #plinth .catalogs button{font-size:12px;padding:6px 15px;border-radius:18px}
 #plinth .catalogs button[aria-pressed=true]{background:var(--hue);color:white}
 #plinth button[hidden]{display:none!important}
-@media(max-height:650px){#plinth .catalogs{position:absolute;left:50%;transform:translateX(-50%);bottom:100%}}
-@media(max-height:460px){#plinth .catalogs{position:fixed;left:50%;top:8px;bottom:auto}#plinth .catalogs button{padding:4px 8px;font-size:11px}}
-@media(max-height:460px) and (max-width:710px){#plinth .catalogs{top:49px}}
+
+@media(max-height:460px){#plinth .catalogs button{padding:4px 8px;font-size:11px}}
+
 
 /* The card behind the screens, the hand-off counter and the slips. */
 #slip{position:fixed;left:0;top:0;z-index:7;width:min(286px,calc(100vw - 20px));padding:10px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px var(--edge),0 14px 36px #0d2b3a3d;backdrop-filter:blur(14px)}
@@ -550,14 +537,24 @@ body>.review-tray{position:fixed;bottom:58px;right:10px;width:min(420px,calc(100
 #plinth .catalogs{position:static;transform:none;max-width:100%;margin:0 auto;background:#ffffffc9;overflow-x:auto;scrollbar-width:thin}
 #plinth .plinth-controls .catalogs button{padding:8px clamp(4px,1.8vw,14px);white-space:nowrap}
 #plinth .figure-tools,.camera-tools{display:flex;align-items:center;gap:5px;padding:5px;border-radius:16px;background:#ffffffdb}
-#plinth .figure-tools{order:5;width:100%;font-size:12px}
+#plinth .figure-tools{order:5;width:100%;font-size:12px;container-type:inline-size;flex-wrap:wrap}
 #plinth .figure-tools :is(input,select){font:inherit;color:inherit;border:1px solid #29415724;background:#fff;padding:7px;border-radius:10px;min-width:0}
 #plinth .figure-tools input{flex:1}
 #plinth select{max-width:30%}
 #plinth .figure-tools button{font-size:12px;border-radius:10px;padding:8px;white-space:nowrap}
 #plinth .figure-tools .apply,#plinth .camera-tools button[aria-pressed=true]{background:var(--hue);color:white}
 #plinth .figure-tools span{white-space:nowrap}
-#plinth .camera-tools{position:absolute;right:3%;top:30%;flex-direction:column;border-radius:24px}
+#plinth .figure-tools span:empty{display:none}
+@container (max-width:480px){
+  #plinth .figure-tools input{flex:0 0 100%}
+  #plinth .figure-tools:has(.rotation:not([hidden])) input{flex-basis:calc(100% - 117px)}
+  #plinth .figure-tools .rotation{width:112px}
+  #plinth .figure-tools select{flex:1;max-width:none}
+}
+@media(max-width:420px){
+  #plinth .plinth-controls .catalogs button{padding-inline:3px}
+}
+#plinth .camera-tools{position:absolute;right:3%;top:clamp(100px,100dvh - 480px,30%);flex-direction:column;border-radius:24px}
 #plinth .camera-tools button{font-size:18px;width:31px;height:31px;border-radius:50%}
 #plinth .camera-tools button:hover{background:#18304a15}
 #plinth .cast-tabs:not([data-empty=""]):after{content:attr(data-empty);font-size:13px;margin:auto}
@@ -570,10 +567,11 @@ body>.review-tray{position:fixed;bottom:58px;right:10px;width:min(420px,calc(100
   #plinth .plinth-title{left:390px;width:calc(100% - 425px);top:42px}
   #plinth .plinth-controls{display:contents}
   #plinth .catalogs,#plinth .figure-tools,#plinth .cast-scroll{position:absolute;left:22px;width:338px}
-  #plinth .catalogs{top:40px;justify-content:space-around}
+  #plinth .catalogs{top:111px;justify-content:space-evenly}
   #plinth .plinth-controls .catalogs button{padding-inline:3px}
-  #plinth .cast-scroll{top:92px;bottom:104px}
+  #plinth .cast-scroll{top:162px;bottom:140px}
   #plinth .figure-tools{bottom:42px}
+  #plinth .plinth-controls:has(.restore-auto:not([hidden])) .cast-scroll{bottom:186px}
   #plinth :is(.prev,.next){display:none}
   #plinth .cast-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:100%;overflow-y:auto;align-content:start;gap:5px;padding:10px;scrollbar-width:thin;touch-action:pan-y}
   #plinth .cast-tabs button{height:clamp(72px,calc((100dvh - 256px)/7),94px);background:#ffffff82}
@@ -589,3 +587,75 @@ body>.review-tray{position:fixed;bottom:58px;right:10px;width:min(420px,calc(100
   #plinth .cast-tabs img{height:28px;width:28px}
   #plinth .cast-scroll{width:100%}
 }
+
+#plinth .engine-label{font-size:.9em;font-weight:600}
+#plinth h2 .engine-label::before{content:' · '}
+#plinth .cast-tabs .engine-label{display:block}
+#plinth .cast-tabs button:has(.engine-label){gap:1px;line-height:1.15;padding:3px 5px}
+#plinth .cast-tabs button:has(.engine-label) img{width:33px;height:33px}
+@media(min-width:960px) and (min-height:680px){
+  #plinth .cast-tabs button:has(.engine-label){height:88px;white-space:normal;overflow-wrap:anywhere}
+}
+
+#plinth .slot-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;background:#ffffffd9;
+  width:100%;border-radius:16px;text-align:center;align-items:center}
+#plinth .slot-switch button{font-size:12px;white-space:nowrap;padding:6px 3px;border-radius:12px}
+#plinth .slot-switch button[aria-pressed=true]{background:var(--hue);color:white}
+#plinth .slot-switch span{grid-column:1/-1;font-size:11px;line-height:1.3;padding:1px 5px}
+#plinth .event-switch{overflow-x:auto;scrollbar-width:none}
+#plinth .event-switch button{flex:1 0 auto;padding-inline:clamp(4px,1.35vw,14px)}
+#plinth .catalogs button{flex:none}
+#plinth:lang(en) .plinth-controls .catalogs button{font-size:11px;padding-inline:3px}
+@media(max-width:350px){
+  #plinth:lang(en) .plinth-controls .catalogs button{font-size:10px;padding-inline:2px}
+}
+#plinth .plinth-controls .catalogs button{font-size:11px;padding-inline:4px}
+#plinth .catalogs button:disabled{opacity:.58}
+@media(min-width:960px) and (min-height:680px){
+  #plinth .slot-switch{position:absolute;left:22px;top:18px;width:338px}
+}
+@media(max-width:420px){
+  #plinth .event-switch button{font-size:10.5px}
+  #plinth .camera-tools{top:clamp(74px,16dvh,106px)}
+  #plinth .plinth-controls{gap:4px}
+}
+
+/* Collaboration summaries share the notification lane above the scene. */
+body:has(#toast[data-open=true]) #bay-live{visibility:hidden}
+#plinth .cuebar b{display:none}
+@media(max-width:689px){
+  #plinth .plinth-title{top:12px}
+  #plinth .plinth-controls{bottom:7px;gap:4px;width:calc(100vw - 16px)}
+  #plinth .slot-switch span{font-size:10.5px}
+  #plinth .cast-tabs{min-height:62px;padding:3px}
+  #plinth .cast-tabs button{height:60px;padding:3px 7px;gap:2px;font-size:11px}
+  #plinth .cast-tabs img{width:32px;height:32px}
+  #plinth .cast-tabs button:has(.engine-label) img{width:28px;height:28px}
+  #plinth .camera-tools{top:72px;right:10px;gap:2px;padding:3px}
+  #plinth .camera-tools button{height:28px;width:28px}
+  #plinth .event-switch button{padding:7px 6px}
+}
+@media(min-width:690px) and (min-height:540px) and ((max-width:959px) or (max-height:679px)){
+  #plinth .plinth-title{left:328px;top:18px;width:calc(100% - 342px)}
+  #plinth .plinth-title h2{font-size:19px}
+  #plinth .plinth-controls{display:contents}
+  #plinth .slot-switch,#plinth .catalogs,#plinth .figure-tools,#plinth .cast-scroll{position:absolute;left:10px;width:302px}
+  #plinth .slot-switch{top:12px}
+  #plinth .catalogs{top:91px;justify-content:space-evenly}
+  #plinth .plinth-controls .catalogs button{padding-inline:2px;font-size:10.5px}
+  #plinth .cast-scroll{top:138px;bottom:102px}
+  #plinth .figure-tools{bottom:12px}
+  #plinth .plinth-controls:has(.undo:not([hidden])) .cast-scroll{bottom:142px}
+  #plinth :is(.prev,.next){display:none}
+  #plinth .cast-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:100%;overflow-y:auto;align-content:start;gap:4px;padding:6px;scrollbar-width:thin;touch-action:pan-y}
+  #plinth .cast-tabs button{height:78px;background:#ffffff82;white-space:normal;overflow-wrap:anywhere}
+  #plinth .cast-tabs button[aria-pressed=true]{background:var(--hue)}
+  #plinth .event-switch,#plinth .cuebar{position:absolute;left:calc(50% + 155px);max-width:calc(100% - 330px);transform:translateX(-50%);bottom:58px}
+  #plinth .event-switch button{padding-inline:7px;font-size:11px}
+  #plinth .cuebar{bottom:16px}
+}
+#plinth .figure-tools :is(.apply,.restore-auto,.undo){padding-inline:6px}
+#plinth .figure-tools select{min-width:72px}
+#plinth .figure-tools span{white-space:normal;overflow-wrap:anywhere}
+#plinth .figure-tools .undo{background:#fff}
+#plinth .figure-tools .undo:not([hidden])~span{font-size:11px}

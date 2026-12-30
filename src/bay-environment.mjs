@@ -15,6 +15,13 @@ const WATER_Y = -2.06
 const EBB = -0.6, FLOOD = 0.38
 const FOOT = 1.15
 
+// A finite glide lets a stationary scene sleep even after a large change in
+// team size. Always land exactly on the target, including at low frame rates.
+export function tideHeight(from, to, seconds) {
+  const u = seconds / (1.35 + 2.2 * Math.abs(to - from))
+  return u >= 1 ? to : from + (to - from) * u * u * (3 - 2 * u)
+}
+
 const noise = (n) => {
   const s = Math.sin(n * 12.9898 + 4.1414) * 43758.5453
   return s - Math.floor(s)
@@ -979,6 +986,8 @@ export function buildBayEnvironment(still, world, plan, theme, own) {
 
   // ---- Tide: a height between ebb and flood that follows how many are at work.
   let sea = 0,
+    seaFrom = 0,
+    seaTime = 0,
     seaGoal = 0,
     seaDrawn = 0,
     seaKnown = false,
@@ -1058,6 +1067,8 @@ export function buildBayEnvironment(still, world, plan, theme, own) {
     shore,
     setBusy(busy, immediate = false) {
       seaGoal = heightOf(busy)
+      seaFrom = sea
+      seaTime = 0
       if ((seaKnown && !immediate) || (seaKnown && sea === seaGoal)) return
       seaKnown = true
       sea = seaGoal
@@ -1067,15 +1078,17 @@ export function buildBayEnvironment(still, world, plan, theme, own) {
     /** Let the sea move on. True when the kept picture of the house is out of date. */
     tide(dt) {
       if (sea !== seaGoal) {
-        const gap = seaGoal - sea,
-          step = Math.min(Math.abs(gap) * (1 - Math.exp(-dt / 2.6)), 0.085 * dt)
-        sea = Math.abs(gap) < 0.004 ? seaGoal : sea + Math.sign(gap) * step
+        seaTime += dt
+        sea = tideHeight(seaFrom, seaGoal, seaTime)
       }
       if (seaStale) return !(seaStale = false)
       // Steps of about half a pixel: too small to see, few enough to be cheap.
       if (sea === seaDrawn || (Math.abs(sea - seaDrawn) < 0.017 && sea !== seaGoal)) return false
       flow()
       return true
+    },
+    get transitioning() {
+      return sea !== seaGoal || Math.abs(glowLevel - (asksTarget > 0 ? 1 : 0)) > 0.002
     },
     get sea() {
       return sea

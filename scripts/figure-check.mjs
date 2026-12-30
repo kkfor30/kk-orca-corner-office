@@ -1,7 +1,7 @@
 // npm run figure:check -- casts/my-pack [--static] [--only id] [--out folder] [--port number]
-// Checks a figure pack the way the office will use it, then takes three pictures of every
-// figure: sitting, walking and sending its helper. docs/figure-format.md has the rules.
-import { mkdirSync, readFileSync } from 'node:fs'
+// Checks a figure pack the way the office will use it, then photographs every
+// figure at work, in motion and at home. docs/figure-format.md has the rules.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { ID, compose, readPack, review, tidy } from '../local/casts.mjs'
 import { root } from '../local/house.mjs'
@@ -90,6 +90,105 @@ if (figures.length && !findings.some(f => f.level === 'fail')) {
 // ---- The office ---------------------------------------------------------------
 const outDir = resolve(process.env.INIT_CWD || process.cwd(), flag.out ?? join(root, 'dist', 'figure-check', ID.test(pack.id) ? pack.id : 'pack'))
 const shots = []
+let checked = 0
+
+// Exercise the real animated skin, opening shutters and carved sign in house coordinates.
+async function checkHome(id) {
+  const T = await import('/assets/vendor/three.mjs')
+  const { model } = await import('/src/models.mjs')
+  const { buildHome } = await import('/src/bay-houses.mjs')
+  const { localSigns } = await import('/src/bay-crests.mjs')
+  const { prepareHomes } = await import('/src/bay-bust.mjs')
+  const { answerAtWindow } = await import('/src/bay-knock.mjs')
+  const spec = window.pack.models.find(m => m.id === id)
+  const person = { id, kind: 'bot', model: spec, name: id }
+  const mesh = await model(spec, window.pack)
+  const heads = await prepareHomes([person])
+  if (!heads.get(id)?.geometry || !mesh.file) throw Error(id + ': missing sculpture or skin')
+  const lot = { person, form: 'greenhouse', street: 0, streetName: 'Bay' }
+  const kit = { heads, lots: [lot], fronts: new Map() }, own = []
+  kit.sign = localSigns(kit, own, () => {})
+  const scene = new T.Scene(), house = new T.Group(), anchor = new T.Group()
+  scene.add(house, anchor)
+  const scale = 1.3
+  house.scale.setScalar(scale)
+  house.rotation.y = 0.31
+  house.position.set(3, 1, -2)
+  anchor.add(mesh.body)
+  const { w, f, h, windows } = buildHome(house, lot, kit)
+  const { width, height } = windows[0].geometry.parameters
+  const home = { window: house.localToWorld(new T.Vector3(w * 0.205, 0.62, f + 0.08)).toArray(),
+    lights: [new T.Matrix4().makeScale(width * scale, height * scale, 0.02)], yaw: house.rotation.y }
+  const mount = kit.fronts.get(lot).front.children.at(-1)
+  const [tray, bust] = mount.children
+  const box = o => {
+    o.geometry.computeBoundingBox()
+    o.updateMatrix()
+    return o.geometry.boundingBox.clone().applyMatrix4(o.matrix)
+  }
+  const gap = box(bust).min.y - box(tray).max.y
+  const skin = mesh.body.getObjectByProperty('isSkinnedMesh', true)
+  const rest = new T.Box3().setFromObject(mesh.body, true).getSize(new T.Vector3())
+  const coat = skin.material, source = skin.geometry
+  const renderer = window.homeRenderer ??= new T.WebGLRenderer({ antialias: true })
+  renderer.setSize(640, 512)
+  scene.background = new T.Color('#d4e6ec')
+  scene.add(new T.HemisphereLight(0xfff6e7, 0xb7c8d6, 2))
+  const sun = new T.DirectionalLight(0xffefd8, 2.6)
+  sun.position.set(-4, 7, 5)
+  scene.add(sun)
+  const pictures = {}
+  function shot(name, center, size, angle) {
+    const camera = new T.OrthographicCamera(-size*1.25, size*1.25, size, -size, 0.01, 20)
+    camera.position.set(4*Math.sin(angle + home.yaw), 0.56, 4*Math.cos(angle + home.yaw)).add(center)
+    camera.lookAt(center)
+    renderer.render(scene, camera)
+    pictures[name] = renderer.domElement.toDataURL().split(',')[1]
+  }
+  const actor = { mesh, anchor, blob: {}, inside: true, visit: 'sleep', p: person }
+  const reply = answerAtWindow(home, actor, false)
+  const start = performance.now()
+  const triangles = skin.geometry.index.count / 3
+  const frame = scene.getObjectByName('bay.open-window')
+  const v = new T.Vector3(), mat = new T.Matrix4(), bounds = new T.Box3()
+  let shutter = Infinity, eave = Infinity, sill = Infinity
+  try {
+    for (const age of [0.82, 1.1, 1.42, 1.79, 2.05, 2.31, 2.62, 2.96, 3.32]) {
+      reply.tick(false, start + age * 1000)
+      scene.updateMatrixWorld(true)
+      const inverse = frame.matrixWorld.clone().invert()
+      mat.multiplyMatrices(inverse, skin.matrixWorld)
+      bounds.makeEmpty()
+      for (const i of skin.geometry.index.array) bounds.expandByPoint(skin.getVertexPosition(i, v).applyMatrix4(mat))
+      const plane = skin.material.clippingPlanes?.[0]
+      if (plane?.normal.y !== 1 || skin.material === coat) throw Error(id + ': missing isolated sill plane')
+      const tile = i => {
+        frame.getMatrixAt(i, mat)
+        return new T.Box3(new T.Vector3(-.5,-.5,-.5), new T.Vector3(.5,.5,.5)).applyMatrix4(mat)
+      }
+      sill = Math.min(sill, -plane.constant - home.window[1] - tile(1).max.y)
+      eave = Math.min(eave, (h - 0.1475 - 0.62) * scale - bounds.max.y)
+      for (let i = 2; i < 14; i++) {
+        const panel = tile(i)
+        shutter = Math.min(shutter, i < 8 ? bounds.min.x - panel.max.x : panel.min.x - bounds.max.x)
+      }
+      if (age === 2.31) {
+        if (bounds.max.y <= 0) throw Error(id + ': empty window')
+        const center = new T.Vector3(...home.window)
+        shot('front', center, .49 * scale, 0)
+        shot('side', center, .49 * scale, .67)
+        shot('crest', mount.localToWorld(new T.Vector3(0,.52,0)), .85 * scale, -.26)
+      }
+    }
+  } finally {
+    reply.close()
+    mesh.dispose()
+    own.forEach(m => { m.map.dispose(); m.dispose() })
+  }
+  if (skin.material !== coat || skin.geometry !== source || renderer.localClippingEnabled)
+    throw Error(id + ': window state leaked')
+  return { gap, sill, shutter, eave, triangles, height: rest.y, width: rest.x, pictures }
+}
 const roles = outfits.filter(b => b.rig === 'animal' && (!flag.only || flag.only === b.id))
 if (!flag.static && (figures.length || roles.length) && !findings.some((f) => f.level === 'fail')) {
   const casts = [pack.id, ...(pack.needs ?? [])]
@@ -125,12 +224,22 @@ if (!flag.static && (figures.length || roles.length) && !findings.some((f) => f.
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
     await page.evaluate(async (manifest) => {
       const { studio } = await import('/scripts/figure-studio.mjs')
+      window.pack = manifest
       window.lab = await studio(document.getElementById('art'), manifest)
     }, manifest)
     mkdirSync(outDir, { recursive: true })
     for (const [i, f] of subjects.entries()) {
       if (flag.only && f.lead.id !== flag.only) continue
       const at = i < pack.figures.length ? `figures[${i}] ${f.lead.id}` : `extras[${outfits.indexOf(f.lead)}] ${f.lead.id}`
+      const { pictures, ...home } = await page.evaluate(checkHome, f.lead.id)
+      for (const [name, png] of Object.entries(pictures)) {
+        const file = spotInside(outDir, f.lead.id + '-' + name + '.png')
+        writeFileSync(file, Buffer.from(png, 'base64'))
+        shots.push(file)
+      }
+      if (!(home.sill >= 0 && home.shutter >= 0 && home.eave >= 0 && home.gap >= 0 && home.gap < 0.001))
+        fail(at + '.home', JSON.stringify(home), 'Check the window pose, clipping plane and crest mount.')
+      else checked++
       const seen = await page.evaluate((key) => window.lab.measure(key), f.key ?? f.lead.id)
       const motion = await page.evaluate((key) => window.lab.motion(key), f.key ?? f.lead.id)
       if (!motion.ok) fail(at + '.skill.motion', motion.reason, 'Check the lead emitter and helper skin. Rerun figure.mjs helper check --pack <pack>.')
@@ -142,7 +251,7 @@ if (!flag.static && (figures.length || roles.length) && !findings.some((f) => f.
         if (r.sunk < -0.06) warn(`${at}.${part}`, `sinks ${(-r.sunk).toFixed(2)} below the floor while walking`)
         if (r.wide > 2.1) warn(`${at}.${part}`, `is ${r.wide.toFixed(1)} wide while seated, neighbours are 2.1 apart`)
       }
-      if (flag.json) findings.push({ level: 'data', at, text: seen, motion: motion.states })
+      if (flag.json) findings.push({ level: 'data', at, text: seen, home, motion: motion.states })
       for (const scene of ['sit', 'walk', 'dispatch']) {
         await page.evaluate(([key, scene]) => window.lab.pose(key, scene), [f.key ?? f.lead.id, scene])
         const file = spotInside(outDir, `${f.lead.id}-${scene}.png`)
@@ -165,6 +274,7 @@ if (flag.json) console.log(JSON.stringify({ ok: !failed, pack: pack.id, findings
 else {
   for (const f of findings) if (f.level === 'warn') console.log(`! ${f.at}  ${f.text}`)
   console.log(`${failed ? '✗' : '✓'} ${pack.id}: ${figures.length + outfits.length} figures, ${failed} to fix, ${warned} remarks`)
+  if (checked) console.log('  Window and crest: ' + checked + ' passed')
   if (shots.length) console.log(`  ${shots.length} pictures in ${outDir}`)
 }
 process.exitCode = failed ? 1 : 0

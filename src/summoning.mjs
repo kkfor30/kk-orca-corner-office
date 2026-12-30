@@ -1,12 +1,9 @@
 // A preview borrows no desk and never writes to the Orca roster.
 import * as T from '../assets/vendor/three.mjs'
-import { model } from './models.mjs'
+import { performance,signature,duration as emoteDuration } from './signature-emotes.mjs'
 import { floorY } from './plan.mjs'
-import { MOTIONS } from './templates.mjs'
 import { clamp,smooth,cue,duration,gesture,transferCue as keyframe,poseAt,instrumentFX,setPose } from './bay-motion.mjs'
 export { cue, gesture, duration }
-// These hover beside the desk. Everything else must finish on the deck.
-const airborne={has:key=>MOTIONS[key]?.at==='air'}
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function head(a){
   const m=a.mesh
@@ -133,7 +130,7 @@ function spark(scene,at,camera){
 export function summoning(scene,manifest){
   const moving=new Map(),from=new T.Vector3(),to=new T.Vector3(),heart=new T.Vector3()
   const settling=new Set(),sparks=new Set()
-  let demo=null,revision=0
+  let demo=null
   function finish(a){
     const f=moving.get(a)
     if(!f)return
@@ -161,34 +158,28 @@ export function summoning(scene,manifest){
     return true
   }
   function cancel(){
-    revision++
+    if(!demo)return
+    const old=demo
+    demo=null
+    old.effect.dispose()
+    if(old.previous===undefined)delete old.parent.demonstrating
+    else old.parent.demonstrating=old.previous
+    old.done()
+  }
+  function land(){
+    cancel()
     for(const s of settling)s.wake.dispose()
     settling.clear()
     for(const s of sparks)s.mark.dispose()
     sparks.clear()
-    if(!demo)return
-    const old=demo
-    demo=null
-    old.mesh.dispose()
-    old.player.dispose()
-    old.parent.demonstrating=false
-    old.done()
-  }
-  /** The room or the deck is about to change: everybody in the air is simply there. */
-  function land(){
-    cancel()
     for(const a of [...moving.keys()])finish(a)
   }
   async function preview(parent,spec,done){
     cancel()
-    const token=revision
-    const mesh=await model(spec,manifest)
-    if(token!==revision||parent.dead){mesh.dispose();return false}
-    const key=parent.p.model.motion??manifest.skills?.[parent.p.roleKey]?.motion
-    mesh.detail(290);mesh.body.visible=false
-    scene.add(mesh.body)
+    if(!parent?.mesh||parent.dead)return false
+    const style=signature(parent.p.model??spec,manifest.skills?.[parent.p.roleKey])
+    demo={parent,previous:parent.demonstrating,mesh:parent.mesh,effect:performance(scene,parent.mesh.body,style,true),start:null,done}
     parent.demonstrating=true
-    demo={mesh,parent,key,player:theatre(scene,key,mesh),start:null,done}
     return true
   }
   function before(t,cast){
@@ -208,12 +199,10 @@ export function summoning(scene,manifest){
       badges.set(parent.p.id,Math.min(badges.get(parent.p.id)??1,1-taken))
     }
     if(demo){
-      if(demo.parent.dead||demo.parent.leaving||demo.parent.p.offline||demo.parent.p.unknown)cancel()
-      else{
-        demo.start??=t
-        const at=t-demo.start, beat=cue(demo.key,at)
-        show(demo.parent,gesture(demo.key,at),smooth(beat.back?1-beat.u:beat.u,0,.16))
-      }
+      demo.effect.restore()
+      demo.start??=t
+      const a=demo.parent
+      if(t-demo.start>=emoteDuration||a.dead||a.leaving||a.mesh!==demo.mesh||a.p.offline||a.p.unknown||a.p.paused||a.p.failed||a.transfer)cancel()
     }
     for(const [a,f] of moving){
       if(a.dead||f.parent.dead||f.parent.leaving||f.parent.p.offline||f.parent.p.unknown||f.parent.p.paused||
@@ -269,21 +258,10 @@ export function summoning(scene,manifest){
       else s.mark.draw(k)
     }
     if(!demo)return
-    const {parent,key,player}=demo
-    const time=t-demo.start
-    if(time>=duration){cancel();return}
-    const sign=parent.base.yaw<0?1:-1
-    const beat=cue(key,time)
-    parent.mesh.trim?.spin(6*Math.PI*(beat.back?1-beat.u:beat.u))
-    head(parent).getWorldPosition(from)
-    const side=sign*(key==='drum'?1.42:1.33)
-    const front=key==='thread'?.85:1.17
-    to.set(parent.x+Math.cos(camera)*side+Math.sin(camera)*front,
-      floorY+parent.y+(airborne.has(key)?1.05:.012),
-      parent.z-Math.sin(camera)*side+Math.cos(camera)*front)
-    player.frame(time,dt,from,to,sign,camera,.94,null,true)
+    const {parent,effect,start}=demo
+    effect.frame(t-start,parent.anchor.position,parent.mesh.height||parent.height,camera,parent.mesh.foot)
   }
   function touch(at,t,camera){sparks.add({mark:spark(scene,at,camera),at:t})}
   return {begin,touch,before,after,preview,cancel,land,finish,get active(){return !!demo||!!moving.size||!!settling.size||!!sparks.size},
-    get previewing(){return !!demo},close(){cancel();for(const a of moving.keys())finish(a)}}
+    get previewing(){return !!demo},close:land}
 }

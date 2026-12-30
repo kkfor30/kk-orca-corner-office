@@ -2,7 +2,7 @@ import { change as tokenChange } from '../src/tokens/preferences.mjs'
 // Local desktop integration. No hooks, no terminal access or workspace writes.
 import {wardrobe} from './wardrobe.mjs'
 import {paired,seatingDesk} from './devices.mjs'
-import {makeReader,orca as runOrca,invalidate,reminderRefs} from './team.mjs'
+import {makeReader,orca as runOrca,invalidate,reminderRefs,workingChat} from './team.mjs'
 import {browserService} from './browser.mjs'
 import {webLease} from './web-lease.mjs'
 import {bottleDesk} from './bottle.mjs'
@@ -28,13 +28,13 @@ export function deactivate(){return cleanup()}
 export function desktopSources(){
   const permissions=[],gpu=meter(),cache=new Map()
   let reader,previous
-  async function read(force,active,enabled,onFirst) {
+  async function read(force,active,enabled,onFirst,recheck) {
     const key=JSON.stringify([active.map(c=>c.env),enabled])
     if(previous!==key){
       previous=key
       reader=headersFor({...house,computers:active,messageHeaders:enabled}).then(headers=>makeReader(active,headers,permissions,cache))
     }
-    return (await reader)(force,onFirst)
+    return (await reader)(force,onFirst,recheck)
   }
   return {permissions,read,gpu,command:runOrca,discover:paired}
 }
@@ -78,11 +78,11 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     settings.theme=themeOf(settings.theme).id
   }).catch(()=>{})
   const firstRoster=Promise.withResolvers()
-  function refresh(force=false){
+  function refresh(force=false,recheck){
     resuming||=force
-    return reading??=collect(force).finally(()=>{reading=null;resuming=false})
+    return reading??=collect(force,recheck).finally(()=>{reading=null;resuming=false})
   }
-  async function collect(force){
+  async function collect(force,recheck){
     await Promise.all([ready,seating.ready,inbox.ready])
     const active=seating.sources()
     const partial=!live&&active.length>1?data=>{
@@ -90,7 +90,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
       publish(data,active)
       firstRoster.resolve()
     }:undefined
-    const data=await read(force,active,seating.headers(),partial)
+    const data=await read(force,active,seating.headers(),partial,recheck)
     publish(data,active)
     await seating.save()
     return data
@@ -108,8 +108,17 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     previous=key
     return data
   }
-  const timer=setInterval(()=>{if(visible()&&!closed)void refresh().catch(()=>{})},6200)
-  cleanup=()=>{closed=true;browser.close();clearInterval(timer);inbox.dispose();gpu.stop();return lifecycle?.close?.()}
+  let timer
+  function stopPolling(){
+    clearInterval(timer)
+    timer=undefined
+    gpu.stop()
+  }
+  function poll(){
+    if(closed||!visible())return stopPolling()
+    void refresh().catch(()=>{})
+  }
+  cleanup=()=>{closed=true;browser.close();stopPolling();inbox.dispose();return lifecycle?.close?.()}
   const snapshot=()=>({
     seating:seatView,
     eventsAvailable:seating.headers()&&live.eventsAvailable===true,events:seating.headers()?live.events??[]:[],
@@ -130,16 +139,46 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   handle('browser',()=>browser.open())
   const deliver=createDelivery({cli:command,storage:orca.storage})
   const people=()=>live?.people??[]
+  const settledDesks=new Map()
+  let reconciling
+  function reconcileDeskActivity(){
+    reconciling??=Promise.resolve().then(async()=>{
+      await reading?.catch(()=>{})
+      const settled=[...settledDesks.values()]
+      settledDesks.clear()
+      if(closed||!visible())return
+      const recheck=new Set()
+      for(const {row,working} of settled){
+        const person=people().find(p=>p.id===row.id&&p.host===row.host)
+        const host=hosts.find(h=>h.name===row.host)
+        const current=person?.[workingChat]
+        if(host?.env===row.env && person?.busy && !person.unknown &&
+            current?.chat===working.chat && current.since===working.since)recheck.add(row.env)
+      }
+      if(recheck.size)await refresh(false,recheck)
+    }).catch(()=>{}).finally(()=>{
+      reconciling=null
+      if(settledDesks.size)reconcileDeskActivity()
+    })
+  }
+  function deskDone(row,working){
+    if(closed||!visible())return
+    // Share the collector and publish its authoritative result. A receipt
+    // for one chat cannot clear a newer turn or work elsewhere.
+    settledDesks.set(row.env+'\0'+row.id,{row,working})
+    reconcileDeskActivity()
+  }
   let locale = 'zh'
   const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,invalidate,approvePrivate,
     changed})
   const desk={cli:command,deliver:assignmentDelivery(deliver),people,hosts}
   const jump=destinations({...desk,openLink,reminderRefs})
   const roll=rollDesk(desk)
-  const bottles=bottleDesk({...desk,storage:orca.storage})
+  const bottles=bottleDesk({...desk,storage:orca.storage,onDeskDone:deskDone})
   handle('bottleSend',bottles.send)
   handle('bottles',bottles.list)
   handle('bottleRead',bottles.read)
+  handle('bottleContext',bottles.context)
   handle('bottleOpen',input=>bottles.open(input,jump.navigate))
   handle('roll',roll.list)
   handle('assign',roll.assign)
@@ -193,11 +232,12 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     if (typeof language === 'string' && language) locale=language
     if(state==='hidden'){
       panels.delete(id)
-      if(!visible())gpu.stop()
+      if(!visible())stopPolling()
       return true
     }
     const back=!panels.has(id)
     panels.set(id,Date.now()+75000)
+    if(!closed)timer??=setInterval(poll,6200)
     // Make even an unchanged roster settle a returning panel's pending view.
     if(back&&live)await refresh(true)
     return true

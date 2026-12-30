@@ -6,6 +6,9 @@ import { terminalHouse, own, root } from '../local/house.mjs'
 import { clear, fileInside, spotInside } from '../local/inside.mjs'
 import { page, plain } from '../local/page.mjs'
 
+import { enginePets } from '../src/registry.mjs'
+import { partners, portraitPath } from '../src/tokens/catalog.mjs'
+
 process.chdir(root)
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 const house = terminalHouse(), { plugin } = house, manifest = compose(root, house)
@@ -72,6 +75,7 @@ function common(dir) {
   for (const folder of ['tokens','perks']) copy(dir, 'src/'+folder)
   copy(dir, 'casts/manifest.json', JSON.stringify(manifest))
   copy(dir, manifest.walk)
+  for (const id of [...enginePets.values(), ...partners.keys()]) figure(dir, portraitPath(id))
   for(const example of ['maker-drizzle','maker-dawdle'])figure(dir,'casts/makers/portraits/'+example+'.webp')
   for (const m of manifest.models) for (const path of [m.file, m.portrait, m.photo]) if (path) figure(dir, path)
   copy(dir, 'casts/CREDITS.md', credits)

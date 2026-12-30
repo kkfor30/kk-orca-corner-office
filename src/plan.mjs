@@ -483,6 +483,29 @@ function bayPlan(zones, narrow, focused, square) {
   }
 }
 
+// Keep the worktop, screen and aisle fixed. The wider seated rigs need more
+// room for their front paws or the lens under their hull.
+export function fitChair(seat, model, turn = 0) {
+  let gap = 0
+  if (model && seat.kind === 'table') {
+    // At the chart table people turn to face one another. Pull the chair
+    // farther out during entry and exit so backpacks clear the curved edge.
+    const { gait } = model
+    const room = gait === 'crawl' ? .92 : gait === 'walk' || gait === 'wings' ? .69
+      : gait === 'swim' ? .48 : gait === 'glide' || gait === 'scuttle' ? .61 : .55
+    gap = room + (.94 - room) * Math.min(1, Math.abs(turn) / 1.35)
+  } else if (model) {
+    gap = model.rig === 'buddy' ? (model.gait === 'glide' ? .4 : .24)
+      : model.gait === 'crawl' ? .64
+      : model.rig === 'animal' && ['walk', 'wings', 'swim'].includes(model.gait) ? .43 : .11
+  }
+  const x = seat.x - gap * Math.sin(seat.yaw), z = seat.z - gap * Math.cos(seat.yaw)
+  if (seat.chairX === x && seat.chairZ === z) return false
+  seat.chairX = x
+  seat.chairZ = z
+  return true
+}
+
 /** Where a person stands right after leaving a chair, and which way they face. */
 export function exitOf(seat) {
   if (seat.out === undefined) return { ...seat }

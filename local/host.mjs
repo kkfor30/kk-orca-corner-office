@@ -101,7 +101,11 @@ const answers = {
     if(typeof value==='boolean')localStorage.setItem(storageKey('tide-show-performance'),String(value))
     return localStorage.getItem(storageKey('tide-show-performance'))==='true'
   },
-  'office.presence': () => 1,
+  'office.presence': ({state}) => {
+    covered=state==='hidden'
+    updatePolling()
+    return 1
+  },
   'office.open': ({ id }) => {
     const { link } = team.people.find((p) => p.id === id) ?? {}
     if (link) location.href = link
@@ -154,10 +158,9 @@ window.orca = {
   },
 }
 // 只在有人看着的时候问，切走就停，回来马上补一次。
-let requesting=false,resuming=false,lastSample=Date.now()
+let requesting=false,resuming=false,lastSample=Date.now(),covered=false,pollTimer
 async function ask() {
-  if(document.hidden)resuming=true
-  if (document.hidden||requesting) return
+  if (covered||document.hidden||requesting) return
   requesting=true
   const before = seen
   try {
@@ -176,7 +179,18 @@ async function ask() {
     seen = ''
   }finally{requesting=false}
 }
-setInterval(ask, EVERY)
-document.addEventListener('visibilitychange', ask)
+function updatePolling(){
+  if (covered || document.hidden) {
+    clearInterval(pollTimer)
+    pollTimer=undefined
+    resuming=true
+  } else if (!pollTimer) {
+    pollTimer=setInterval(ask, EVERY)
+    if(resuming)void ask()
+  }
+}
+updatePolling()
+document.addEventListener('visibilitychange', updatePolling)
+addEventListener('pagehide',()=>clearInterval(pollTimer))
 // 离开时原版会交还显存，用后退键回来要重新开始。
 addEventListener('pageshow', (e) => e.persisted && location.reload())

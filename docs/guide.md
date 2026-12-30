@@ -6,7 +6,7 @@ No bots yet? Choose **See a busy office** to meet eight sample teammates. The de
 
 ## Who’s busy? Who needs me?
 
-Check the speech bubbles and the boards on each floor. To see who handed work to whom, open the seating section in **Roster** and turn on **Show questions & handoffs**. This view uses the participants, time and status without reading the message text.
+Check the speech bubbles and floor boards. Turn on **Show questions & handoffs** in the seating section of **Roster** to see participants, timing and status from message headers. Two bots can meet face to face. Group and Run conversations with multiple speakers can gather around a table. Press **Esc** to dismiss the scene without interrupting the chat.
 
 Open **Review** at the top right and expand a teammate’s question. Pick an answer, add a note if you like, then press **Confirm**. Click the portrait or name to see the bot’s card first.
 
@@ -20,14 +20,21 @@ Choose **Perks → Gather** to call idle teammates to the lobby. The list shows 
 
 Gathering sends nothing. Assignments, review replies and bottles go to real chats. To see a handoff and a meeting without sending anything, choose **Teamwork** at the bottom left.
 
-## Change a bot or its helper figure
+## Continue a conversation at a desk
 
-- **For a bot**, click it and open **Outfit**. Use **Preview** to see the summoning move without starting a task, or [make your own](make-your-bot.md#english).
-- **For one bot**, click it and choose **Helper figures**, also available in **Outfit**. Set a team default under **Theme → Helper figures**. All 10 desk styles leave the summoned partner unchanged.
+In the desktop plugin, click a bot that accepts messages. Type a message and press the arrow or **Ctrl / ⌘ + Enter**. A wide panel previews replies. In a narrow panel, choose **Expand** to read the thread. An unread update at the bottom takes you back to the conversation. If a reply cannot be matched to your turn, open the original chat.
+
+## Choose separate looks for bots and workers
+
+- **Main Bot**. Right-click the bot or use the **⋯** menu at its desk, then choose **Outfit**. Pick from 39 Bay originals, Job roles and AI heroines or [make your own](make-your-bot.md#english). Previewing a signature move sends nothing.
+- **Worker**. Switch tabs in **Outfit** to match workers by engine or choose from 10 Model pets, 14 Bay pals and 10 Tokens. Workers take a nearby seat first. Their markers appear at handoff or when seats run out.
+- **Global default**. Set a default in **Theme → Worker**. A bot’s own override takes priority. Choose **Auto by engine** to match workers by engine, or **Use global default** to remove the override. Choose **Undo** to revert a change.
+
+Open **Figures** at the bottom left for the same two tabs. All 49 figures can preview a signature move, work, dispatch, review and celebration.
 
 <p align="center">
-  <img src="images/outfit-en.webp" width="306" alt="Outfit showing a bot, its partner, Preview and Make your own">
-  <img src="images/theme-en.webp" width="306" alt="Theme showing the holiday performance and helper figures">
+  <img src="images/outfit-en.webp" width="306" alt="Main Bot and Worker tabs in Outfit">
+  <img src="images/theme-en.webp" width="306" alt="Holiday and Worker settings in Theme">
 </p>
 
 ## Put on a show

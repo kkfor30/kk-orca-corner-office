@@ -1,4 +1,4 @@
-import {combine,offline,recentSample} from '../src/presence.mjs'
+import {combine,offline,recentSample,unknown} from '../src/presence.mjs'
 import { recentEvents } from './bay-events.mjs'
 export {combine} from '../src/presence.mjs'
 import {createHash} from 'node:crypto'
@@ -26,6 +26,7 @@ const RECENT = 45_000,
   STALE = 90_000
 
 export const orca = (env, ...args) => call([...args, '--environment', env])
+export const workingChat = Symbol('working chat')
 
 /** A long name can carry a role and a computer: "role · name · computer". Off unless the settings ask for it. */
 const parts = house.nameParts && { split: new RegExp(house.nameParts.split), drop: new RegExp(house.nameParts.drop) }
@@ -49,9 +50,12 @@ async function pending(env, bot, restricted, mark, permissions) {
   if (restricted) {
     // Read aggregate counts only. Never follow a private question or store its identifier.
     try {
-      const {counts} = await orca(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','1')
-      if (!Number.isInteger(counts?.needs_you)) return {n:0,askUnknown:true}
-      const result = {n:counts.needs_you, refs:[], restricted, withTargets, mark, at:Date.now()}
+      const {counts,items,nextCursor} = await orca(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','1')
+      const empty = counts && typeof counts === 'object' && !Array.isArray(counts) &&
+        !Object.hasOwn(counts,'needs_you') && Array.isArray(items) && !items.length && !nextCursor
+      const n = empty ? 0 : counts?.needs_you
+      if (!Number.isInteger(n) || n < 0) return {n:0,askUnknown:true}
+      const result = {n, refs:[], restricted, withTargets, mark, at:Date.now()}
       asked.set(key,result)
       return result
     } catch { return {n:0,askUnknown:true} }
@@ -92,9 +96,12 @@ export function completedTurn(rows, since) {
 }
 
 export async function read({ env, name: where, label, only }, bindings, permissions, hostCount=hosts.length) {
-  const [{ bots }, { worktrees }] = await Promise.all([
+  const [{ bots }, { worktrees,activityMissing }] = await Promise.all([
     orca(env, 'bot', 'list'),
-    orca(env, 'worktree', 'ps', '--limit', '500'),
+    orca(env, 'worktree', 'ps', '--limit', '500').catch(error=>{
+      if(error.why!=='slow')throw error
+      return {worktrees:[],activityMissing:true}
+    }),
   ])
   const restrictedBot = b => b && isPrivate(house,{...b,host:where})
   const mine = bots.filter((b) => (only ? only.test(b.name) : !b.server)),
@@ -183,6 +190,12 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           group: [role, hostCount > 1 && (house.nameParts ? where : label)].filter(Boolean).join(' · '),
           owner: '',
           busy: !b.paused && !!at,
+          // Desktop-only identity of the sole known working chat. This is a
+          // hint to re-read activity, never a substitute for a fresh roster.
+          ...(at && typeof at.orcaSessionId === 'string' && Number.isSafeInteger(at.stateStartedAt) &&
+              !rows.some(a=>a!==at && a.state==='working') && {
+            [workingChat]: { chat: at.orcaSessionId.replace(/^orca_session_id:/, ''), since: at.stateStartedAt },
+          }),
           idleSince, finished: completedTurn(rows, idleSince),
           asks: n + rows.filter(a => blocked(a,restricted ? null : b.id)).length,
           askUnknown,
@@ -190,7 +203,7 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           ...activity(at?.toolName, !b.paused && !!at, false),
           host: where,
           paused: !!b.paused,
-          ...(unsure.has(b.id) && { unknown: true }),
+          ...((activityMissing || unsure.has(b.id)) && { unknown: true }),
           ...(restricted && { private: true }),
           look: house.looks?.[name] ?? '',
           canOpen: true,
@@ -208,10 +221,12 @@ export async function read({ env, name: where, label, only }, bindings, permissi
 export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read){
   const last=sources.map(({name,env})=>cache.get(env)??{name,people:[],at:0,lost:false})
   let running,until=0
-  return async function team(force=false,onFirst){
-    if(!running && (force || Date.now()>until)){
-      const waitingFor=new Set(sources.map(h=>h.name))
+  return async function team(force=false,onFirst,recheck){
+    const due=force || Date.now()>until
+    if(!running && (due || sources.some(h=>recheck?.has(h.env)))){
+      const waitingFor=new Set(sources.filter(h=>due||recheck?.has(h.env)).map(h=>h.name))
       running=Promise.all(sources.map(async(host,i)=>{
+        if(!waitingFor.has(host.name))return
         try{
           const bindings=new Map(),waiting=[]
           last[i]={name:host.name,label:host.label,people:await load(host,bindings,waiting,sources.length),bindings,waiting,at:Date.now(),lost:false}
@@ -221,7 +236,7 @@ export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=
           if(recentSample(last[i].at)) return
           last[i].lost=true
           last[i].why=error.why
-          last[i].people=offline(last[i].people)
+          last[i].people=error.why==='slow' ? last[i].people.filter(p=>p.kind==='bot').map(unknown) : offline(last[i].people)
         } finally {
           cache.set(host.env,last[i])
           waitingFor.delete(host.name)
@@ -231,7 +246,7 @@ export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=
             onFirst({...combine(done),unknownHosts:[...waitingFor],pendingSources:true})
           }
         }
-      })).finally(()=>{until=Date.now()+FAST; running=null})
+      })).finally(()=>{if(due)until=Date.now()+FAST; running=null})
     }
     if(running)await running
     if(permissions)permissions.splice(0,permissions.length,...last.flatMap(h=>h.lost?[]:h.waiting??[]))

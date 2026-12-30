@@ -1,7 +1,9 @@
 // Who wears which figure. Three sources, strongest first: what somebody picked in the
 // wardrobe, what the settings name, and an allotment that stays the same from then on.
+import { pets, partners } from './tokens/catalog.mjs'
+import { styleOf } from './tokens/preferences.mjs'
 import { decks, house, named } from './house.mjs'
-import { hash, selectedSkin, figureWarnings } from './registry.mjs'
+import { engineKey, enginePets, hash, selectedSkin, figureWarnings } from './registry.mjs'
 
 let skills = {}, keyOf = new Map(), pool = []
 /** bot id → [figure, storey]. The host keeps a copy, so a restart changes nobody. */
@@ -12,7 +14,7 @@ export function learn(manifest, kept = {}) {
   keyOf = new Map(Object.entries(skills).map(([key, s]) => [s.lead, key]))
   // Figures come in tiers, pack by pack: the first pack is used up before the second.
   const tier = new Map((manifest.packs ?? []).map((p, i) => [p.id, i]))
-  pool = manifest.models.filter((m) => m.auto && keyOf.has(m.id)).map((m) => ({ id: m.id, tier: tier.get(m.pack) ?? 0 }))
+  pool = manifest.models.filter((m) => m.auto && m.collection !== 'buddy' && keyOf.has(m.id)).map((m) => ({ id: m.id, tier: tier.get(m.pack) ?? 0 }))
   memory.clear()
   for (const [id, v] of Object.entries(kept ?? {})) if (Array.isArray(v)) memory.set(id, [String(v[0] ?? ''), v[1] === 2 ? 2 : 1])
 }
@@ -79,9 +81,20 @@ export function familyOf(p, people, models) {
   const skill = resident && skills[identity(resident)]
   return (skill && models.find((m) => m.id === skill.lead)) ?? null
 }
-export function outfit(p, people, models) {
+export function outfit(p, people, models, tokens) {
+  if (p.kind === 'agent' && p.owner) {
+    const style = styleOf(tokens, p.owner)
+    if ((pets.has(style) || partners.has(style)) && selectedSkin(models, style)) return style
+  }
   if (p.skin && selectedSkin(models, p.skin)) return p.skin
   if(p.kind==='agent'){
+    const explicit = selectedSkin(models, p.look)
+    if (explicit) return explicit.id
+    const key = engineKey(p.agent)
+    if (enginePets.has(key)) {
+      const pet = models.find(m => m.agent === key) ?? selectedSkin(models, enginePets.get(key))
+      if (pet) return pet.id
+    }
     const owner=people.find(other=>other.kind==='bot'&&other.id===p.owner)
     const custom=selectedSkin(models,owner?.skin)
     if(custom?.personal && models.some(m=>m.id===custom.partner&&m.junior))return custom.partner

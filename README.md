@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.23.0 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
+  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.24.0 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ orca plugin update kkfor30.kk-corner-office         # 手动更新
 
 ## 直接在办公室和 Bot 交互
 
-只有亲手点「发出」或「就这么定」才会发消息到对应聊天框，飞信只读状态不读正文；点任意 Bot → **打开** 可直达原会话，随时可切无 3D **简洁视图**。
+点可对话的 Bot，在工位上看回信、接着问。右键打开成员菜单，可以换装、发漂流瓶或回到原会话。派活、发消息和回复待确认都由你主动提交。飞信只展示交接信息，不显示聊天正文。
 
 <table>
   <tr>
@@ -31,9 +31,9 @@ orca plugin update kkfor30.kk-corner-office         # 手动更新
       沿飞信看清 Bot 协作，把空闲成员叫到大厅「派一句话」直达聊天框。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="从成员菜单处理待确认事项，跟踪漂流瓶排队和回信"></a><br>
-      <strong>原地审批 &amp; 漂流瓶排队</strong><br>
-      工位弹出「待确认」点就这么定直接回传；忙着的 Bot 扔漂流瓶等回信。
+      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="展开工位对话，查看回复并继续提问"></a><br>
+      <strong>工位对话与原地审批</strong><br>
+      在工位继续聊，收起后也能看到未读提醒。点「待确认」即可处理问题。
     </td>
   </tr>
   <tr>
@@ -43,30 +43,30 @@ orca plugin update kkfor30.kk-corner-office         # 手动更新
       潜望镜秒找工位，收工点「庆功」看鲸跃金雨，还有海鸥外卖和起浪。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="搜索 49 款主角外观，给单个 Bot 选桌面助手小人"></a><br>
-      <strong>主角 + 单 Bot 助手小人换装</strong><br>
-      双页签搜索 49 款主角，或单独给某个 Bot 指定桌角干活的小 Worker。
+      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="换装面板可分别设置主 Bot 和子 Worker 的形象"></a><br>
+      <strong>主 Bot 和子 Worker 分开换装</strong><br>
+      主 Bot 可选 39 款内置形象。子 Worker 可以按引擎匹配，也能给单个 Bot 指定款式。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="在手办展台浏览六类模型，预览召唤动作，选 Bot 应用或撤销"></a><br>
-      <strong>六分类 3D 手办展台</strong><br>
-      360° 预览召唤技能，选定 Bot 一键应用造型，随时单步撤销。
+      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="手办展台中的招牌动作与四种工作状态"></a><br>
+      <strong>3D 手办展台</strong><br>
+      旋转手办，看招牌动作、工作中、派发、待确认和庆祝。选中喜欢的形象就能应用，也能撤销。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="在主题里重放圣诞雪橇，挑选 10 款助手小人，或切换无 3D 简洁视图"></a><br>
+      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="在主题里重放圣诞雪橇，或切换到简洁视图"></a><br>
       <strong>节日大戏 &amp; 无 3D 简洁视图</strong><br>
-      切昼夜、重放圣诞极光与春节龙灯、挑 10 款桌面小人，或关 3D 轻量审批。
+      切换昼夜，重放圣诞雪橇与春节龙灯，也可在简洁视图里处理待确认。
     </td>
   </tr>
 </table>
 
-## 49 款手办 + 10 款桌面小人
+## 39 款主 Bot 形象，24 款子 Worker 立牌
 
-<a href="assets/readme/cast-wall.webp"><img src="assets/readme/cast-wall.webp" width="100%" alt="49 款主角与 10 款桌面小人全家福"></a>
+<a href="assets/readme/cast-wall.webp"><img src="assets/readme/cast-wall.webp" width="100%" alt="39 款主 Bot 形象、10 款模型宠物与 10 款通用信物"></a>
 
-**15 位海洋原创 · 10 款主流模型萌宠 · 10 位模型萌娘 · 14 款带道具岗位**（换岗保留原有召唤搭档），搭配 **10 款桌面小人**（支持单 Bot 专属或全员默认）与 **15 位召唤搭档**。[查看完整图鉴 →](docs/figures.zh-CN.md)
+主 Bot 可以选 **海湾原创 15 款、岗位角色 14 款、模型萌娘 10 款**，也可以导入自己的形象。子 Worker 有 **模型宠物 10 款、海湾小搭档 14 款**，另有 10 款通用信物。工作时优先坐到旁边，满座或交接时才在桌角或交接台出现。[查看图鉴 →](docs/figures.zh-CN.md)
 
 ## 用内置 Skill 给 Bot DIY 形象
 

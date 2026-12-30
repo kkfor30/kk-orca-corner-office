@@ -1,3 +1,6 @@
+import { engineKey, enginePets } from '../registry.mjs'
+import { fixedStyles, defaultStyle } from './catalog.mjs'
+
 export const sockets = 6
 const priority = { ask: 0, failed: 1, busy: 2, done: 2 }
 const colors = ['#8cdfed', '#ea91bf', '#bbaff7', '#8bf2cb', '#f4e992', '#89b8ff', '#ffa1a9', '#c4e99b']
@@ -22,7 +25,9 @@ export function seats(rows) {
     const group = groups.get(row.owner)
     // Keep the owner's original place in time, but don't signal a return
     // while another one of their helpers is still working.
+    const mixed = group.style !== row.style
     if (group.tone === 'done' && row.tone === 'busy') Object.assign(group, row)
+    if (mixed) group.style = defaultStyle
     group.count++
   }
   const visible = [...groups.values()].slice(0, groups.size > sockets ? sockets - 1 : sockets)
@@ -51,7 +56,7 @@ export function ledger() {
           p.offline ||
           p.unknown ||
           p.paused ||
-          p.finished ||
+          (p.finished && !p.failed) ||
           !(p.asks || p.failed || p.busy)
         )
           continue
@@ -67,6 +72,7 @@ export function ledger() {
           owner: p.owner,
           sent: first,
           name: face?.display || p.name,
+          agent: p.agent,
           model: face?.model,
           tone: p.asks ? 'ask' : p.failed ? 'failed' : 'busy',
           activity: p.activity,
@@ -74,7 +80,7 @@ export function ledger() {
       }
       for (const id of sent.keys()) if (!ids.has(id)) sent.delete(id)
     },
-    rows(sure, landed, desks) {
+    rows(sure, landed, desks, seated = desks) {
       const badges = new Map(),
         taken = new Set()
       const bots = sure.filter((p) => owners.has(p.id)).sort((a, b) => a.id.localeCompare(b.id))
@@ -91,13 +97,18 @@ export function ledger() {
           style: bot.tokenStyle,
         })
       }
-      const rows = active.filter((r) => badges.has(r.owner))
-      const outstanding = new Set(rows.map((r) => r.id))
+      // A seated dispatch is still outstanding, even though it needs no standee.
+      const outstanding = new Set(active.map((r) => r.id))
+      const rows = active.filter((r) => badges.has(r.owner) && !seated.has(r.id))
       for (const s of landed)
         if (badges.has(s.owner) && !outstanding.has(s.id))
-          rows.push({ ...s, tone: 'done', sent: s.sent || s.at })
+          rows.push({ ...s, tone: s.failed ? 'failed' : 'done', sent: s.sent || s.at })
       rows.sort(rows.length > sockets ? urgent : byTime)
-      return rows.map((row) => ({ ...row, ...badges.get(row.owner) }))
+      return rows.map(row => {
+        const badge = badges.get(row.owner)
+        const style = fixedStyles.has(badge.style) ? badge.style : enginePets.get(engineKey(row.agent)) ?? defaultStyle
+        return { ...row, ...badge, style }
+      })
     },
     sent: (id) => sent.get(id),
   }

@@ -1054,7 +1054,7 @@
     ]
    },
    "actor": "Grok 娘 · 哥特双马尾",
-   "actorEn": "Grok · Gothic twins",
+   "actorEn": "Grok · Gothic pigtails",
    "stage": {
     "ink": "#464645",
     "rim": "#fcbc6a",
@@ -1190,7 +1190,7 @@
     ]
    },
    "actor": "GLM 娘 · 赛博清言娘",
-   "actorEn": "GLM · Cyber bull",
+   "actorEn": "GLM · Cyber muse",
    "stage": {
     "ink": "#1c3165",
     "rim": "#9288bb",
@@ -2008,7 +2008,7 @@
    "seat": "lily",
    "gait": "carry",
    "name": "运维",
-   "en": "Tender",
+   "en": "IT operations",
    "collection": "general",
    "file": "casts/roles/models/ops.gltf",
    "portrait": "casts/roles/portraits/ops.webp",
@@ -2364,14 +2364,14 @@
    "rig": "animal",
    "gait": "carry",
    "name": "Grok 娘 · 哥特双马尾",
-   "en": "Grok · Gothic twins",
+   "en": "Grok · Gothic pigtails",
    "collection": "moe",
    "file": "casts/moe/models/moe-grok.gltf",
    "portrait": "casts/moe/portraits/moe-grok.webp",
    "pack": "moe",
    "role": "moe-grok",
    "title": "Grok 娘 · 哥特双马尾",
-   "titleEn": "Grok · Gothic twins",
+   "titleEn": "Grok · Gothic pigtails",
    "auto": false,
    "desk": "camera",
    "seat": "lily",
@@ -2467,14 +2467,14 @@
    "rig": "animal",
    "gait": "carry",
    "name": "GLM 娘 · 赛博清言娘",
-   "en": "GLM · Cyber bull",
+   "en": "GLM · Cyber muse",
    "collection": "moe",
    "file": "casts/moe/models/moe-glm.gltf",
    "portrait": "casts/moe/portraits/moe-glm.webp",
    "pack": "moe",
    "role": "moe-glm",
    "title": "GLM 娘 · 赛博清言娘",
-   "titleEn": "GLM · Cyber bull",
+   "titleEn": "GLM · Cyber muse",
    "auto": false,
    "desk": "server",
    "seat": "lily",
@@ -2530,8 +2530,8 @@
   {
    "id": "buddies",
    "name": {
-    "zh": "通用伙伴",
-    "en": "Buddies"
+    "zh": "模型宠物",
+    "en": "Model pets"
    },
    "author": "kkfor30",
    "license": "MIT",
@@ -2540,8 +2540,8 @@
   {
    "id": "roles",
    "name": {
-    "zh": "通用岗位",
-    "en": "Specialists"
+    "zh": "岗位角色",
+    "en": "Job roles"
    },
    "author": "kkfor30",
    "license": "MIT",
@@ -2552,7 +2552,7 @@
    "id": "moe",
    "name": {
     "zh": "模型萌娘",
-    "en": "Moe"
+    "en": "AI heroines"
    },
    "author": "kkfor30",
    "license": "MIT",

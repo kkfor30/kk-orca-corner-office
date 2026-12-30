@@ -755,7 +755,7 @@ export function office(parent, plan, theme, stages) {
   }
   function swivel(i, yaw, shift=0) {
     const s = seats[i]
-    pose.makeRotationY(yaw+shift*.31).setPosition(s.x+shift, floorY + s.y, s.z)
+    pose.makeRotationY(yaw+shift*.31).setPosition((s.chairX ?? s.x)+shift, floorY + s.y, s.chairZ ?? s.z)
     const chairs=families[chairType[i]]
     angles[i]=yaw
     if(domes && chairType[i]===3){
@@ -820,6 +820,8 @@ export function office(parent, plan, theme, stages) {
     for (let k = 0; k < 4; k++)
       s.corners.push(...tip.fromBufferAttribute(at, k).applyMatrix4(s.m.matrixWorld))
     s.m.removeFromParent()
+    s.center = new T.Vector3().fromArray(s.corners).lerp(tip.fromArray(s.corners,9),.5)
+    s.radius = s.center.distanceTo(tip)
     corners.set(s.corners, i * 12)
   }
   wall.setAttribute('position', new T.BufferAttribute(corners, 3))
@@ -964,13 +966,21 @@ export function office(parent, plan, theme, stages) {
       }
     },
     /** Pop pictures up over the given desks and turn them to the viewer. */
-    peek(open, guests, camera, dt, time, calm) {
+    peek(open, guests, camera, dt, time, calm, quiet) {
       // The crew just selected its channels. A still frame may be the only one painted.
-      broadcast(new Set(screens.map((s) => s.channel)), time, calm ? 6 : 12)
+      // The wall is batched, so ordinary object culling cannot skip its canvas uploads.
+      const watched = new Set()
+      for (const [i, s] of screens.entries()) {
+        tip.copy(s.center).applyMatrix4(camera.matrixWorldInverse)
+        if (open.has(i) || s.pop?.visible ||
+          Math.abs(tip.x) <= camera.right + s.radius && Math.abs(tip.y) <= camera.top + s.radius)
+          watched.add(s.channel)
+      }
+      broadcast(watched, time, quiet ? 0 : calm ? 6 : 12)
       for (const [i, seat] of plan.desks.entries()) {
         const s = screens[i],
           want = open.has(i) && s.channel && s.channel !== 'off' ? 1 : 0
-        if (!s.pop && !want) continue
+        if (!want && !s.pop?.visible) continue
         if (!s.pop) {
           const pop = (s.pop = group(world, seat.x, floorY + seat.y + DESK + 1.75, seat.z))
           pop.position.x += Math.sin(seat.yaw) * 1.48

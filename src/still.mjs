@@ -28,6 +28,15 @@ function forget() {
 const housed = new WeakSet(),
   twins = new WeakMap(),
   ready = new WeakSet()
+// Material.clone omits shader hooks. Carry their preparation state with them,
+// or meet() will inject the retained-house depth uniforms a second time.
+export function cloneLiveMaterial(source) {
+  const copy = source.clone()
+  copy.onBeforeCompile = source.onBeforeCompile
+  copy.customProgramCacheKey = source.customProgramCacheKey
+  if (ready.has(source)) ready.add(copy)
+  return copy
+}
 /** Teach a material to hide behind the kept house. */
 function behind(m) {
   if (ready.has(m)) return m
@@ -35,8 +44,8 @@ function behind(m) {
   if (!m.depthTest) return m
   const before = m.onBeforeCompile,
     key = 'behind ' + m.customProgramCacheKey()
-  m.onBeforeCompile = (shader, renderer) => {
-    before.call(m, shader, renderer)
+  m.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer)
     Object.assign(shader.uniforms, { houseDeep: deep, houseOn: on, houseCrop: crop, houseRange: range })
     shader.fragmentShader = shader.fragmentShader.replace(
       'void main() {',
@@ -58,8 +67,11 @@ function behind(m) {
 }
 /** For whatever moves among people and should be shaded by them: chairs, laptops. */
 export function shared(material) {
-  const m = material.clone()
-  m.onBeforeCompile = (shader) => {
+  const m = cloneLiveMaterial(material)
+  const before = m.onBeforeCompile, key = 'living ' + m.customProgramCacheKey()
+  m.customProgramCacheKey = () => key
+  m.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer)
     Object.assign(shader.uniforms, { livingMap: living, livingOn: on })
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <shadowmap_pars_fragment>',
@@ -79,6 +91,7 @@ export function shared(material) {
 }
 
 export function layered(renderer, scene, camera, key) {
+  const pages = []
   const sheet = new T.PlaneGeometry(2, 2),
     flat = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }'
   function page(layer, uniforms, fragmentShader) {
@@ -97,6 +110,7 @@ export function layered(renderer, scene, camera, key) {
     m.renderOrder = -1000
     m.layers.mask = layer
     m.userData.page = true
+    pages.push(m)
     scene.add(m)
     return m.material.uniforms
   }
@@ -326,7 +340,15 @@ export function layered(renderer, scene, camera, key) {
     if (o.isMesh && !ready.has(o.material)) {
       if (housed.has(o.material)) {
         const m = o.material
-        if (!twins.has(m)) twins.set(m, behind(m.clone()))
+        if (!twins.has(m)) {
+          const twin = behind(cloneLiveMaterial(m))
+          twins.set(m, twin)
+          m.addEventListener('dispose', function forgetTwin() {
+            m.removeEventListener('dispose', forgetTwin)
+            twins.delete(m)
+            twin.dispose()
+          })
+        }
         o.material = twins.get(m)
       } else behind(o.material)
     }
@@ -412,8 +434,8 @@ export function layered(renderer, scene, camera, key) {
     },
     /** One frame. `calm` while the camera rests, `shadows` when people's are out of date.
      * `area` is the part of the picture, in pixels from the bottom left, they can reach. */
-    draw(calm, shadows, now = performance.now(), area = null, zooming = false) {
-      if (now > checked) {
+    draw(calm, shadows, now = performance.now(), area = null, zooming = false, singleFrame = false) {
+      if (singleFrame || now > checked) {
         checked = now + 400
         meet(scene)
       }
@@ -457,6 +479,15 @@ export function layered(renderer, scene, camera, key) {
       paint(LIVE | PICTURE, 'house')
     },
     release,
+    dispose() {
+      release()
+      for (const page of pages) {
+        page.removeFromParent()
+        page.material.dispose()
+      }
+      sheet.dispose()
+      depth.dispose()
+    },
     /** The graphics card lost its memory: both shadow maps and the kept picture start over. */
     renew() {
       drop()

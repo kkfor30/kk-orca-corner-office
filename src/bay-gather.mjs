@@ -1,3 +1,4 @@
+import { SPACE, exitOf } from './plan.mjs'
 import { shorten, house } from './house.mjs'
 import { tr } from './language.mjs'
 import * as T from '../assets/vendor/three.mjs'
@@ -338,6 +339,24 @@ export function placeTalkTag(candidates, tw, th, occupied, faces, w, h) {
   return best
 }
 
+// Keep a clear strip for both bodies and the space between them. Reserve
+// real stations through the director, so visitors and later pairs see them.
+export function huddleSlots({plan, navigation}, members, holders) {
+  const occupied = [...holders.keys(), ...plan.desks, ...plan.meeting]
+  const anchors = [plan.coffee[1], ...plan.views, ...(plan.briefing ?? []), plan.coffee[2]]
+  for (const anchor of anchors.filter(Boolean)) {
+    const {x, z, y, floor} = anchor
+    const clear = dx => !navigation.hit(x + dx, z, floor) &&
+      !occupied.some(s => s.floor === floor && Math.hypot(s.x - x - dx, s.z - z) < SPACE)
+    if (![-.93, -.46, 0, .46, .93].every(clear)) continue
+    const slots = [-1, 1].map(side => ({
+      kind: 'huddle', floor, y, x: x + side * .93, z, yaw: -side * Math.PI / 2,
+    }))
+    if (members[0].x > members[1].x) slots.reverse()
+    if (slots.every((slot,i) => navigation.route(exitOf(members[i].at),slot))) return slots
+  }
+}
+
 export function gathering(scene, canvas, drive, layers = null, request = () => {}) {
   const board = document.createElement('section')
   board.id = 'bay-board'
@@ -428,12 +447,13 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
   let demoLetter = null
 
   let incomingItems = []
+  let dismissedAt = 0
   let allMembers = new Map()
   let tracks = new Map()
   let locks = new Map() // actorId -> trackId
   const finishedAsks = new Map() // questionId -> wallMs
   const finishedOneshot = new Map() // replyId / handoffId -> wallMs
-  let stillTimer = 0
+  let stillTimer = 0, wakeAt = 0
   let lastT = 0
   let director = null
   let roster = []
@@ -518,13 +538,24 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     }
   }
 
+  function settleTrack(track, now) {
+    if (!['pair', 'pair_init', 'table', 'table_init', 'ask_walk', 'ask_talk',
+      'queued_ask', 'reply_walk', 'reply_note', 'handoff_fly'].includes(track.stage)) return
+    teardownTrack(track, now, true)
+    track.physical = false
+    if (track.item.kind === 'question') {
+      finishedAsks.set(track.id, Date.now())
+      track.stage = 'wait'
+    } else track.stage = 'static_' + track.item.kind
+  }
+
   function teardownTrack(track, now, immediate = false, retained = null) {
     unlockTrack(track)
     if (track.envelope) {
       releaseEnvelope(track.envelope)
       track.envelope = null
     }
-    if (track.stage === 'table') {
+    if (track.stage === 'table' || track.stage === 'pair') {
       for (const a of track.members ?? []) {
         clearActorTalk(a)
         if (track.physical && !retained?.has(a)) sendBack(a, now, immediate)
@@ -544,11 +575,6 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       clearActorTalk(from)
       clearActorTalk(to)
       if (from) sendBack(from, now, immediate)
-    } else if (track.stage === 'pair') {
-      const from = roster.find((a) => a.p.id === track.item.from)
-      const to = roster.find((a) => a.p.id === track.item.to)
-      clearActorTalk(from)
-      clearActorTalk(to)
     }
   }
 
@@ -671,6 +697,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
   board.querySelector('.dismiss').onclick = () => stop(true)
   const escape = (e) => {
     if (e.key === 'Escape' && example) stop(true)
+    else if (e.key === 'Escape' && tracks.size && !document.querySelector('dialog[open]')) dismissLive()
   }
   window.addEventListener('keydown', escape)
 
@@ -742,15 +769,23 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     })
   }
 
+  function dismissLive() {
+    dismissedAt = Date.now()
+    clearAllLive(false)
+    request()
+  }
+
   function reconcileLive(now, cameraYaw) {
     const wallNow = Date.now()
     pruneHistory(wallNow)
 
     const byId = new Map(roster.map((a) => [a.p.id, a]))
     const desired = new Map()
+    const claimed = new Set()
 
     for (const item of incomingItems) {
       if (!item || !item.id || !item.kind) continue
+      if (item.at <= dismissedAt) continue
       const ageMs = wallNow - item.at
       if (!Number.isFinite(ageMs) || ageMs < -5000) continue
       if (item.kind === 'question' && ageMs > TALK_WINDOWS.questionMs) continue
@@ -761,8 +796,12 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
 
       const visibleActors = item.ids.map((id) => byId.get(id)).filter(online)
       if (!visibleActors.length) continue
-      if (item.kind === 'table' && visibleActors.length < 3) continue
-      if (item.kind === 'pair' && visibleActors.length < 2) continue
+      if (item.kind === 'table' || item.kind === 'pair') {
+        const minimum = item.kind === 'table' && !item.room ? 3 : 2
+        if (visibleActors.length < minimum ||
+            visibleActors.some(a => a.p.asks || a.p.askUnknown || claimed.has(a.p.id))) continue
+        for (const a of visibleActors) claimed.add(a.p.id)
+      }
       desired.set(item.id, item)
     }
 
@@ -775,17 +814,10 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       }
       const nextItem = desired.get(id)
       track.item = nextItem
-      // If static mode was turned on, settle any active motion cleanly into markers.
-      if (view.still && ['ask_walk', 'ask_talk', 'queued_ask', 'reply_walk', 'reply_note', 'handoff_fly'].includes(track.stage)) {
-        teardownTrack(track, now, true)
-        if (nextItem.kind === 'question') {
-          finishedAsks.set(id, wallNow)
-          track.stage = 'wait'
-        } else if (nextItem.kind === 'reply') {
-          track.stage = 'static_reply'
-        } else if (nextItem.kind === 'handoff') {
-          track.stage = 'static_handoff'
-        }
+      if (view.still) settleTrack(track, now)
+      else if (track.stage === 'static_pair' || track.stage === 'static_table') {
+        track.stage = nextItem.kind + '_init'
+        track.retryAt = 0
       }
     }
 
@@ -831,7 +863,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     for (const track of tracks.values()) {
       if (track.stage !== 'table_init') continue
       const members = track.item.ids.slice(0, 6).map((id) => byId.get(id)).filter(online)
-      if (members.length < 3) continue
+      if (members.length < (track.item.room ? 2 : 3)) continue
       if (members.some((a) => locks.has(a.p.id))) continue
       track.stage = 'table'
       track.start = now
@@ -938,18 +970,27 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
 
     // 7. Initialize pure chat pairs.
     for (const track of tracks.values()) {
-      if (track.stage !== 'pair_init') continue
+      if (track.stage !== 'pair_init' || now < track.retryAt) continue
       const from = byId.get(track.item.from)
       const to = byId.get(track.item.to)
       if (!canLock(from) || !canLock(to)) continue
-      locks.set(from.p.id, track.id)
-      locks.set(to.p.id, track.id)
-      track.stage = 'pair'
-      track.start = now
-      from.conversation = { kind: 'pair', example: false, peer: to, gathered: true, speak: track.item.speaker === from.p.id }
-      to.conversation = { kind: 'pair', example: false, peer: from, gathered: true, speak: track.item.speaker === to.p.id }
-      from.pin.dataset.discussion = 'pair'
-      to.pin.dataset.discussion = 'pair'
+      const members = [from, to]
+      const slots = huddleSlots(view, members, director.holders)
+      if (!slots) { track.retryAt = now + 1; continue }
+      if (!director.send(from, slots[0], false)) continue
+      if (!director.send(to, slots[1], false)) {
+        sendBack(from, now)
+        continue
+      }
+      Object.assign(track, { members, assignment: slots, physical: true, stage: 'pair', start: now })
+      for (const a of members) {
+        locks.set(a.p.id, track.id)
+        a.partner = null
+        a.until = 0
+        a.duty = false
+        a.conversation = { kind: 'pair', example: false, gathered: false }
+        a.pin.dataset.discussion = 'pair'
+      }
     }
 
     // 8. Clear per-frame ephemeral cues before ticking tracks.
@@ -1091,7 +1132,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
         }
       } else if (track.stage === 'table') {
         const members = track.item.ids.slice(0, 6).map((mid) => byId.get(mid)).filter(online)
-        if (members.length < 3) {
+        if (members.length < (track.item.room ? 2 : 3)) {
           teardownTrack(track, now, view.still)
           tracks.delete(id)
           continue
@@ -1112,6 +1153,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
             (a, i) => a.at === track.assignment[i] && a.phase === 'settled' && !a.next,
           )
         }
+        settleDiscussion(track, track.opened || !track.physical, now)
         const cur = track.members.findIndex((a) => a.p.id === track.item.speaker)
         track.members.forEach((a, i) => {
           const v = a.conversation
@@ -1128,11 +1170,18 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
           tracks.delete(id)
           continue
         }
-        const speaker = track.item.speaker
-        from.conversation = { kind: 'pair', example: false, peer: to, gathered: true, speak: speaker === from.p.id }
-        to.conversation = { kind: 'pair', example: false, peer: from, gathered: true, speak: speaker === to.p.id }
-        from.pin.dataset.speaker = speaker === from.p.id ? 'yes' : 'no'
-        to.pin.dataset.speaker = speaker === to.p.id ? 'yes' : 'no'
+        const gathered = track.members.every((a,i) =>
+          a.at === track.assignment[i] && a.phase === 'settled' && !a.next)
+        settleDiscussion(track, gathered, now)
+        track.members.forEach((a,i) => {
+          const speak = gathered && track.item.speaker === a.p.id
+          const cue = a.conversation
+          cue.peer = track.members[1-i]
+          cue.gathered = gathered
+          cue.speak = speak
+          const active = speak ? 'yes' : 'no'
+          if (a.pin.dataset.speaker !== active) a.pin.dataset.speaker = active
+        })
       }
     }
 
@@ -1173,10 +1222,20 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     if (canvas.dataset.talks !== countStr) canvas.dataset.talks = countStr
   }
 
+  // Leave time for the last turn of a chair and a change of speaker. Keep
+  // the reservations after motion stops, until the next header or expiry.
+  function settleDiscussion(track, gathered, now) {
+    if (!gathered) track.restAt = 0
+    else if (!track.restAt || track.lastAt !== track.item.at) track.restAt = now + 1.25
+    track.lastAt = track.item.at
+  }
+
   function scheduleStillTimer(wallNow) {
-    clearTimeout(stillTimer)
-    stillTimer = 0
-    if (!view?.still || !tracks.size) return
+    if (!tracks.size || isAnimating(true)) {
+      if (stillTimer) clearTimeout(stillTimer)
+      stillTimer = 0
+      return
+    }
     let soonest = Infinity
     for (const tr of tracks.values()) {
       const it = tr.item
@@ -1185,8 +1244,10 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       else if (it.kind === 'question') soonest = Math.min(soonest, it.at + TALK_WINDOWS.questionMs)
       else soonest = Math.min(soonest, it.at + WINDOWS.idleMs)
     }
-    if (!Number.isFinite(soonest)) return
-    const delay = Math.max(50, Math.min(60_000, soonest - wallNow + 40))
+    if (!Number.isFinite(soonest) || stillTimer && wakeAt === soonest) return
+    clearTimeout(stillTimer)
+    wakeAt = soonest
+    const delay = Math.max(50, soonest - wallNow + 40)
     stillTimer = setTimeout(() => {
       stillTimer = 0
       request()
@@ -1422,7 +1483,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     }
   }
 
-  function isAnimating() {
+  function isAnimating(motionOnly = false) {
     if (example) return true
     if (view?.still) return false
     for (const tr of tracks.values()) {
@@ -1432,8 +1493,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
         tr.stage === 'reply_walk' ||
         tr.stage === 'reply_note' ||
         tr.stage === 'handoff_fly' ||
-        tr.stage === 'table' ||
-        tr.stage === 'pair' ||
+        ((tr.stage === 'table' || tr.stage === 'pair') && (!motionOnly || !tr.restAt || lastT < tr.restAt)) ||
         tr.returning
       ) {
         return true
@@ -1469,6 +1529,10 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
             a.riding = false
             if (a.conversation) a.conversation.gathered = true
           })
+        } else if (tr.stage === 'pair') {
+          unlockTrack(tr)
+          tr.members.forEach(clearActorTalk)
+          tracks.delete(tr.id)
         } else if (tr.slot) {
           // Clear desk-side slot from old layout; next update() assigns a fresh one on the new plan.
           tr.slot = null
@@ -1493,6 +1557,9 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     get active() {
       return isAnimating()
     },
+    get moving() {
+      return isAnimating(true)
+    },
     get hasLive() {
       return tracks.size > 0
     },
@@ -1511,6 +1578,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
         at: tr.item.at,
       }))
     },
+    dismissLive,
     feed(items, members = []) {
       incomingItems = Array.isArray(items) ? items : []
       allMembers = new Map(members.map((p) => [p.id, p]))
@@ -1518,14 +1586,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     settleStatic() {
       clearTimeout(stillTimer)
       stillTimer = 0
-      for (const tr of tracks.values()) {
-        if (['ask_walk', 'ask_talk', 'queued_ask', 'reply_walk', 'reply_note', 'handoff_fly'].includes(tr.stage)) {
-          teardownTrack(tr, lastT, true)
-          if (tr.item.kind === 'question') tr.stage = 'wait'
-          else if (tr.item.kind === 'reply') tr.stage = 'static_reply'
-          else if (tr.item.kind === 'handoff') tr.stage = 'static_handoff'
-        }
-      }
+      for (const tr of tracks.values()) settleTrack(tr, lastT)
     },
     reset() {
       if (example) stop(true)

@@ -21,9 +21,9 @@ test('specialist wardrobe preserves the paired cast and skin IDs', () => {
   for (const [id, skill] of Object.entries(previous.skills)) assert.deepEqual(m.skills[id], skill)
   assert.deepEqual(m.models.filter(x => x.auto), previous.models.filter(x => x.auto))
   assert.deepEqual(members, skinGroups(previous).members)
-  assert.equal(members.length, 25)
+  assert.equal(members.length, 15)
   assert.equal(roles.length, 14)
-  assert.equal(new Set([...members, ...roles, ...moe].map(x => x.id)).size, 49)
+  assert.equal(new Set([...members, ...roles, ...moe].map(x => x.id)).size, 39)
   assert.equal(selectedSkin(m.models, 'speaker').id, 'planner')
   for (const look of [...roles, ...moe]) {
     assert.ok(!look.junior && !look.auto)

@@ -15,7 +15,7 @@ export const own = existsSync(extra) ? createRequire(import.meta.url)(fileURLToP
 const plugin = {
   id: pluginId,
   name,
-  description: '在海湾 3D 办公室看 Bot 进度、原地审批。用老板道具集合开会，发漂流瓶，逛手办展台，看节日大戏。49 款原创动物、主流模型萌宠、二次元萌娘与岗位造型，10 款桌面小人。支持双层分机和无 3D 轻量视图。 Track Orca bots across two floors and PCs. Review, gather, send bottles and try perks. Pick from 49 looks and 10 desk helpers. Enjoy the 3D gallery, holiday shows or 2D view.',
+  description: '在海湾 3D 办公室看 Bot 进度、原地审批、在工位连续对话。给主 Bot 换装，为子 Worker 选形象，预览 49 款手办的招牌动作。支持跨设备分层和简洁视图。 Track your Orca team across two floors. Chat at a desk, review requests and follow handoffs. Dress your bots, match workers by engine and preview 49 figures. Includes a 2D view.',
   author,
   panel: pluginId,
   editor: pluginId + '-wide',
@@ -25,11 +25,11 @@ const plugin = {
   screenshots: {
     cover: '夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项。 Track bots and pending reviews on two computers, one floor each, at sunset.',
     'gather-teamwork': '跟着飞信看跨层交接，在大厅集合点名，派一句话。 Follow a handoff between floors, gather idle bots in the lobby and send a task.',
-    'member-bottle': '从成员菜单处理待确认事项，跟踪漂流瓶排队和回信。 Review requests from the bot menu and track queued bottles and replies.',
+    'member-bottle': '展开工位对话，查看回复并继续提问。 Expand a desk conversation to read replies and ask a follow-up.',
     'boss-perks': '打开六款老板道具，点「庆功」看鲸跃出海、金雨落下。 Explore six perks and celebrate with a breaching whale and a shower of gold.',
-    'outfit-workers': '搜索 49 款主角外观，给单个 Bot 选桌面助手小人。 Search 49 outfits and choose a desk helper for an individual bot.',
-    'showcase-stand': '在手办展台浏览六类模型，预览召唤动作，选 Bot 应用或撤销。 Browse six categories in the 3D gallery, preview a summon, apply a look or undo it.',
-    'festival-theme': '在主题里重放圣诞雪橇，挑选 10 款助手小人，或切换无 3D 简洁视图。 Replay the sleigh ride, pick one of 10 desk helpers or switch to 2D.',
+    'outfit-workers': '给主 Bot 换装，单独设置子 Worker 的形象。 Dress the main bot and choose a separate look for its workers.',
+    'showcase-stand': '在手办展台旋转查看角色，预览招牌动作和四种工作状态。 Rotate a figure and preview its signature move and four work states.',
+    'festival-theme': '在主题里切换节日，重放圣诞雪橇，或切换到简洁视图。 Choose a holiday, replay the sleigh ride or switch to Simple view.',
   },
 }
 export const DEFAULTS = {

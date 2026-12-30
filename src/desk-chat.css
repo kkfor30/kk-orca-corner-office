@@ -1,0 +1,89 @@
+/* A single DOM conversation changes shape with the viewport. Its anchor uses
+   the scene's projected bounds, with no layout queries in the draw loop. */
+.desk-chat:not([hidden]){
+  --desk-paper:#fffaf1;--desk-reply:#f0e8db;--desk-field:#fffdfa;
+  position:fixed;z-index:11;display:flex;flex-direction:column;gap:8px;
+  left:var(--desk-x,auto);right:auto;top:var(--desk-y,62px);bottom:auto;
+  width:min(350px,calc(100vw - 24px));min-width:0;padding:12px;
+  background:var(--desk-paper);color:var(--ink);border:1px solid var(--edge);
+  border-radius:17px;box-shadow:0 10px 34px #102f4546;
+}
+body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--desk-field:#20262c}
+.desk-chat[data-arrow]:not([data-arrow=''])::after{
+  position:absolute;width:10px;height:10px;content:'';background:var(--desk-paper);
+  border-right:1px solid var(--edge);border-bottom:1px solid var(--edge);pointer-events:none;
+}
+.desk-chat[data-arrow=down]::after{bottom:-6px;left:var(--desk-tail);transform:translateX(-50%) rotate(45deg)}
+.desk-chat[data-arrow=up]::after{top:-6px;left:var(--desk-tail);transform:translateX(-50%) rotate(225deg)}
+.desk-chat[data-arrow=left]::after{left:-6px;top:var(--desk-tail);transform:translateY(-50%) rotate(135deg)}
+.desk-chat[data-arrow=right]::after{right:-6px;top:var(--desk-tail);transform:translateY(-50%) rotate(315deg)}
+.desk-chat :is([hidden],.desk-chat-history){display:none}
+.desk-chat[data-expanded]{left:auto;right:14px;top:66px;bottom:62px;width:min(420px,42vw);padding:14px}
+.desk-chat[data-expanded]::after,.desk-chat[data-expanded] .desk-chat-summary{display:none}
+.desk-chat[data-expanded] .desk-chat-history{
+  display:flex;flex-direction:column;flex:1;gap:8px;min-height:0;overflow:auto;
+  overscroll-behavior:contain;margin:0;padding:8px 3px;list-style:none;scrollbar-width:thin;
+}
+.desk-chat-head,.desk-chat-tools,.desk-chat-status,.desk-chat-form{
+  display:flex;align-items:center;gap:7px;min-width:0;
+}
+.desk-chat-head{padding-bottom:5px}
+.desk-chat[data-expanded] .desk-chat-head{border-bottom:1px solid var(--edge);padding-bottom:9px}
+.desk-chat-head strong{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}
+.desk-chat-avatar:empty{display:none}
+.desk-chat-avatar img{display:block;width:28px;height:28px;border-radius:50%;object-fit:cover}
+.desk-chat-tools{gap:4px;margin-left:auto}
+.desk-chat-tools button,.desk-chat-action{
+  padding:4px 6px;color:var(--teal);border-radius:7px;font-size:11px;font-weight:650;
+}
+.desk-chat-tools .desk-chat-icon{font-size:17px;line-height:1}
+.desk-chat .desk-chat-original .open-why{max-width:92px;font-size:10px;line-height:1.2;margin:0}
+.desk-chat-tools button:hover,.desk-chat-action:hover{background:var(--soft)}
+.desk-chat button:focus-visible,.desk-chat textarea:focus-visible,.desk-chat-history:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.desk-chat-summary,.desk-chat-message{
+  white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;
+  margin:0;background:var(--desk-reply);border-radius:11px;padding:8px 10px;user-select:text;
+}
+.desk-chat-summary span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.desk-chat-history li{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.desk-chat-message{max-width:100%}
+.desk-chat-message.from-user{align-self:flex-end;background:#c4efdd;color:#123c3d;max-width:90%}
+.desk-chat :is(.desk-chat-status,.desk-chat-error){margin:0;font-size:11px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+.desk-chat-status{justify-content:space-between;color:var(--text)}
+.desk-chat-error{color:var(--ink)}
+.desk-chat-form{border:1px solid var(--edge);border-radius:12px;padding:5px;background:var(--desk-field);align-items:flex-end}
+.desk-chat-form textarea{
+  flex:1;min-width:0;padding:5px 7px;
+  border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;
+  field-sizing:content;resize:none;overflow-y:auto;line-height:1.4;
+  min-height:calc(1lh + 10px);max-height:min(calc(4lh + 10px),19dvh);
+}
+.desk-chat-form textarea:focus{outline-offset:0}
+.desk-chat-form .desk-chat-send{
+  width:32px;height:32px;flex:0 0 32px;background:#14756c;color:white;
+  border-radius:50%;font-size:19px;line-height:1;font-weight:750;
+}
+.desk-chat-send:disabled{opacity:.45}
+.pin[data-desk-selected] .face::after{
+  position:absolute;bottom:-6px;left:50%;width:calc(100% + 12px);height:clamp(10px,15%,21px);
+  transform:translateX(-50%);content:'';pointer-events:none;
+  border:2px solid #73dfc3;border-top-color:transparent;border-radius:50%;
+}
+.pin[data-desk-selected] .name{outline:1px solid #73dfc3;outline-offset:2px}
+body:is(.on-plinth,:has(main.loading,#confirm[open],#roll[open])) .desk-chat{visibility:hidden;pointer-events:none}
+@media(max-width:950px){
+  body:has(.bottle-dock:not([hidden])) .desk-chat[data-expanded]{bottom:calc(102px + env(safe-area-inset-bottom))}
+}
+@media(max-width:760px){
+  body:has(.bottle-dock:not([hidden])) .desk-chat:not([hidden]){bottom:calc(102px + env(safe-area-inset-bottom))}
+  .desk-chat:not([hidden]){
+    top:auto;left:9px;right:9px;bottom:calc(71px + env(safe-area-inset-bottom));
+    width:auto;padding:9px 10px;border-radius:14px;
+  }
+  .desk-chat[data-expanded]{height:min(52dvh,400px)}
+  .desk-chat[data-expanded] textarea{
+    max-height:min(calc(4lh + 10px),max(calc(1lh + 10px),calc(52dvh - 148px)));
+  }
+  .desk-chat:not([data-expanded]) .desk-chat-summary,.desk-chat::after{display:none}
+  .desk-chat-original .open-why{max-width:75px}
+}

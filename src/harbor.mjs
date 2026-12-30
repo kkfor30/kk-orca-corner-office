@@ -409,6 +409,7 @@ export function harbor(still, world, plan, theme, own) {
     ],
     setBusy: bayEnv.setBusy,
     tide: bayEnv.tide,
+    get transitioning() { return bayEnv.transitioning },
     get sea() {
       return bayEnv.sea
     },

@@ -6,15 +6,32 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { compose, packs } from '../local/casts.mjs'
 import { publicHouse, root, settle, unpairedSettings } from '../local/house.mjs'
+import { headerSQL } from '../local/headers.mjs'
 import { readHeaders, SQL } from '../local/bay-mail.mjs'
 import { house, settle as open } from '../src/house.mjs'
 import { deckOf, identity, learn, memory } from '../src/identity.mjs'
+import { tally } from '../src/presence.mjs'
 import { arrive } from '../src/roster.mjs'
 import { skinGroups, selectedSkin } from '../src/registry.mjs'
 import { vacant, visitors } from '../src/welcome.mjs'
 
 const plain = settle(), manifest = compose(root, { ...plain, casts: ['wild', 'makers', 'buddies'] })
 const team = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ id: 'bot-' + i, kind: 'bot', name: 'Bot ' + i, host: 'local', skin: '', ...more }))
+test('activity and approvals remain independent by computer',()=>{
+  const people=[...team(1,{busy:true,askUnknown:true}),{host:'local',unknown:true},{host:'remote',asks:2}]
+  const all=tally(people,{people})
+  assert.equal(all.busyCount,1)
+  assert.equal(all.askCount,2)
+  assert.deepEqual(all.uncertain,['local'])
+  assert.deepEqual(all.missing,[])
+  assert.equal(tally(people,{people},'local').askCount,'—')
+  assert.deepEqual(tally(people,{people},'remote').uncertain,[])
+  const slow=tally(people,{people,lost:['remote'],why:['slow']})
+  assert.deepEqual(slow.retrying,['remote'])
+  assert.equal(slow.busyCount,1)
+  assert.equal(slow.askCount,'—')
+  assert.deepEqual(tally(people,{people,lost:['remote'],why:['closed']}).retrying,[])
+})
 /** A page that opens: settings, figures and what the host remembered. */
 function start(raw = {}, kept = {}) {
   Object.assign(house, { computers: [], members: [], fixedRoles: false }, publicHouse(settle(raw)))
@@ -31,7 +48,7 @@ test('the public packs load without a remark', () => {
   const available = manifest.models.filter(m=>m.auto).map(m=>m.id)
   assert.equal(available.length, 25)
   const shelf = Object.values(skinGroups(manifest)).flat().map(m=>m.id)
-  assert.deepEqual(shelf.sort(),available.sort())
+  assert.deepEqual(shelf.sort(),manifest.models.filter(m=>m.auto&&m.collection!=='buddy').map(m=>m.id).sort())
   for(const m of manifest.models.filter(m=>m.junior)) assert.equal(selectedSkin(manifest.models,m.id),m)
 })
 test('preview is only offered for a confirmed empty roster, never on connection loss', () => {
@@ -63,13 +80,13 @@ test('no settings file, and a broken one, still give a working office', () => {
   assert.equal(bad.computers.length, 1)
   assert.ok(bad.warnings.length >= 3)
 })
-for (const n of [0, 1, 7, 13, 20, 24, 25, 26]) test(`${n} bots: use all available figures before sharing, storeys even`, () => {
+for (const n of [0, 1, 7, 13, 15, 16, 24, 26]) test(`${n} bots: use all available figures before sharing, storeys even`, () => {
   start()
   const people = team(n)
   arrive(people)
   const worn = figures(people)
   assert.ok(worn.every(Boolean))
-  assert.equal(new Set(worn).size, Math.min(n, 25))
+  assert.equal(new Set(worn).size, Math.min(n, 15))
   const up = people.filter((p) => p.host === '2F').length
   assert.ok(Math.abs(n - 2 * up) <= 1)
 })
@@ -79,8 +96,8 @@ test('more bots than figures: shared evenly', () => {
   arrive(people)
   const count = {}
   for (const f of figures(people)) count[f] = (count[f] ?? 0) + 1
-  assert.equal(Object.keys(count).length, 25)
-  assert.ok(Math.max(...Object.values(count)) <= 3)
+  assert.equal(Object.keys(count).length, 15)
+  assert.ok(Math.max(...Object.values(count)) <= 4)
 })
 test('somebody new, somebody gone and a restart change nobody else', () => {
   start()
@@ -134,7 +151,7 @@ test('the page setup omits environment names', () => {
   assert.ok(!JSON.stringify(page).includes('secret'))
 })
 test('message headers: no text column is ever asked for', () => {
-  assert.ok(!/\b(subject|body|payload|spec|prompt)\b/i.test(Object.values(SQL).join(' ')))
+  assert.ok(!/\b(subject|body|payload|spec|prompt|task_title)\b/i.test([...Object.values(SQL), ...Object.values(headerSQL)].join(' ')))
   assert.deepEqual(readHeaders({ bots: [] }, { file: join(root, 'no-such.db') }).events, [])
 })
 test('the page asks nobody but its own server', () => {

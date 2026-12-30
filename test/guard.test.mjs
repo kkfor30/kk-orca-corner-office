@@ -243,6 +243,40 @@ test('an unreadable configuration cannot turn off a private member restriction',
   }
   settings()
 })
+test('a slow activity poll keeps the roster without reporting idle or offline',async()=>{
+  settings()
+  orca([{id:'pine',name:'Pine',agent:'codex'}],[])
+  put(join(desk,'worktree'), 'console.log(JSON.stringify({ok:false,error:{code:"timeout"}})); process.exitCode=1')
+  const result=await run(`
+    const {read}=await at('local/team.mjs'), {tally}=await at('src/presence.mjs')
+    const people=await read({name:'local',env:'local'},new Map(),[])
+    done({names:people.map(p=>p.name),stats:tally(people,{people})})`)
+  assert.deepEqual(result.names,['Pine'])
+  assert.deepEqual(result.stats.activity,['local'])
+  assert.equal(result.stats.busyCount,'—')
+  assert.equal(result.stats.noData,false)
+})
+test('private counts distinguish an empty final page from an incomplete response', async () => {
+  const pages = [
+    {counts:{done:3},items:[]}, {counts:{},items:[]}, {counts:{needs_you:0}}, {counts:{needs_you:2}},
+    {items:[]}, {counts:{},items:[{}]}, {counts:{},items:[],nextCursor:'more'},
+    ...[null,-1,1.5,'0'].map(needs_you=>({counts:{needs_you},items:[]})),
+    {counts:[],items:[]}, {counts:{}},
+  ]
+  const bots = pages.map((_,i)=>({id:String(i),name:'Member '+i,agent:'codex'}))
+  settings({privateMembers:bots.map(({id})=>({id,computer:'local'}))})
+  orca(bots,[])
+  put(join(desk,'bot'), `
+    const args=process.argv, pages=${JSON.stringify(pages)}
+    const page=pages[args[args.indexOf('--bot')+1]]
+    if(args[2]==='item' && args[args.indexOf('--limit')+1]!=='1')process.exit(1)
+    console.log(JSON.stringify({ok:true,result:args[2]==='item'?page:{bots:${JSON.stringify(bots)}}}))`)
+  const result=await run(`
+    const {read,reminderRefs}=await at('local/team.mjs')
+    const rows=await read({name:'local',env:'local'},new Map(),[])
+    done(rows.map(p=>[p.askUnknown?null:p.asks,reminderRefs('local',p.id)??[]]))`)
+  assert.deepEqual(result,pages.map((_,i)=>[[0,0,0,2][i]??null,[]]))
+})
 test('a private bot and its helper expose counts but no tool handles, item details or reassignment targets', async () => {
   settings({privateMembers:[{id:'pine',computer:'local'}]})
   const blocked = {state:'blocked',address:'mock-only',stateStartedAt:1}

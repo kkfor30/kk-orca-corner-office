@@ -9,7 +9,7 @@ const loopback = '127.0.0.1'
 const token = () => randomBytes(32).toString('base64url')
 const actions = new Set(('get house outfits figurePart seating remember presence perf readout power take theme skin scene lang layout tokens '+
   'questions answer schedule withdraw actionStatus imageCount comment history picture chat open '+
-  'bottles bottleRead bottleOpen bottleSend roll assign').split(' '))
+  'bottles bottleRead bottleContext bottleOpen bottleSend roll assign').split(' '))
 const types = {'.css':'text/css', '.mjs':'text/javascript', '.js':'text/javascript', '.webp':'image/webp',
   '.svg':'image/svg+xml', '.json':'application/json', '.gltf':'model/gltf+json', '.glb':'model/gltf-binary', '.wasm':'application/wasm'}
 const store = 'browser-clients'

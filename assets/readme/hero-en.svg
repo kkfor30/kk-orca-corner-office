@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="350" viewBox="0 0 1200 350" role="img" aria-labelledby="title desc">
   <title id="title">Corner Office</title>
-  <desc id="desc">A 3D office for your Orca bot team · Track progress · Review requests · Send tasks · 49 looks · 10 helpers · DIY Skill</desc>
+  <desc id="desc">A 3D office for your Orca bot team · Track progress · Review requests · Send tasks · 39 bot looks · 24 standees · DIY Skill</desc>
   <defs>
     <clipPath id="bay"><rect width="1200" height="350" rx="28"/></clipPath>
     <g id="floor">
@@ -43,12 +43,12 @@
     <g id="title-block" fill="#0F4C5C" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Arial, Microsoft YaHei, PingFang SC, sans-serif">
       <rect x="52" y="27" width="578" height="48" rx="24" fill="#0F4C5C"/>
       <circle cx="78" cy="51" r="8" fill="#E88D4F"/>
-      <text x="99" y="60" font-size="27" font-weight="700" fill="#FBF8F1">Orca Community Plugins · v1.23.0 · MIT</text>
+      <text x="99" y="60" font-size="27" font-weight="700" fill="#FBF8F1">Orca Community Plugins · v1.24.0 · MIT</text>
       <text x="48" y="164" font-size="96" font-weight="800" letter-spacing="-4">Corner Office</text>
       <text x="54" y="218" font-size="36" font-weight="600">A 3D office for your Orca bot team</text>
       <text x="54" y="265" font-size="29" font-weight="600">Track progress · Review requests · Send tasks</text>
       <path stroke="#E88D4F" stroke-width="7" stroke-linecap="round" d="M58 301h37"/>
-      <text x="116" y="310" font-size="27" font-weight="600">49 looks · 10 helpers · DIY Skill</text>
+      <text x="116" y="310" font-size="27" font-weight="600">39 bot looks · 24 standees · DIY Skill</text>
     </g>
   </g>
 </svg>

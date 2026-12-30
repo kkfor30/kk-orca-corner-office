@@ -2,109 +2,145 @@
 
 English · [简体中文](./figures.zh-CN.md) · [Back](../README.en.md)
 
-Choose a figure in **Outfit**, or copy its `figure` value into `tide.config.json`. Open **Figures** to browse 49 characters, 15 summoned companions and 10 desk helpers across six categories.
+Choose separate looks in **Outfit** or **Figures**. Each figure is listed with its signature move and ID. For a main bot, you can also set `figure` in `tide.config.json` to the ID shown.
 
-## Animals and custom figures
+## Main Bot
 
-These 11 animals and four characters [made with the Skill](./make-your-bot.md#english) each have a helper and a move for calling it.
+In addition to the 39 built-in looks, you can [make your own](./make-your-bot.md#english) and choose it under **My figures**.
+
+### Bay originals · 15
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="./images/figures/wild-polar.webp" alt="Polaris"><br><b>Polaris</b> · Sail<br>Set sail<br>figure <code>wild-polar</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-breeze.webp" alt="Breeze"><br><b>Breeze</b> · Cloud<br>Cloud post<br>figure <code>wild-breeze</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-spark.webp" alt="Thunder"><br><b>Thunder</b> · Drummer<br>Drum roll<br>figure <code>wild-spark</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-polar.webp" alt="Polaris" width="96"><br><b>Polaris</b><br>Flag dash<br><code>wild-polar</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-breeze.webp" alt="Breeze" width="96"><br><b>Breeze</b><br>Halo levitation<br><code>wild-breeze</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-spark.webp" alt="Thunder" width="96"><br><b>Thunder</b><br>Starlight flip<br><code>wild-spark</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-surf.webp" alt="Wave" width="96"><br><b>Wave</b><br>Whirlwind spin<br><code>wild-surf</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-rudder.webp" alt="Paddle" width="96"><br><b>Paddle</b><br>Whirlwind spin<br><code>wild-rudder</code></td>
 </tr>
 <tr>
-<td align="center" width="33%"><img src="./images/figures/wild-surf.webp" alt="Wave"><br><b>Wave</b> · Sonar ray<br>Echo sounding<br>figure <code>wild-surf</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-rudder.webp" alt="Paddle"><br><b>Paddle</b> · Rivet crab<br>Quick repair<br>figure <code>wild-rudder</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-map.webp" alt="Orrery"><br><b>Orrery</b> · Ringed star<br>Chart the stars<br>figure <code>wild-map</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-map.webp" alt="Orrery" width="96"><br><b>Orrery</b><br>Radar sweep<br><code>wild-map</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-focus.webp" alt="Snap" width="96"><br><b>Snap</b><br>Spotlight pose<br><code>wild-focus</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-orca.webp" alt="Skipper" width="96"><br><b>Skipper</b><br>Juggling bounce<br><code>wild-orca</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-ink.webp" alt="Sorrel" width="96"><br><b>Sorrel</b><br>Orbital meditation<br><code>wild-ink</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-flare.webp" alt="Flare" width="96"><br><b>Flare</b><br>Orbital meditation<br><code>wild-flare</code></td>
 </tr>
 <tr>
-<td align="center" width="33%"><img src="./images/figures/wild-focus.webp" alt="Snap"><br><b>Snap</b> · Roll<br>Silk shutter<br>figure <code>wild-focus</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-orca.webp" alt="Skipper"><br><b>Skipper</b> · Bubbles<br>Blow a bubble<br>figure <code>wild-orca</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-ink.webp" alt="Sorrel"><br><b>Sorrel</b> · Inkling<br>Ink double<br>figure <code>wild-ink</code></td>
-</tr>
-<tr>
-<td align="center" width="33%"><img src="./images/figures/wild-flare.webp" alt="Flare"><br><b>Flare</b> · Echo<br>Listen in<br>figure <code>wild-flare</code></td>
-<td align="center" width="33%"><img src="./images/figures/wild-cargo.webp" alt="Cargo"><br><b>Cargo</b> · Parcel<br>Special delivery<br>figure <code>wild-cargo</code></td>
-<td align="center" width="33%"><img src="./images/figures/maker-drizzle.webp" alt="Drizzle"><br><b>Drizzle</b> · Sprout<br>Just add water<br>figure <code>maker-drizzle</code></td>
-</tr>
-<tr>
-<td align="center" width="33%"><img src="./images/figures/maker-dawdle.webp" alt="Dawdle"><br><b>Dawdle</b> · Dash<br>Snail mail express<br>figure <code>maker-dawdle</code></td>
-<td align="center" width="33%"><img src="./images/figures/ali-squirrel.webp" alt="Ali"><br><b>Ali</b> · Acorn<br>Acorn sort<br>figure <code>ali-squirrel</code></td>
-<td align="center" width="33%"><img src="./images/figures/maker-nightwatch.webp" alt="Nightwatch"><br><b>Nightwatch</b> · Ting<br>Wake-up call<br>figure <code>maker-nightwatch</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/wild-cargo.webp" alt="Cargo" width="96"><br><b>Cargo</b><br>Hammer strike<br><code>wild-cargo</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/maker-drizzle.webp" alt="Drizzle" width="96"><br><b>Drizzle</b><br>Halo levitation<br><code>maker-drizzle</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/maker-dawdle.webp" alt="Dawdle" width="96"><br><b>Dawdle</b><br>Juggling bounce<br><code>maker-dawdle</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/ali-squirrel.webp" alt="Ali" width="96"><br><b>Ali</b><br>Starlight flip<br><code>ali-squirrel</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/maker-nightwatch.webp" alt="Nightwatch" width="96"><br><b>Nightwatch</b><br>Radar sweep<br><code>maker-nightwatch</code></td>
 </tr>
 </table>
 
-## Model pets
-
-These ten buddies share helpers with the animals.
+### Job roles · 14
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-coral.webp" alt="Pixel Crab"><br><b>Pixel Crab</b> · Rivet crab<br>Quick repair<br>figure <code>buddy-coral</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-capsule.webp" alt="Blue Bot"><br><b>Blue Bot</b> · Bubbles<br>Blow a bubble<br>figure <code>buddy-capsule</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-spectra.webp" alt="Neon banana"><br><b>Neon banana</b> · Ringed star<br>Chart the stars<br>figure <code>buddy-spectra</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/studio.webp" alt="Studio" width="96"><br><b>Studio</b><br>Spotlight pose<br><code>studio</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/builder.webp" alt="Engineering" width="96"><br><b>Engineering</b><br>Hammer strike<br><code>builder</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/ops.webp" alt="IT operations" width="96"><br><b>IT operations</b><br>Radar sweep<br><code>ops</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/painter.webp" alt="Design" width="96"><br><b>Design</b><br>Whirlwind spin<br><code>painter</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/reader.webp" alt="Editorial" width="96"><br><b>Editorial</b><br>Orbital meditation<br><code>reader</code></td>
 </tr>
 <tr>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-azure.webp" alt="Bubble Whale"><br><b>Bubble Whale</b> · Sail<br>Set sail<br>figure <code>buddy-azure</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-anti.webp" alt="Four-point star"><br><b>Four-point star</b> · Bubbles<br>Blow a bubble<br>figure <code>buddy-anti</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-kimi.webp" alt="Lunar Bunny"><br><b>Lunar Bunny</b> · Drummer<br>Drum roll<br>figure <code>buddy-kimi</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/planner.webp" alt="Planning" width="96"><br><b>Planning</b><br>Juggling bounce<br><code>planner</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/debug.webp" alt="Debugger" width="96"><br><b>Debugger</b><br>Radar sweep<br><code>debug</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/architect.webp" alt="Architecture" width="96"><br><b>Architecture</b><br>Holographic console<br><code>architect</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/qa.webp" alt="QA" width="96"><br><b>QA</b><br>Starlight flip<br><code>qa</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/data.webp" alt="Data" width="96"><br><b>Data</b><br>Holographic console<br><code>data</code></td>
 </tr>
 <tr>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-open.webp" alt="Brick Terminal"><br><b>Brick Terminal</b> · Parcel<br>Special delivery<br>figure <code>buddy-open</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-grok.webp" alt="Orbit Red Panda"><br><b>Orbit Red Panda</b> · Ringed star<br>Chart the stars<br>figure <code>buddy-grok</code></td>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-qwen.webp" alt="Cloud dragon"><br><b>Cloud dragon</b> · Cloud<br>Cloud post<br>figure <code>buddy-qwen</code></td>
-</tr>
-<tr>
-<td align="center" width="33%"><img src="../casts/buddies/portraits/buddy-glm.webp" alt="Cyber bull"><br><b>Cyber bull</b> · Parcel<br>Special delivery<br>figure <code>buddy-glm</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/ai-dev.webp" alt="AI development" width="96"><br><b>AI development</b><br>Halo levitation<br><code>ai-dev</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/video.webp" alt="Video producer" width="96"><br><b>Video producer</b><br>Spotlight pose<br><code>video</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/research.webp" alt="Research" width="96"><br><b>Research</b><br>Hammer strike<br><code>research</code></td>
+<td align="center" width="20%"><img src="../casts/roles/portraits/operations.webp" alt="Operations" width="96"><br><b>Operations</b><br>Flag dash<br><code>operations</code></td>
 </tr>
 </table>
 
-## Specialists
-
-Open a member card and choose **Outfit → Specialists**. Your bot keeps its helper and summoning action.
+### AI heroines · 10
 
 <table>
 <tr>
-<td align="center" width="25%"><img src="../casts/roles/portraits/studio.webp" alt="Studio" width="96"><br><b>Studio</b><br>figure <code>studio</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/builder.webp" alt="Engineering" width="96"><br><b>Engineering</b><br>figure <code>builder</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/ops.webp" alt="Tender" width="96"><br><b>Tender</b><br>figure <code>ops</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/painter.webp" alt="Design" width="96"><br><b>Design</b><br>figure <code>painter</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-claude.webp" alt="Honor student · Claude" width="96"><br><b>Honor student · Claude</b><br>Flag dash<br><code>moe-claude</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-codex.webp" alt="Ivory dragon · Codex" width="96"><br><b>Ivory dragon · Codex</b><br>Holographic console<br><code>moe-codex</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-gemini.webp" alt="Neon cat · Gemini" width="96"><br><b>Neon cat · Gemini</b><br>Spotlight pose<br><code>moe-gemini</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-deepseek.webp" alt="Whale maid · DeepSeek" width="96"><br><b>Whale maid · DeepSeek</b><br>Starlight flip<br><code>moe-deepseek</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-kimi.webp" alt="Moon reader · Kimi" width="96"><br><b>Moon reader · Kimi</b><br>Orbital meditation<br><code>moe-kimi</code></td>
 </tr>
 <tr>
-<td align="center" width="25%"><img src="../casts/roles/portraits/reader.webp" alt="Editorial" width="96"><br><b>Editorial</b><br>figure <code>reader</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/planner.webp" alt="Planning" width="96"><br><b>Planning</b><br>figure <code>planner</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/debug.webp" alt="Debugger" width="96"><br><b>Debugger</b><br>figure <code>debug</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/architect.webp" alt="Architecture" width="96"><br><b>Architecture</b><br>figure <code>architect</code></td>
-</tr>
-<tr>
-<td align="center" width="25%"><img src="../casts/roles/portraits/qa.webp" alt="QA" width="96"><br><b>QA</b><br>figure <code>qa</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/data.webp" alt="Data" width="96"><br><b>Data</b><br>figure <code>data</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/ai-dev.webp" alt="AI development" width="96"><br><b>AI development</b><br>figure <code>ai-dev</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/video.webp" alt="Video producer" width="96"><br><b>Video producer</b><br>figure <code>video</code></td>
-</tr>
-<tr>
-<td align="center" width="25%"><img src="../casts/roles/portraits/research.webp" alt="Research" width="96"><br><b>Research</b><br>figure <code>research</code></td>
-<td align="center" width="25%"><img src="../casts/roles/portraits/operations.webp" alt="Operations" width="96"><br><b>Operations</b><br>figure <code>operations</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-grok.webp" alt="Gothic pigtails · Grok" width="96"><br><b>Gothic pigtails · Grok</b><br>Orbital meditation<br><code>moe-grok</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-anti.webp" alt="Star traveller · Antigravity" width="96"><br><b>Star traveller · Antigravity</b><br>Halo levitation<br><code>moe-anti</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-qwen.webp" alt="Silk clouds · Qwen" width="96"><br><b>Silk clouds · Qwen</b><br>Whirlwind spin<br><code>moe-qwen</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-open.webp" alt="Terminal mechanic · OpenCode" width="96"><br><b>Terminal mechanic · OpenCode</b><br>Holographic console<br><code>moe-open</code></td>
+<td align="center" width="20%"><img src="../casts/moe/portraits/moe-glm.webp" alt="Cyber muse · GLM" width="96"><br><b>Cyber muse · GLM</b><br>Hammer strike<br><code>moe-glm</code></td>
 </tr>
 </table>
 
-## Moe
+## Worker
+
+Smart match picks a pet by engine and uses a bottle for an unknown engine. You can also choose from 24 standees and 10 tokens. A pet previously assigned to a main bot stays in place until you choose a different look or press **Reset**.
+
+### Model pets · 10
 
 <table>
 <tr>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-claude.webp" alt="Honor student" width="96"><br><b>Honor student</b><br>figure <code>moe-claude</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-codex.webp" alt="Ivory dragon" width="96"><br><b>Ivory dragon</b><br>figure <code>moe-codex</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-gemini.webp" alt="Neon cat" width="96"><br><b>Neon cat</b><br>figure <code>moe-gemini</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-deepseek.webp" alt="Whale maid" width="96"><br><b>Whale maid</b><br>figure <code>moe-deepseek</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-kimi.webp" alt="Moon reader" width="96"><br><b>Moon reader</b><br>figure <code>moe-kimi</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-coral.webp" alt="Pixel Crab · Claude" width="96"><br><b>Pixel Crab · Claude</b><br>Flag dash<br><code>buddy-coral</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-capsule.webp" alt="Blue Bot · Codex" width="96"><br><b>Blue Bot · Codex</b><br>Holographic console<br><code>buddy-capsule</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-spectra.webp" alt="Neon banana · Gemini" width="96"><br><b>Neon banana · Gemini</b><br>Halo levitation<br><code>buddy-spectra</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-azure.webp" alt="Bubble Whale · DeepSeek" width="96"><br><b>Bubble Whale · DeepSeek</b><br>Whirlwind spin<br><code>buddy-azure</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-anti.webp" alt="Four-point star · Antigravity" width="96"><br><b>Four-point star · Antigravity</b><br>Hammer strike<br><code>buddy-anti</code></td>
 </tr>
 <tr>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-grok.webp" alt="Gothic twins" width="96"><br><b>Gothic twins</b><br>figure <code>moe-grok</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-anti.webp" alt="Star traveller" width="96"><br><b>Star traveller</b><br>figure <code>moe-anti</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-qwen.webp" alt="Silk clouds" width="96"><br><b>Silk clouds</b><br>figure <code>moe-qwen</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-open.webp" alt="Terminal mechanic" width="96"><br><b>Terminal mechanic</b><br>figure <code>moe-open</code></td>
-<td align="center" width="20%"><img src="../casts/moe/portraits/moe-glm.webp" alt="Cyber bull" width="96"><br><b>Cyber bull</b><br>figure <code>moe-glm</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-kimi.webp" alt="Lunar Bunny · Kimi" width="96"><br><b>Lunar Bunny · Kimi</b><br>Spotlight pose<br><code>buddy-kimi</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-open.webp" alt="Brick Terminal · OpenCode" width="96"><br><b>Brick Terminal · OpenCode</b><br>Radar sweep<br><code>buddy-open</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-grok.webp" alt="Orbit Red Panda · Grok" width="96"><br><b>Orbit Red Panda · Grok</b><br>Starlight flip<br><code>buddy-grok</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-qwen.webp" alt="Cloud dragon · Qwen" width="96"><br><b>Cloud dragon · Qwen</b><br>Juggling bounce<br><code>buddy-qwen</code></td>
+<td align="center" width="20%"><img src="../casts/buddies/portraits/buddy-glm.webp" alt="Cyber bull · GLM" width="96"><br><b>Cyber bull · GLM</b><br>Juggling bounce<br><code>buddy-glm</code></td>
+</tr>
+</table>
+
+### Bay pals · 14
+
+<table>
+<tr>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-polar.webp" alt="Sail" width="96"><br><b>Sail</b><br><code>call-polar</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-breeze.webp" alt="Cloud" width="96"><br><b>Cloud</b><br><code>call-breeze</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-beat.webp" alt="Drummer" width="96"><br><b>Drummer</b><br><code>call-beat</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-surf.webp" alt="Sonar ray" width="96"><br><b>Sonar ray</b><br><code>call-surf</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-rudder.webp" alt="Rivet crab" width="96"><br><b>Rivet crab</b><br><code>call-rudder</code></td>
+</tr>
+<tr>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-star.webp" alt="Ringed star" width="96"><br><b>Ringed star</b><br><code>call-star</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-focus.webp" alt="Roll" width="96"><br><b>Roll</b><br><code>call-focus</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-orca.webp" alt="Bubbles" width="96"><br><b>Bubbles</b><br><code>call-orca</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-ink.webp" alt="Inkling" width="96"><br><b>Inkling</b><br><code>call-ink</code></td>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-flare.webp" alt="Echo" width="96"><br><b>Echo</b><br><code>call-flare</code></td>
+</tr>
+<tr>
+<td align="center" width="20%"><img src="../casts/wild/portraits/call-cargo.webp" alt="Parcel" width="96"><br><b>Parcel</b><br><code>call-cargo</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/call-sprout.webp" alt="Sprout" width="96"><br><b>Sprout</b><br><code>call-sprout</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/call-dash.webp" alt="Dash" width="96"><br><b>Dash</b><br><code>call-dash</code></td>
+<td align="center" width="20%"><img src="../casts/makers/portraits/call-wake-bell.webp" alt="Ting" width="96"><br><b>Ting</b><br><code>call-wake-bell</code></td>
+</tr>
+</table>
+
+### Tokens · 10
+
+<table>
+<tr>
+<td align="center" width="20%"><img src="../src/tokens/boat.webp" alt="Boat" width="96"><br><b>Boat</b><br><code>boat</code></td>
+<td align="center" width="20%"><img src="../src/tokens/bottle.webp" alt="Bottle" width="96"><br><b>Bottle</b><br><code>bottle</code></td>
+<td align="center" width="20%"><img src="../src/tokens/lantern.webp" alt="Lantern" width="96"><br><b>Lantern</b><br><code>lantern</code></td>
+<td align="center" width="20%"><img src="../src/tokens/shell.webp" alt="Shell" width="96"><br><b>Shell</b><br><code>shell</code></td>
+<td align="center" width="20%"><img src="../src/tokens/sub.webp" alt="Sub" width="96"><br><b>Sub</b><br><code>sub</code></td>
+</tr>
+<tr>
+<td align="center" width="20%"><img src="../src/tokens/buoy.webp" alt="Buoy" width="96"><br><b>Buoy</b><br><code>buoy</code></td>
+<td align="center" width="20%"><img src="../src/tokens/chip-clam.webp" alt="Chip Clam" width="96"><br><b>Chip Clam</b><br><code>chip-clam</code></td>
+<td align="center" width="20%"><img src="../src/tokens/fiddler-qa.webp" alt="Fiddler Crab" width="96"><br><b>Fiddler Crab</b><br><code>fiddler-qa</code></td>
+<td align="center" width="20%"><img src="../src/tokens/clap-gull.webp" alt="Clap Gull" width="96"><br><b>Clap Gull</b><br><code>clap-gull</code></td>
+<td align="center" width="20%"><img src="../src/tokens/beacon-kid.webp" alt="Beacon Kid" width="96"><br><b>Beacon Kid</b><br><code>beacon-kid</code></td>
 </tr>
 </table>

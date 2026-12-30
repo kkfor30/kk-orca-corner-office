@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="350" viewBox="0 0 1200 350" role="img" aria-labelledby="title desc">
   <title id="title">Corner Office</title>
-  <desc id="desc">与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活 · 49 款形象 · 10 款桌面小人 · 支持 Skill DIY</desc>
+  <desc id="desc">与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活 · 39 款主角 · 24 款立牌 · 支持 Skill DIY</desc>
   <defs>
     <clipPath id="bay"><rect width="1200" height="350" rx="28"/></clipPath>
     <g id="floor">
@@ -43,12 +43,12 @@
     <g id="title-block" fill="#0F4C5C" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Arial, Microsoft YaHei, PingFang SC, sans-serif">
       <rect x="52" y="27" width="525" height="48" rx="24" fill="#0F4C5C"/>
       <circle cx="78" cy="51" r="8" fill="#E88D4F"/>
-      <text x="99" y="60" font-size="27" font-weight="700" fill="#FBF8F1">已上架 Orca 插件中心 · v1.23.0 · MIT</text>
+      <text x="99" y="60" font-size="27" font-weight="700" fill="#FBF8F1">Orca 社区插件 · v1.24.0 · MIT</text>
       <text x="48" y="164" font-size="96" font-weight="800" letter-spacing="-4">Corner Office</text>
       <text x="54" y="218" font-size="36" font-weight="600">与 Orca Bot 团队交互的 3D 海湾办公室</text>
       <text x="54" y="265" font-size="32" font-weight="600">盯进度 · 原地审批 · 发消息派活</text>
       <path stroke="#E88D4F" stroke-width="7" stroke-linecap="round" d="M58 301h37"/>
-      <text x="116" y="310" font-size="27" font-weight="600">49 款形象 · 10 款桌面小人 · 支持 Skill DIY</text>
+      <text x="116" y="310" font-size="27" font-weight="600">39 款主角 · 24 款立牌 · 支持 Skill DIY</text>
     </g>
   </g>
 </svg>

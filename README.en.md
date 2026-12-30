@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.23.0 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
+  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.24.0 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ orca plugin update kkfor30.kk-corner-office         # Manual update
 
 ## Interact with your bots directly
 
-Nothing sends on its own—tasks, notes, and approvals reach chat only when you press **Send** or **Confirm**, and handoff envelopes never read message bodies. Click any bot → **Open** to jump to its chat, or switch to 2D **Simple view** anytime.
+Click a bot to read a reply and ask a follow-up at its desk. Right-click to change its outfit, send a bottle or open the original chat. Only you can submit a task, message or approval. Handoff envelopes show status without displaying message bodies.
 
 <table>
   <tr>
@@ -31,9 +31,9 @@ Nothing sends on its own—tasks, notes, and approvals reach chat only when you 
       Watch envelopes fly across floors, gather idle bots, and send the next task straight to chat.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="Review requests from the bot menu and track queued bottles and replies."></a><br>
-      <strong>In-place reviews &amp; bottles</strong><br>
-      Click Confirm right at the desk, or drop a bottle for a busy bot and catch replies below.
+      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="An expanded desk conversation with a reply and a follow-up."></a><br>
+      <strong>Desk conversations and reviews</strong><br>
+      Read replies and follow up at a desk. Unread updates appear when you close the chat. Open Review to answer pending requests.
     </td>
   </tr>
   <tr>
@@ -43,30 +43,30 @@ Nothing sends on its own—tasks, notes, and approvals reach chat only when you 
       Spot desks with the periscope, celebrate launches with a breaching whale &amp; gold rain, or call gull delivery.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="Search 49 outfits and choose a desk helper for an individual bot."></a><br>
-      <strong>Two-tab Wardrobe</strong><br>
-      Search 49 character looks, then switch tabs to pick a dedicated 3D desk helper for that bot.
+      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="Separate looks for the main bot and its workers."></a><br>
+      <strong>Outfits for bots and workers</strong><br>
+      Choose from 39 built-in bot looks. Match workers by engine or set an override for one bot.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="Browse six categories in the 3D gallery, preview a summon, apply a look or undo it."></a><br>
-      <strong>Six-collection 3D Stand</strong><br>
-      Spin models 360°, preview summon moves, apply to any bot in one click, and undo anytime.
+      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="The figure gallery with a signature move and four work states."></a><br>
+      <strong>3D figure gallery</strong><br>
+      Rotate a figure and preview its signature move, work, dispatch, review and celebration. Apply a look or undo the last change.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="Replay the sleigh ride, pick one of 10 desk helpers or switch to 2D."></a><br>
+      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="Replay the sleigh ride or switch to Simple view in Theme."></a><br>
       <strong>Holiday shows &amp; 2D mode</strong><br>
-      Switch time of day, replay Christmas sleighs &amp; lanterns, pick 10 desk helpers, or use Simple view.
+      Change the time of day, replay holiday shows or review requests in Simple view.
     </td>
   </tr>
 </table>
 
-## 49 characters + 10 desk helpers
+## 39 bot looks and 24 worker standees
 
-<a href="assets/readme/cast-wall.webp"><img src="assets/readme/cast-wall.webp" width="100%" alt="49 characters and 10 desk helper tokens"></a>
+<a href="assets/readme/cast-wall.webp"><img src="assets/readme/cast-wall.webp" width="100%" alt="39 bot looks, ten model pets and ten tokens"></a>
 
-**15 Bay Originals · 10 Model Pets · 10 Model Anime Characters · 14 Job Specialists** (job outfits keep the bot’s summon), paired with **10 desk helper tokens** (per-bot or team default) and **15 summoned companions**. [Full catalog →](docs/figures.md)
+Choose from **15 Bay originals, 14 Job roles and 10 AI heroines** or import your own bot. Workers have **10 Model pets and 14 Bay pals**, plus ten optional tokens. Workers take a nearby seat first. Standees appear at handoff or when seats run out. [Full catalog →](docs/figures.md)
 
 ## DIY your own bot looks with the built-in Skill
 

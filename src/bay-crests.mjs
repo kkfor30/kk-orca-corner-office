@@ -95,6 +95,11 @@ export function localSigns(kit, own, redraw) {
     const i = entries.indexOf(key)
     const tile = key.geometry?.clone() ?? new T.PlaneGeometry(w, h)
     if (key.finish && !key.geometry) tile.translate(0, 0.51, 0)
+    // Both initial and deferred heads sit in the tilted mount's local frame.
+    if (key.geometry) {
+      tile.computeBoundingBox()
+      tile.translate(0, 0.1301 - tile.boundingBox.min.y, 0)
+    }
     const uv = tile.attributes.uv
     const edge = key.geometry ? 0 : 0.02
     for (let j = 0; j < uv.count; j++)
@@ -210,7 +215,7 @@ export function localSigns(kit, own, redraw) {
     const tile = tileFor(key, w, h)
     const bust = key.geometry || key.finish
     if (!bust) plank(g, 0, 0, 0, w + 0.115, h + 0.115, 0.132, '#ad7543')
-    const object = mesh(g, tile, mat, 0, bust ? 0.105 : 0, bust ? 0 : 0.072)
+    const object = mesh(g, tile, mat, 0, 0, bust ? 0 : 0.072)
     if (typeof key === 'object') signs.set(key, object)
     return object
   }
