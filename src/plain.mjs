@@ -384,31 +384,48 @@ export function start(reason, chooseView) {
   }
 
   // Use the same storeys and saved outfits as the scene, without importing the renderer.
-  const ready = Promise.all([
-    request('house'),
-    fetch(new URL('../casts/manifest.json',import.meta.url)).then(r=>r.json()).catch(()=>null),
-  ])
-  let pending, again, timer, last, personal, prepared = false
+  const catalogReady = fetch(new URL('../casts/manifest.json',import.meta.url)).then(r=>r.json()).catch(()=>null)
+  const delays = [1000, 3000, 6000]
+  let pending, again, timer, last, personal, prepared = false, retries = 0
+  function retry() {
+    retries = 0
+    void refresh()
+  }
   async function refresh() {
     clearTimeout(timer)
     if (document.hidden) return
     if (pending) { again = true; return }
     pending = true
     try {
-      const next = await request('get').catch(()=>null)
+      const roster = request('get').catch(()=>null)
       if (!prepared) {
-        const [setup,catalog] = await ready
-        settle(setup)
-        $('h1').lastChild.textContent = house.title
-        if (catalog) {
-          if(setup.personalOutfits)personal=collection(catalog)
-          learn(catalog,next?.memory)
-          models = catalog.models
+        try {
+          const [setup,catalog,next] = await Promise.all([request('house'),catalogReady,roster])
+          if (!setup || !Array.isArray(setup.computers)) throw Error('Invalid office settings')
+          settle(setup)
+          $('h1').lastChild.textContent = house.title
+          if (catalog) {
+            if(setup.personalOutfits)personal=collection(catalog)
+            learn(catalog,next?.memory)
+            models = catalog.models
+          }
+          prepared = true
+          toolbar.hidden = false
+        } catch {
+          // Never display a roster using defaults when the host rejected its settings.
+          again = false
+          main.classList.remove('loading')
+          toolbar.hidden = true
+          intro.replaceChildren(el('h2',tr('无法读取设置','Settings unavailable')),
+            button(tr('重试','Retry'),retry,'pb-pending'))
+          alerts.textContent = tr('请检查连接和办公室配置。','Check your connection and office settings.')
+          if (!document.hidden && retries < delays.length) timer = setTimeout(refresh,delays[retries++])
+          return
         }
-        prepared = true
       }
+      const next = await roster
       if(personal && next?.people?.some(p=>p.skin?.startsWith('custom-')&&!models.some(m=>m.id===p.skin))){
-        if(await personal().catch(()=>false))models=(await ready)[1].models
+        if(await personal().catch(()=>false))models=(await catalogReady).models
       }
       if (!next || next.unavailable) timer = setTimeout(refresh,6000)
       const {people:rows=[],scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable,events} = next || {...snapshot,unavailable:true}
@@ -464,16 +481,18 @@ export function start(reason, chooseView) {
   }
   document.addEventListener('visibilitychange',()=>{
     presence(document.hidden)
-    if (!document.hidden) { void refresh(); void bottles.sync() }
+    if (!document.hidden) { drawTalk(); retry(); void bottles.sync() }
   })
   addEventListener('pagehide',()=>presence(true))
   setInterval(()=>{
     if (document.hidden) return
     presence(false)
-    if (String(moment(snapshot.scene).phase==='night')!==document.body.dataset.night) paint()
+    if (prepared && String(moment(snapshot.scene).phase==='night')!==document.body.dataset.night) paint()
   },60000)
   // Only the ID catalogue and WebP portraits. No mesh, animation, material or 3D module.
   host?.plugin.on('office.changed',()=>{
+    if (document.hidden || (!prepared && !pending)) return
+    if (pending) { again = true; return }
     clearTimeout(timer)
     timer = setTimeout(refresh,100)
   })

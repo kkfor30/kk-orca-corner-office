@@ -13,6 +13,14 @@ export const sidebar = (w, h) => 1 - ease((w / h - 1.06) / 0.44)
 
 export const countdown = (at) => at >= -5 && at < 0 ? Math.ceil(-at) : 0
 
+// Only arm a short, local wall-clock deadline. A manually selected New Year
+// in another month must not create a timer longer than the platform limit.
+export function countdownAt(date, skipEdge) {
+  if (date.getMonth() !== 11 || date.getDate() !== 31) return 0
+  const edge = +new Date(date.getFullYear() + 1, 0, 1)
+  return edge === skipEdge ? 0 : edge - 60_000
+}
+
 export function evening(state, date, quiet, storage) {
   if (state.replay || !quiet) state.silenced = false
   if (state.silenced) return {}

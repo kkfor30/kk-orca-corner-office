@@ -3,7 +3,7 @@ import * as T from '../assets/vendor/three.mjs'
 import { dress, frame } from './bay-fest.mjs'
 import { group, rod } from './geometry.mjs'
 import { festivalSky } from './bay-fireworks.mjs'
-import { cameraRide, countdown, evening } from './bay-eve.mjs'
+import { cameraRide, countdown, countdownAt, evening } from './bay-eve.mjs'
 import { audience } from './bay-watch.mjs'
 
 const tau = Math.PI * 2
@@ -72,6 +72,7 @@ export function performance(stage, state, atDoor) {
     stopCamera: camera.stop,
     holdStroll: (a) => a.p.waitingHelpers || cue.at < 0,
     clockDue: () => minute !== new Date().getMinutes(),
+    countdownAt: () => countdownAt(new Date(), state.skipEdge),
     carried: crowd.carried,
     dismiss(director) {
       release()
