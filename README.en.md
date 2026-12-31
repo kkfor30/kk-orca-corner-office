@@ -85,7 +85,7 @@ Includes the **[`corner-office-figure` Skill](skills/corner-office-figure/SKILL.
 - **Build:** Sculpt an original lead + companion in free Blender 4.2+, with portrait baking and clipping checks.
 - **Adopt &amp; Token:** Import existing `.glb` models or craft custom desk tokens from a template (custom tokens register in source).
 
-Click **Outfit → Make your own** to copy the prompt, then `move-in` into `~/.corner-office/figures/` and wear under **Outfit → My creations**—**no restart, no plugin edits, and auto-updates never overwrite your packs**. [DIY guide](docs/make-your-bot.md#english) · [Skill](skills/corner-office-figure/SKILL.md)
+Click **Outfit → Make your own** to copy the prompt, then `move-in` into `~/.corner-office/figures/` and wear under **Outfit → My figures**—**no restart, no plugin edits, and auto-updates never overwrite your packs**. [DIY guide](docs/make-your-bot.md#english) · [Skill](skills/corner-office-figure/SKILL.md)
 
 ---
 
