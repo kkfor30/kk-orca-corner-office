@@ -87,4 +87,4 @@ node $f finish --pack ./dist/my-sandbox/my-mint --out ./dist/my-sandbox/previews
 
 `[FAIL]` 给原因，`[FIX]` 给下一步。修改输入后重跑该步骤。建议用全新的 `my-*` 包名，保留用户已有成品。
 
-主角包得到用户明确批准后，可在其 Orca 电脑上运行 `node $f move-in --pack <包>`，由用户在「换装 → 我的创作」中选择。共享形象包前按实际来源填写作者、许可和衍生归属。桌面 Token 的扩展入口见 Token 参考。
+主角包得到用户明确批准后，可在其 Orca 电脑上运行 `node $f move-in --pack <包>`，由用户在「换装 → 我的形象」中选择。共享形象包前按实际来源填写作者、许可和衍生归属。桌面 Token 的扩展入口见 Token 参考。

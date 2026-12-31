@@ -2,7 +2,17 @@
 
 English · [简体中文](./figures.zh-CN.md) · [Back](../README.en.md)
 
-Choose separate looks in **Outfit** or **Figures**. Each figure is listed with its signature move and ID. For a main bot, you can also set `figure` in `tide.config.json` to the ID shown.
+Choose separate looks in **Outfit** or **Figures**. Each figure is listed with its signature move and ID. To set a main bot’s default look in `tide.config.json`, put `figure` inside a `members` entry. Identify that bot by its name (`bot`) or its stable ID (`id`). Replace the example name with your bot’s name.
+
+```json
+{
+  "members": [
+    { "bot": "Copy", "figure": "wild-orca" }
+  ]
+}
+```
+
+**Outfit → Reset** clears the manual outfit and uses the configured figure if it matches. To return to automatic assignment, remove that bot’s entry from `members`, reload the plugin, and use **Reset** if a manual outfit is still selected.
 
 ## Main Bot
 

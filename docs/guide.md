@@ -6,7 +6,7 @@ No bots yet? Choose **See a busy office** to meet eight sample teammates. The de
 
 ## Who’s busy? Who needs me?
 
-Check the speech bubbles and floor boards. Turn on **Show questions & handoffs** in the seating section of **Roster** to see participants, timing and status from message headers. Two bots can meet face to face. Group and Run conversations with multiple speakers can gather around a table. Press **Esc** to dismiss the scene without interrupting the chat.
+Check the speech bubbles and floor boards. Turn on **Show questions & handoffs** in the seating section of **Roster** to see participants, timing and status from message headers. The setting is off by default. When enabled, the plugin reads recent headers for eligible roster members from this computer’s Orca database in read-only mode. It reads no subjects, message text or attachments and does not read message headers from linked computers. Two bots can meet face to face. Local group chats and Runs with multiple recognized speakers can gather around a table. Press **Esc** to dismiss the scene without interrupting the chat.
 
 Open **Review** at the top right and expand a teammate’s question. Pick an answer, add a note if you like, then press **Confirm**. Click the portrait or name to see the bot’s card first.
 
@@ -14,7 +14,7 @@ Open **Review** at the top right and expand a teammate’s question. Pick an ans
 
 ## Find someone for the next task
 
-Choose **Perks → Gather** to call idle teammates to the lobby. The list shows how long each has been free. Click **派一句话** next to a name, type the task and press **发出** to send it. These two buttons still use Chinese labels.
+Choose **Perks → Gather** to call idle teammates to the lobby. The list shows how long each has been free. Click **Assign** next to a name, type the task and press **Send**.
 
 <p align="center"><img src="images/assign-en.webp" width="420" alt="A draft assignment for Copy in the Gather list"></p>
 
@@ -41,8 +41,17 @@ Open **Figures** at the bottom left for the same two tabs. All 49 figures can pr
 
 Choose **Theme → Holiday → Xmas → Watch the aurora sleigh**. Pick **Off** to go back to the everyday bay. To find someone waiting on a decision, try **Perks → Periscope**.
 
-## Two quick questions
+## Change the rendering mode
 
-**Running slowly?** Choose **Simple view** in Theme to keep track of teammates, helpers and pending questions without 3D.
+Click the sync or performance indicator at the bottom right of the 3D view and choose a mode in **Performance**.
+
+- **Live** draws at up to 60 FPS while visible. It pauses when the view is hidden or collapsed.
+- **Auto** draws at up to 60 FPS. After 9 seconds idle it drops to 30 FPS. After 30 seconds it finishes the current action and pauses drawing.
+- **Eco** draws at up to 30 FPS during interaction. After 4 seconds idle it finishes the current action and pauses drawing.
+- **Still** redraws when the state changes and can play a prop’s animation when clicked.
+
+Choose **Theme → Simple view** to see teammates, helpers and pending questions in 2D.
+
+## Updates
 
 **How do updates work?** For a direct GitHub install, use `orca plugin update kkfor30.kk-corner-office` to follow the latest tag. Local updates only reread the original folder. Plugins from the plugin center check for updates automatically by default. New permissions need review.

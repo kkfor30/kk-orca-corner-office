@@ -2,7 +2,17 @@
 
 [English](./figures.md) · 简体中文 · [返回](../README.md)
 
-在 **换装** 或 **手办展台** 分别设置主 Bot 和子 Worker。图下列出招牌动作和形象编号。主 Bot 的编号也可填入 `tide.config.json` 的 `figure` 字段。
+在 **换装** 或 **手办展台** 分别设置主 Bot 和子 Worker。图下列出招牌动作和形象编号。要在 `tide.config.json` 中指定主 Bot 的默认外观，把 `figure` 写在 `members` 数组的一项里，并用 `bot`（名称）或 `id`（稳定 ID）指定成员。请把示例中的名称换成你的 Bot 名称。
+
+```json
+{
+  "members": [
+    { "bot": "Copy", "figure": "wild-orca" }
+  ]
+}
+```
+
+点 **换装 → 恢复默认** 清除手选外观，有匹配的配置时会采用该形象。要恢复自动分配，删除 `members` 中对应的配置项并重新加载插件，若还有手选外观，再点 **恢复默认**。
 
 ## 主 Bot 形象
 
