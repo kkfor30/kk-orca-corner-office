@@ -22,7 +22,7 @@ Gathering sends nothing. Assignments, review replies and bottles go to real chat
 
 ## Continue a conversation at a desk
 
-In the desktop plugin, click a bot that accepts messages. Type a message and press the arrow or **Ctrl / ⌘ + Enter**. A wide panel previews replies. In a narrow panel, choose **Expand** to read the thread. An unread update at the bottom takes you back to the conversation. If a reply cannot be matched to your turn, open the original chat.
+In the desktop plugin, click a bot that accepts messages. Click the arrow or press **Enter** to send your message. Press **Shift + Enter** for a new line. A wide panel previews replies. In a narrow panel, choose **Expand** to read the thread. An unread update at the bottom takes you back to the conversation. If a reply cannot be matched to your turn, open the original chat.
 
 ## Choose separate looks for bots and workers
 

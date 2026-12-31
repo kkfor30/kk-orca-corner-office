@@ -302,6 +302,62 @@ test('P2-02 Edge: warnings preserve the form and caret, counts and revisions mer
     assert.equal(await page.locator('#confirm input').first().isChecked(),false)
   })
 
+test('Edge: desk chat keyboard shortcuts', { skip: process.platform !== 'win32' }, async t => {
+  const page = await edge(t)
+  await page.evaluate(async () => {
+    const { deskChat } = await import('/desk-chat.mjs')
+    const who = { id: 'pilot', host: 'bay' }
+    const draft = { text: '', state: '' }
+    window.sentDrafts = []
+    const mailbox = {
+      target: () => who, thread: () => [], draftFor: () => draft, keepDraft: async () => {},
+      hydrate: async () => {}, chatButton: () => ui.button('Open chat'),
+      attachDesk() {}, viewChanged() {}, watchCurrent() {},
+      send: () => window.sentDrafts.push(draft.text),
+    }
+    const chat = deskChat({ ...ui, mailbox, person: () => ({ ...who, kind: 'bot' }),
+      stage: () => null, readOnly: () => false })
+    chat.open(who.id)
+  })
+  const area = page.locator('.desk-chat textarea')
+  const sent = () => page.evaluate(() => window.sentDrafts)
+
+  await t.test('Enter sends', async () => {
+    await area.fill('plain')
+    await area.press('Enter')
+    assert.deepEqual(await sent(), ['plain'])
+  })
+
+  await t.test('Shift+Enter inserts a new line without sending', async () => {
+    await area.fill('first line')
+    await area.press('End')
+    await area.press('Shift+Enter')
+    assert.equal(await area.inputValue(), 'first line\n')
+    assert.deepEqual(await sent(), ['plain'])
+  })
+
+  await t.test('Enter during IME composition does not submit', async () => {
+    await area.fill('in progress')
+    const enter = { key: 'Enter', bubbles: true, cancelable: true }
+    const wasHandled = async options => area.evaluate((element, init) =>
+      !element.dispatchEvent(new KeyboardEvent('keydown', init)), { ...enter, ...options })
+    await area.dispatchEvent('compositionstart')
+    assert.equal(await wasHandled({}), false)
+    await area.dispatchEvent('compositionend')
+    assert.equal(await wasHandled({ isComposing: true }), false)
+    assert.equal(await wasHandled({ keyCode: 229 }), false)
+    assert.deepEqual(await sent(), ['plain'])
+  })
+
+  await t.test('Control+Enter and Meta+Enter still send', async () => {
+    await area.fill('control')
+    await area.press('Control+Enter')
+    await area.fill('meta')
+    await area.press('Meta+Enter')
+    assert.deepEqual(await sent(), ['plain', 'control', 'meta'])
+  })
+})
+
 test('P2-03 Edge: short sheets scroll, an offscreen reply remains unread until its own bubble enters the history',
   {skip:process.platform!=='win32'}, async t=>{
     const page = await edge(t,320,360)
