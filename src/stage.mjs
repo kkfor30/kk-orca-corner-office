@@ -341,6 +341,7 @@ export function stage(
   }
   /** The room is being taken down around them. */
   function stow() {
+    clearTimeout(countdownTimer)
     stopTurn()
     perks.stop()
     room?.newyear?.dismiss(crewDirector)
@@ -379,6 +380,7 @@ export function stage(
   stats = instrument(renderer,canvas,key=>{
     manual=key==='still'
     chosen=key
+    clearTimeout(countdownTimer)
     inputSince=lastInput=performance.now()
     // Whoever picks a mode by hand gets the full picture. Only the automatic one adapts.
     if((crisp.reset()||manual)&&w&&h)sharpen()
@@ -462,9 +464,9 @@ export function stage(
     const valid = () => !closed && !lost && shown() && room?.newyear === show && !quietSkills()
     const run = () => {
       if (!valid()) return
-      show.prepare(valid, { view, fit, w, h }, root => {
+      void show.prepare(valid, { view, fit, w, h }, root => {
         layers.prepare(root)
-        renderer.compileAsync(root, camera, scene)
+        return renderer.compileAsync(root, camera, scene)
       })
     }
     if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 450 })
@@ -1574,6 +1576,7 @@ export function stage(
     attempt++
     if (closed) return
     lost = true
+    clearTimeout(countdownTimer)
     stats.sleep(true)
     stopTurn()
     cancelDress()
@@ -1733,7 +1736,7 @@ export function stage(
     dirty = true
     schedule()
   }
-  let releaseTimer, visitTimer
+  let releaseTimer, visitTimer, countdownTimer
   function gear() {
     const next = renderGear(chosen, shown(), engaged(), performance.now() - lastInput)
     if (next === mode) return
@@ -1753,6 +1756,7 @@ export function stage(
       stopTurn()
       if (changing) nextDress(true)
       clearTimeout(visitTimer)
+      clearTimeout(countdownTimer)
       pins.classList.add('quiet')
       stats.sleep(true)
       resting=false
@@ -1780,18 +1784,35 @@ export function stage(
     if (trips.sync(everyone,crew)) {
       dirty = true
       schedule()
-    } else if (parked) planVisit()
+    } else if (parked) planWakeups()
   }
-  function planVisit() {
+  function planWakeups() {
     clearTimeout(visitTimer)
+    clearTimeout(countdownTimer)
     const next = trips.nextVisit
     if (!manual && next) visitTimer = setTimeout(timeChanged, Math.max(0, next - Date.now()))
+    if (quietSkills() || chosen === 'live' || displayStand.active) return
+    const show = room?.newyear
+    const at = show?.countdownAt?.()
+    if (!at) return
+    // The minute heartbeat may have just missed 23:59. Once awake, cue.at < 0
+    // keeps the normal animation loop running until the fireworks take over.
+    countdownTimer = setTimeout(() => {
+      if (closed || lost || !shown() || quietSkills() || room?.newyear !== show) return
+      dirty = true
+      schedule()
+    }, Math.max(0, at - Date.now()))
   }
+  listen(reduced, 'change', () => {
+    clearTimeout(countdownTimer)
+    dirty = true
+    schedule()
+  })
   function schedule() {
     if (closed || lost || !plan || !shown()) return
     if (!needsFrame()) {
       parked = true
-      planVisit()
+      planWakeups()
       due = 0
       pins.classList.add('quiet')
       stats.sleep()
@@ -1852,7 +1873,10 @@ export function stage(
     stats.wake()
     const real = Math.max(0, Math.min((now - last) / 1000, slow && !parked ? 0.3 : 0.15))
     if(stalled())resumePending=true
-    if (parked) clearTimeout(visitTimer)
+    if (parked) {
+      clearTimeout(visitTimer)
+      clearTimeout(countdownTimer)
+    }
     parked = false
     lastActive=Date.now()
     last = now
@@ -2429,6 +2453,7 @@ export function stage(
     attempt++
     clearTimeout(releaseTimer)
     clearTimeout(visitTimer)
+    clearTimeout(countdownTimer)
     clearTimeout(highlightTimer)
     resize.disconnect()
     events.abort()

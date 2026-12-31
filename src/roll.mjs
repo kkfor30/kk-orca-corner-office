@@ -1,9 +1,10 @@
+import { memberKey } from './presence.mjs'
 import { called, shorten } from './house.mjs'
 import { duty, elapsed, idleText } from './whereabouts.mjs'
 import { chime } from './chime.mjs'
 
 const restricted = (p) => !!p.private
-const canAssign = (p) => !restricted(p) && !p.unknown && !p.offline && !p.paused
+const canAssign = (p) => !!p.computer && !restricted(p) && !p.unknown && !p.offline && !p.lost && !p.paused
 const message = {
   accepted: ['已模拟送达', 'Sent to chat'],
   sent: ['之前已送到聊天，没有重复发送', 'Already sent. No duplicate was sent.'],
@@ -41,7 +42,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     editor = null
   function compose(p, row) {
     if (editor?.busy) return
-    if (editor?.id === p.id) {
+    if (editor?.id === memberKey(p)) {
       editor.node.querySelector('textarea')?.focus()
       return
     }
@@ -54,10 +55,10 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     const node = el('div', '', 'roll-edit'),
       input = el('textarea'),
       receipt = el('small')
-    const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) =>
+    const requestId = 'r1-' + Date.now() + '-' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) =>
       v.toString(16).padStart(8, '0'),
     ).join('')
-    const draft = (editor = { node, id: p.id, busy: false })
+    const draft = (editor = { node, id: memberKey(p), busy: false })
     input.rows = 2
     input.maxLength = 1000
     input.placeholder = tr('模拟派给' + p.name + '一句话', 'Give ' + p.name + ' a task')
@@ -70,12 +71,12 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       tr('发出', 'Send'),
       async () => {
         const text = input.value.trim(),
-          recipient = people().find((m) => m.id === p.id)
-        if (!text || draft.busy || !recipient || !canAssign(recipient)) return
+          matches = people().filter((m) => m.kind === 'bot' && memberKey(m) === memberKey(p))
+        if (!text || draft.busy || matches.length !== 1 || !canAssign(matches[0])) return
         dismiss.disabled = draft.busy = true
         send.disabled = cancel.disabled = input.disabled = true
         receipt.textContent = tr('投递中…', 'Sending…')
-        const status = await request('assign', { id: p.id, text, requestId }).catch(() => 'unknown')
+        const status = await request('assign', { id: p.id, computer: p.computer, text, requestId }).catch(() => 'unknown')
         dismiss.disabled = draft.busy = false
         receipt.textContent = tr(...(message[status] ?? message.unknown))
         if (status === 'invalid' || status === 'unavailable') {
@@ -111,17 +112,17 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     const bots = people().filter((p) => p.kind === 'bot')
     const now = Date.now()
     const rank = (p) =>
-      duty(p) === 'idle' && !restricted(p) ? (details.get(p.id)?.planned ? 0 : 1) : canAssign(p) ? 2 : 3
+      duty(p) === 'idle' && !restricted(p) ? (details.get(memberKey(p))?.planned ? 0 : 1) : canAssign(p) ? 2 : 3
     const rows = bots.sort((a, b) => rank(a) - rank(b) || (elapsed(b, now) ?? -1) - (elapsed(a, now) ?? -1))
     const free = rows.filter((p) => duty(p) === 'idle').length
     subtitle.textContent = tr(rows.length + ' 位模拟成员 · ' + free + ' 位空闲' + (desktop ? '' : ' · 网页只读'), rows.length + (rows.length===1?' member':' members') + ' · ' + free + ' idle' + (desktop ? '' : ' · Read only'))
     const cache = new Map([...list.children].map((r) => [r.dataset.id, r]))
     for (const [i, p] of rows.entries()) {
-      const data = details.get(p.id)
-      let row = cache.get(p.id)
+      const data = details.get(memberKey(p))
+      let row = cache.get(memberKey(p))
       if (!row) {
         row = el('div', '', 'roll-row')
-        row.dataset.id = p.id
+        row.dataset.id = memberKey(p)
         row.append(portrait(p.model, 36), el('div', '', 'roll-words'))
         if (desktop && !restricted(p)) {
           row.append(button(tr('派一句话', 'Assign'), () => compose(p, row), 'roll-write'))
@@ -154,13 +155,13 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       if (confirm) confirm.hidden = duty(p) !== 'review'
       const write = row.querySelector('.roll-write')
       if (write && !row.dataset.sent) write.disabled = !canAssign(p)
-      if (editor?.id === p.id && !canAssign(p) && !editor.busy) {
+      if (editor?.id === memberKey(p) && !canAssign(p) && !editor.busy) {
         editor.node.remove()
         editor = null
       }
       if (!editor && list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null)
       else if (!row.isConnected) list.append(row)
-      cache.delete(p.id)
+      cache.delete(memberKey(p))
     }
     for (const row of cache.values()) {
       if (editor?.id === row.dataset.id && !editor.busy) editor = null
@@ -176,7 +177,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     request('roll')
       .then((rows) => {
         if (session !== generation || !dialog.open) return
-        details = new Map(rows.map((row) => [row.id, row]))
+        details = new Map(rows.map((row) => [memberKey(row), row]))
         fill()
       })
       .catch(() => {})

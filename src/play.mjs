@@ -47,7 +47,10 @@ function openTask({id}) {
   toggle(true)
   return true
 }
+const sessionVersion = 'demo'
 function sendLetter({id,host,requestId,text,desk = false}) {
+  const draftVersion = (drafts.get(id)?.version ?? 0) + 1
+  drafts.set(id,{text:'',version:draftVersion})
   const item = {id,host,desk,prompt:text,token:requestId,state:'waiting',at:Date.now()}
   letters.unshift(item)
   const p = byId(id)
@@ -57,7 +60,7 @@ function sendLetter({id,host,requestId,text,desk = false}) {
     changed()
 
   },2300)
-  return {state:'accepted'}
+  return {state:'accepted',draftVersion,sessionVersion}
 }
 function dispatch(id) {
   const lead = byId(id)
@@ -114,7 +117,7 @@ function bottleContext({id, draft, version}) {
   }
   const turns = letters.filter(item => item.desk && item.id === id).slice(0,12)
     .map(({token,at,state,prompt,read}) => ({token,at,state,prompt,read}))
-  return {draft:current, turns}
+  return {draft:current, turns, previous:letters.find(item => item.id === id)?.token ?? null, sessionVersion}
 }
 function readLetter({token,peek,full,acknowledge}) {
   const index = letters.findIndex(item => item.token === token)
@@ -125,7 +128,8 @@ function readLetter({token,peek,full,acknowledge}) {
     return {read:true}
   }
   if (peek) return {text:item.text, full:!!full}
-  return letters.splice(index,1)[0]
+  item.read = true
+  return item
 }
 const requests = {
   house:()=>house, get:snapshot, presence:()=>1, perf:()=>({remote:true}), take:()=>'', remember:data=>{saved.memory=data},
@@ -139,7 +143,7 @@ const requests = {
   open:openTask, chat:()=>openTask({id:job?.id}), bottleOpen:openTask,
   bottles:()=>structuredClone(letters.filter(item=>!item.read)), bottleSend:sendLetter,
   bottleRead:readLetter, bottleContext,
-  roll:()=>team.map(({id})=>({id})), assign:({id,text})=>{
+  roll:()=>team.map(({id,computer})=>({id,computer})), assign:({id,text})=>{
     const p=byId(id), prev={busy:p.busy,task:p.task,activity:p.activity}
     Object.assign(p,{busy:true,task:'work',activity:text.slice(0,22)})
     changed()
@@ -242,12 +246,14 @@ reset.onclose=()=>{
   location.reload()
 }
 const watch=$('#watch')
-let current='', phase='', timer=0, prior
+const again=$('#again'), status=$('#watch span'), bar=$('#watch progress')
+let current='', phase='', timer=0, prior, attempt
 function stop() {
   clearInterval(timer)
   const trigger=$('[data-show="'+current+'"]')
   current=''
   phase=''
+  attempt=null
   api.office.stopFestival()
   document.body.classList.remove('watch-show')
   watch.hidden=true
@@ -256,11 +262,13 @@ function stop() {
   if (prior) requests.scene(prior)
   prior=null
 }
-function play(name) {
-  if (!api?.office) return
+async function play(name) {
+  if (!api?.office || !name || phase==='loading' || phase==='starting') return
+  const request=attempt={}
   const stage=api.office
   prior ??= {...saved.scene}
   clearInterval(timer)
+  $('[data-show][aria-current]')?.removeAttribute('aria-current')
   current=name
   phase='loading'
   stage.stopFestival()
@@ -273,18 +281,30 @@ function play(name) {
   title.setAttribute('aria-current','true')
   $('#watch strong').textContent=title.querySelector('strong').textContent
   $('#stop-show').focus({preventScroll:true})
-  const status=$('#watch span'), bar=$('#watch progress')
+  again.disabled=true
   status.textContent='准备中'
   bar.value=0
-  requests.scene({festival:name,time:'night'})
   const start=performance.now()
+  let sceneRequested=false
+  function fail() {
+    clearInterval(timer)
+    stage.stopFestival()
+    phase='failed'
+    again.disabled=false
+    status.textContent='演出加载失败，可重播'
+  }
   timer=setInterval(()=>{
-    if(phase==='loading' && stage.showReady===name) {
+    if ($('#load.offline')) return fail()
+    if(phase==='loading' && sceneRequested && stage.showReady===name) {
       stage.resetShowView()
       stage.replayNewYear()
       phase='starting'
     }
-    if (phase==='starting' && stage.playingFestival===name && stage.showCue?.length) phase='running'
+    if (phase==='starting' && !stage.playingFestival) return fail()
+    if (phase==='starting' && stage.playingFestival===name && stage.showCue?.length) {
+      phase='running'
+      again.disabled=false
+    }
     if(phase==='running'){
       if(stage.playingFestival!==name) return stop()
       const cue=stage.showCue, lead=cue.lead||0
@@ -292,12 +312,30 @@ function play(name) {
       bar.value=stage.showStatic?1:Math.min(1,((cue.at||0)+lead)/length)
       const label=stage.showStatic?'静态画面':'播放中 · '+Math.ceil(length*(1-bar.value))+' 秒'
       if(status.textContent!==label)status.textContent=label
-    } else if(performance.now()-start>20000) status.textContent='请重播'
+    } else if(performance.now()-start>20000) {
+      const label='仍在准备，可等待或退出'
+      if(status.textContent!==label)status.textContent=label
+    }
   },120)
+  try {
+    // Load the same module as the stage so import failure reaches this UI.
+    if (name==='newyear') await import('./bay-newyear.mjs')
+    else {
+      // The scenery and the performance load separately. Wait for both.
+      const [, {designers}] = await Promise.all([import('./bay-fest-play.mjs'), import('./bay-fest.mjs')])
+      const designer = await designers[name]()
+      await designer.show()
+    }
+    if (attempt!==request || phase!=='loading') return
+    requests.scene({festival:name,time:'night'})
+    sceneRequested=true
+  } catch {
+    if (attempt===request && phase==='loading') fail()
+  }
 }
 for(const b of document.querySelectorAll('[data-show]')) b.onclick=()=>play(b.dataset.show)
 $('#stop-show').onclick=stop
-$('#again').onclick=()=>play(current)
+again.onclick=()=>play(current)
 addEventListener('keydown',e=>{
   if(e.key!=='Escape'||reset.open)return
   if(current)stop()

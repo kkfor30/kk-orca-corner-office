@@ -20,7 +20,7 @@ import { rollPanel } from './roll.mjs'
 import { chime } from './chime.mjs'
 import { confirmPanel } from './confirm.mjs'
 import { withHelpers, related, threadOverlay } from './relations.mjs'
-import { identity, outfit, learn, memory } from './identity.mjs'
+import { helperFigure, identity, outfit, learn, memory } from './identity.mjs'
 import { registry } from './models.mjs'
 import { stage } from './stage.mjs'
 import { tally, unknown, recentSample } from './presence.mjs'
@@ -556,8 +556,9 @@ function fillCard() {
   }
   if(p.canOpen&&p.contact&&p.contact!=='direct')text.append(el('small',jump.chatHint(),'open-why'))
   const duo=pairing(p,assigned.get(id)??auto)
-  const archived = manifest.hiddenSkins?.includes(current) && selectedSkin(manifest.models,current)
-  const rail=JSON.stringify([id,auto.id,chinese,archived?.id,helpersTab])
+  const legacy = p.kind === 'bot' && (helperFigure(current) || helperFigure(auto.id))
+  const archived = !helperFigure(current) && manifest.hiddenSkins?.includes(current) && selectedSkin(manifest.models,current)
+  const rail=JSON.stringify([id,auto.id,chinese,archived?.id,helpersTab,legacy])
   const kept=hung===rail&&content.querySelector('.racks,.personal-tokens')
   hung=rail
   if(kept){
@@ -582,6 +583,12 @@ function fillCard() {
     content.replaceChildren(head,switches,note,tokenPicker({...tokenOptions,fixedOwner:id}))
     content.scrollTop=0
     return
+  }
+  if (legacy) {
+    const name = tr(auto.name,auto.en ?? auto.name)
+    note.textContent = tr(
+      `旧版助手形象可继续使用。恢复默认会换成「${name}」，可撤销。新搭档请在「子 Worker 形象」里选。`,
+      `Legacy helpers can still be worn. Reset uses ${name} and can be undone. Choose new helpers in the Worker tab.`)
   }
   const racks = el('div', '', 'racks')
   racks.setAttribute('role', 'group')
@@ -629,7 +636,8 @@ function fillCard() {
   const undo=button(tr('撤销','Undo'),()=>lastLook && choose(id,lastLook.skin,auto,lastLook.pair),'undo')
   undo.hidden=!lastLook
   tools.append(search,status,undo,button(tr('恢复默认','Reset'),()=>choose(id,'',auto)))
-  const group=deskGroup(assigned.get(id)??auto)
+  const wearing=assigned.get(id)??auto
+  const group=helperFigure(wearing.id)?'crews':deskGroup(wearing)
   let active=Object.hasOwn(deskLabels,group)?group:'crews'
   function filter(){
     const query=search.value.trim()
@@ -1491,7 +1499,7 @@ function render(fresh = false, prepared) {
   const stats=totals()
   office.show(visible,district+'|'+focusState,signal,people,members,fresh===true,stats,snapshot.eventsAvailable===true?snapshot.events:null,visit.empty || visit.active, prepared)
   threads.refresh()
-  inbox.update()
+  inbox.update(stats.askRevision)
   roll.update()
   bottles.update()
   if (reading) fillBoard()
@@ -1585,6 +1593,7 @@ function attend(state) {
     void refreshShelf()
     void bottles.resume()
     dress(snapshot?.theme)
+    office.timeChanged()
     if (menu === 'theme') mark()
     if (behind) void refresh()
   }
