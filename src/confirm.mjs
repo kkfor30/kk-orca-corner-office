@@ -165,6 +165,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     s.selected.clear()
     if(who&&s.privacy?.allowed&&s.rows[s.current]===s.privacy.placeholder)return void readPrivate(s,s.privacy.placeholder)
     draw(true)
+    if(desktop)return refreshQuestions(s,false)
   }
   async function show(who,origin=who?'person':'bar'){
     outside=null
@@ -172,11 +173,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     anchor.show(who,origin)
     if(!session||desktop&&who&&!session.loading&&!session.busy&&person(who)?.asks&&!session.rows.some(e=>e.row.person===who)){
       await load(who)
-    }else{
-      switchTo(session,who)
-      // Older rosters cannot signal a same-count replacement.
-      if(desktop)await refreshQuestions(session,false)
-    }
+    }else await switchTo(session,who)
     // The anchor starts with a one-pixel estimate. Let its ResizeObserver
     // place the populated card before callers measure it for Locate.
     if(dialog.open&&!document.hidden&&canLocate)
@@ -186,10 +183,11 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   // leaves the count unchanged. Older snapshots still convey count changes.
   function revision(s, stats=totals()) {
     const people = new Set((stats.waiting ?? []).map(p=>p.id))
+    for(const {row} of s.rows)people.add(row.person)
     if(s.who)people.add(s.who)
     return JSON.stringify([stats.askCount, s.revision??stats.askRevision, ...[...people].sort().map(id=>{
       const p=person(id)
-      return [id,p?.asks,p?.askRevision]
+      return [id,p?.asks,p?.askRevision,p?.unknown,p?.askUnknown,p?.offline]
     })])
   }
   function merge(row,old) {
@@ -228,7 +226,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   async function refreshQuestions(s,cached=true) {
     if(!s||s!==session||!desktop||editingOtherView(s)||s.refreshing)return
     s.refreshing=true
-    const started=revision(s)
+    let started=revision(s)
     try{
       const {rows,failed=[],bots=[],recent=[]}=await questions(s.who,cached)
       if(s!==session||editingOtherView(s)||started!==revision(s))return
@@ -236,7 +234,12 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       const previous=new Map(s.rows.map(e=>[token(e.row),e]))
       const next=rows.filter(row=>scope(row.person)).map(row=>merge(row,previous.get(token(row))))
       // Do not discard a draft because a source failed this one read.
-      for(const old of s.rows)if(failed.includes(old.row.person))next.push(old)
+      for(const old of s.rows){
+        const id=old.row.person,p=person(id)
+        if(!failed.includes(id)&&!p?.unknown&&!p?.askUnknown&&!p?.offline)continue
+        if(!scope(id)||p?.private&&old.row.kind!=='private')continue
+        if(!next.some(e=>token(e.row)===token(old.row)))next.push(old)
+      }
       const retained=next.findIndex(e=>current&&token(e.row)===token(current.row))
       const replaced=s.rows.some(({row})=>row.kind==='question'&&matches(s,row)&&!next.some(e=>
         token(e.row)===token(row)&&JSON.stringify(e.row.decisions)===JSON.stringify(row.decisions)))
@@ -257,7 +260,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       s.bots=bots
       s.recent=recent.filter(r=>scope(r.person))
       s.errors=failed.some(scope)
-      s.loaded=started
+      // Removing the last row also removes its owner from the tracked set.
+      s.loaded=started=revision(s)
       if(replaced)s.message=tr('问题已更新，请重新核对变更的题目。','Questions changed. Review the updated items.')
       for(const {row} of s.rows)if(row.job)watch(row,row.job)
       draw(false,undefined,false,caret)
@@ -1146,7 +1150,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(askRevision!==undefined)session.revision=askRevision
     const recovered=session.problem&&!syncNote()&&!session.rows.length
     updateWarning(session)
-    if(session.busy || session.loading || stats.noData || stats.askCount==='—')return
+    if(session.busy || session.loading || stats.noData)return
     const owner=session.who&&person(session.who)
     if(owner?.unknown||owner?.offline||owner?.askUnknown)return
     if(desktop&&(recovered||session.loaded!==revision(session,stats)))return refreshQuestions(session)

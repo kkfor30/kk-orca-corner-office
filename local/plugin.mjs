@@ -80,13 +80,18 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   const firstRoster=Promise.withResolvers()
   // Coalesce foreground reads. If the current poll has already taken its
   // cache snapshot, keep one follow-up for a force or a newly handled item.
-  const dirty=new Set()
+  const dirty=new Set(),queuedReviews=new Map()
   let forced=false
   function refresh(force=false,recheck,priority){
     resuming||=force
     if(reading){
       if(force&&!forced)forced=true
-      for(const env of recheck??[])dirty.add(env)
+      if(recheck instanceof Map){
+        for(const [env,ids] of recheck){
+          if(!queuedReviews.has(env))queuedReviews.set(env,new Set())
+          for(const id of ids)queuedReviews.get(env).add(id)
+        }
+      }else for(const env of recheck??[])dirty.add(env)
       return reading
     }
     forced=force
@@ -99,7 +104,13 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
         data=await collect(bypass,targets,priority)
         priority=undefined
         if(bypass)forced=false
-      }while(!closed&&(forced||dirty.size))
+        // A poll may have reused the 15 s cache. Recheck only requested
+        // bots that are still due after any forced or invalidated reads.
+        if(!forced&&!dirty.size&&queuedReviews.size){
+          if(visible())recheck=reviewTargets(null,queuedReviews)
+          queuedReviews.clear()
+        }
+      }while(!closed&&(forced||dirty.size||recheck?.size))
       return data
     })().finally(()=>{reading=null;resuming=forced=false})
     return reading
@@ -135,6 +146,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   }
   let timer
   function stopPolling(){
+    queuedReviews.clear()
     clearInterval(timer)
     timer=undefined
     bottles.pause()
@@ -216,21 +228,25 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   handle('bottleOpen',input=>bottles.open(input,jump.navigate))
   handle('roll',roll.list)
   handle('assign',roll.assign)
+  function reviewTargets(input,queued){
+    const targets=new Map()
+    for(const p of people()){
+      if(p.kind!=='bot'||p.private||p.offline||p.unknown||input?.person&&
+        (p.id!==input.person||input.computer&&input.computer!==p.host))continue
+      const env=hosts.find(h=>h.name===p.host)?.env
+      if(!env||queued&&!queued.get(env)?.has(p.id)||!reviewDue(env,p.id))continue
+      if(!targets.has(env))targets.set(env,new Set())
+      targets.get(env).add(p.id)
+    }
+    return targets
+  }
   handle('questions',async input=>{
     const person=typeof input?.person==='string'?input.person:undefined
     if(!live)await Promise.race([refresh(false,undefined,person),firstRoster.promise])
     // Only an explicit open requests calibration. A revision push reads the
     // updated cache without starting another round. Resolve routes here.
-    if(!closed&&!reading&&!input?.cached){
-      const targets=new Map()
-      for(const p of people()){
-        if(p.kind!=='bot'||p.private||p.offline||p.unknown||person&&
-          (p.id!==person||input.computer&&input.computer!==p.host))continue
-        const env=hosts.find(h=>h.name===p.host)?.env
-        if(!env||!reviewDue(env,p.id))continue
-        if(!targets.has(env))targets.set(env,new Set())
-        targets.get(env).add(p.id)
-      }
+    if(!closed&&!input?.cached){
+      const targets=reviewTargets(input)
       if(targets.size)void refresh(false,targets).catch(()=>{})
     }
     return inbox.list()

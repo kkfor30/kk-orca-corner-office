@@ -216,8 +216,8 @@ export function confirmations({cli, storage, people, hosts, permissions, invalid
       rows.push(row)
     }
     if (p.kind !== 'bot' || p.asks <= rows.length) return rows
-    const items=itemsFor ? itemsFor(env,p.id) : await fetchItems(env,p.id)
-    if(!items)throw Error('Review unavailable')
+    // An action can invalidate this bot before the next roster is published.
+    const items=itemsFor?.(env,p.id) ?? await fetchItems(env,p.id)
     const cards=await Promise.all(items.map(async item=>{
       const {number,uid,chat,signature,details,since,native}=item
       const row = {id:p.host+':'+number,person:p.id,...details,since,native:native>Date.now()?native:0}
@@ -236,7 +236,6 @@ export function confirmations({cli, storage, people, hosts, permissions, invalid
     }))
     return rows.concat(cards)
   }
-  // Standalone callers without the desktop collector.
   async function fetchItems(env,id){
     const items=[]
     let cursor
