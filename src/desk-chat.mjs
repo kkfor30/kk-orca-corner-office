@@ -96,7 +96,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     area.oninput = saveDraft
     area.onblur = () => { if (selected && !composing) void mailbox.keepDraft(selected) }
     area.onkeydown = event => {
-      if (event.key !== 'Enter' || !event.ctrlKey && !event.metaKey || event.isComposing || composing || event.keyCode === 229) return
+      if (event.key !== 'Enter' || event.isComposing || composing || event.keyCode === 229 || event.shiftKey || event.altKey) return
       event.preventDefault()
       form.requestSubmit()
     }
@@ -213,7 +213,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
         [ui.area, tr('发消息给 ', 'Message ') + title],
         [ui.history, tr('对话记录', 'Conversation')],
       ]) control.setAttribute('aria-label', label)
-      ui.send.title = tr('发送（Ctrl / ⌘ + Enter）', 'Send (Ctrl / ⌘ + Enter)')
+      ui.send.title = tr('发送（Enter，Shift + Enter 换行）', 'Send (Enter; Shift + Enter for new line)')
       ui.restart.textContent = tr('核对后重新开始', 'Review and restart')
     }
     const showReply = expanded || wide.matches

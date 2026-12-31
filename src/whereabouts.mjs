@@ -25,14 +25,19 @@ export const places = {
   get paused() { return tr('暂停中', 'Paused') },
 }
 
-export function duty(p) {
-  if (p.unknown || p.offline || p.lost) return 'absent'
+function confirmedDuty(p) {
+  if (p.offline || p.lost) return 'absent'
   if (p.paused) return 'paused'
   if (p.asks > 0) return 'review'
   if (p.busy) return 'working'
   if (p.waitingHelpers > 0) return 'helpers'
-  if (p.askUnknown || p.failed) return 'hold'
+  if (p.waiting || p.failed) return 'hold'
   return 'idle'
+}
+export function duty(p) {
+  if (p.unknown) return 'absent'
+  const state = confirmedDuty(p)
+  return state === 'idle' && p.askUnknown ? 'hold' : state
 }
 export function elapsed(p, now) {
   const at = p.idleSince
@@ -78,27 +83,38 @@ export function observations() {
 
 export function whereabouts(people, { now, night = false, previous = new Map(), stayUntil = 0 }) {
   const result = new Map(),
+    open = new Set(stops),
     visitors = []
   for (const p of people) {
     if (p.kind !== 'bot') continue
     const age = elapsed(p, now)
-    let why = duty(p),
+    let why = confirmedDuty(p),
       where = why === 'paused' ? 'paused' : 'office'
     const last = previous.get(p.id)
-    if (last?.resting && age != null && now >= stayUntil && age < 60 * minute && !(night && age >= 30 * minute)) {
-      result.set(p.id, { where: last.where, why, age, resting: true })
-      continue
+    // Keep the destination, never infer idle time or eligibility from a missed poll.
+    if (why === 'idle' && (p.unknown || p.askUnknown)) {
+      if (now >= stayUntil && last && last.where !== 'office' && last.where !== 'paused') {
+        open.delete(last.where)
+        result.set(p.id, { ...last, why: 'uncertain', age: null })
+        continue
+      }
+      why = duty(p)
     }
-    if (age != null && now >= stayUntil && age >= 10 * minute) {
+    if (age != null && now >= stayUntil) {
+      // Observation-only feeds restart their idle clock after a gap.
+      const resting = last?.resting || (p.observed && last?.why === 'uncertain')
       if ((night && age >= 30 * minute) || age >= 4 * 60 * minute) where = 'sleep'
-      else if (age >= 60 * minute) where = 'tv'
-      else visitors.push(p.id)
+      else if (resting && (age < 60 * minute || (p.observed && last.where === 'sleep'))) {
+        open.delete(last.where)
+        result.set(p.id, { where: last.where, why, age, resting: true })
+        continue
+      } else if (age >= 60 * minute) where = 'tv'
+      else if (age >= 10 * minute) visitors.push(p.id)
     }
     result.set(p.id, { where, why, age })
   }
   // Each of these five places has one physical seat. Retain occupied seats
   // before assigning arrivals, even if the feed was reordered or filtered.
-  const open = new Set(stops)
   for (const id of visitors) {
     const seat = previous.get(id)?.where
     if (open.delete(seat)) result.get(id).where = seat
