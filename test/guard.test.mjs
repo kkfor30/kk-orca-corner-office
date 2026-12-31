@@ -38,7 +38,7 @@ async function run(code, more = {}) {
   return JSON.parse(stdout.split('@@').at(-1))
 }
 const composed = (more = '') => run(`const { compose } = await at('local/casts.mjs'), h = await at('local/house.mjs'), house = h.loadHouse(); const m = compose(h.root, house${more}); done({ ...m, warnings: m.warnings.map(String), notes: m.warnings, settings: h.publicHouse(house).warnings, house })`)
-const build = async () => { clear(join(office, 'dist')); return promisify(execFile)(process.execPath, ['scripts/release.mjs'], { cwd: office, windowsHide: true, env, encoding: 'utf8' }) }
+const build = async () => { clear(join(office, 'dist')); return promisify(execFile)(process.execPath, ['scripts/release.mjs','--local'], { cwd: office, windowsHide: true, env, encoding: 'utf8' }) }
 /** A pack made of the snail, with changes. */
 function pack(id, change = (p) => p) {
   const from = join(root, 'casts/makers'), p = JSON.parse(readFileSync(join(from, 'cast.json'), 'utf8')), f = structuredClone(p.figures[1])
@@ -96,7 +96,7 @@ test('the build stays below dist, a link in it or not', async () => {
   const away = join(all, 'away')
   mkdirSync(away, { recursive: true })
   symlinkSync(away, join(office, 'dist/plugin/src'), 'junction')
-  await promisify(execFile)(process.execPath, ['scripts/release.mjs'], { cwd: office, windowsHide: true, env })
+  await promisify(execFile)(process.execPath, ['scripts/release.mjs','--local'], { cwd: office, windowsHide: true, env })
   assert.deepEqual(readdirSync(away), [])
   assert.ok(existsSync(join(office, 'dist/plugin/src/index.html')))
 })
@@ -124,7 +124,7 @@ test('bad JSON shows only the line number at both entry points', async () => {
   settings('{\n "language":"en"\n "members":[]\n}')
   try {
     for (const script of ['scripts/release.mjs', 'local/server.mjs']) {
-      await assert.rejects(promisify(execFile)(process.execPath, [script], { cwd: office, windowsHide: true, env }), error => {
+      await assert.rejects(promisify(execFile)(process.execPath, script==='scripts/release.mjs'?[script,'--local']:[script], { cwd: office, windowsHide: true, env }), error => {
         assert.equal(error.code, 1)
         assert.match(error.stderr.trim(), /^tide\.config\.json .*第 3 行.*line 3$/)
         return true

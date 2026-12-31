@@ -31,6 +31,15 @@ export function tally(people, snapshot={}, district='all'){
     askCount:asks||(partial||uncertain.length?'—':0),
   }
 }
+// Recheck against this snapshot. An old permission cannot outlive a change of owner.
+export function protectedMember(p, roster, privateBot) {
+  if (privateBot(p) || p.unresolved) return true
+  if (p.kind !== 'agent' || !p.owner) return false
+  const owner=roster.find(b=>b.kind==='bot' && b.host===p.host && b.id===p.owner)
+  return !owner || owner.unknown || owner.offline || privateBot(owner)
+}
+
+export const memberKey = ({computer,id}) => JSON.stringify([computer,id])
 export function combine(rows){
   // Namesakes get their computer added. Two on one computer are counted, in an order that stays.
   const same=new Map()
@@ -44,14 +53,16 @@ export function combine(rows){
     const at=same.get(p.name),here=at.get(h)
     if(at.size<2&&here.length<2)continue
     const n=here.length>1?' '+([...here].sort().indexOf(p.id)+1):''
-    residents.set(p.id,p.name+(at.size>1?' '+h.name:'')+n)
-    tails.set(p.id,(at.size>1?' '+(h.label||h.name):'')+n)
+    residents.set(memberKey({computer:h.name,id:p.id}),p.name+(at.size>1?' '+h.name:'')+n)
+    tails.set(memberKey({computer:h.name,id:p.id}),(at.size>1?' '+(h.label||h.name):'')+n)
   }
   return {
     people:rows.flatMap(h=>h.people.map(p=>{
-      if(p.kind==='bot'&&residents.has(p.id))return {...p,name:residents.get(p.id)}
-      if(p.kind==='agent'&&residents.has(p.owner)&&p.name.endsWith('派的活'))
-        return {...p,name:p.name.replace(/派的活$/,'')+tails.get(p.owner)+' 派的活'}
+      const key=memberKey({computer:h.name,id:p.kind==='agent'?p.owner:p.id})
+      p={...p,computer:h.name}
+      if(p.kind==='bot'&&residents.has(key))return {...p,name:residents.get(key)}
+      if(p.kind==='agent'&&tails.has(key)&&p.name.endsWith('派的活'))
+        return {...p,name:p.name.replace(/派的活$/,'')+tails.get(key)+' 派的活'}
       return p
     })),
     lost:rows.filter(h=>h.lost).map(h=>h.name),
