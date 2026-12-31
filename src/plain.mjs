@@ -80,8 +80,9 @@ export function start(reason, chooseView) {
     const error = envWarning(snapshot, missing)
     if (error) return error
     if (snapshot.unavailable) return tr('正在重新连接…','Reconnecting…')
-    if (snapshot.pendingSources) return missing.map(computer).join(' / ') + tr(' · 正在连接',' · Connecting')
+    if (snapshot.pendingSources && missing.length) return missing.map(computer).join(' / ') + tr(' · 正在连接',' · Connecting')
     if (missing.length) return missing.map(computer).join(' / ') + tr(' 暂无数据',' unavailable')
+    if (stats.stale.length) return stats.stale.map(computer).join(' / ') + tr(' · 待确认显示上次结果',' · Showing last known approvals')
     return ''
   }
 
@@ -437,9 +438,9 @@ export function start(reason, chooseView) {
         : []
       const data = {pendingSources:next?.pendingSources,seating:next?.seating,tokens:next?.tokens,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
         const {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
-          computer,askRevision,askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
+          computer,askRevision,askUnknown,askStale,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
         return {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
-          computer,askRevision,askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
+          computer,askRevision,askUnknown,askStale,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
       })}
       const key = JSON.stringify(data)
       if (last === key) return

@@ -1015,6 +1015,7 @@ function syncNote(stats=totals()) {
     absent.length ? missing(absent,reasons) : '',
     stats.retrying.length ? names(stats.retrying)+(snapshot.pendingSources?tr(' · 正在连接',' · Connecting'):tr(' · 重试中',' · Retrying')) : '',
     stats.activity.length ? names(stats.activity)+tr(' · 活动未更新',' · Activity not updated') : '',
+    stats.stale.length ? names(stats.stale)+tr(' · 待确认显示上次结果',' · Showing last known approvals') : '',
     stats.uncertain.length ? names(stats.uncertain)+tr(' · 部分同步（待确认未更新）',' · Partial sync (approvals not updated)') : '',
   ].filter(Boolean).join(' · ')
   if(!stats.noData||stats.retrying.length)return reason
