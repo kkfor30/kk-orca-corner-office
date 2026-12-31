@@ -46,7 +46,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   const address = row => ({id:row.id,eventId:row.eventId})
   const label=p=>p?.display||p?.name||'Bot'
   const who=row=>label(person(row.person))
-  const token=row=>JSON.stringify([row.id,row.eventId])
+  const token=row=>JSON.stringify([row.person,row.id,row.eventId])
   const titleOf=row=>row.title||(row.kind==='tool'?tr('等待运行授权','Permission needed'):tr('待确认','Review'))
   const actionNames=()=>({
     cancel:tr('取消这件事','Cancel item'),plan:tr('先放回计划','Back to plan'),done:tr('已经完成了','Mark done'),
@@ -166,18 +166,108 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(who&&s.privacy?.allowed&&s.rows[s.current]===s.privacy.placeholder)return void readPrivate(s,s.privacy.placeholder)
     draw(true)
   }
-  function show(who,origin=who?'person':'bar'){
+  async function show(who,origin=who?'person':'bar'){
     outside=null
     if(!dialog.open)dialog.show()
     anchor.show(who,origin)
-    if(!session||desktop&&who&&!session.loading&&!session.busy&&person(who)?.asks&&!session.rows.some(e=>e.row.person===who))
-      return load(who)
-    switchTo(session,who)
+    if(!session||desktop&&who&&!session.loading&&!session.busy&&person(who)?.asks&&!session.rows.some(e=>e.row.person===who)){
+      await load(who)
+    }else{
+      switchTo(session,who)
+      // Older rosters cannot signal a same-count replacement.
+      if(desktop)await refreshQuestions(session)
+    }
+    // The anchor starts with a one-pixel estimate. Let its ResizeObserver
+    // place the populated card before callers measure it for Locate.
+    if(dialog.open&&!document.hidden&&canLocate)
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  }
+  // Hosts can supply a body-free revision, including when a replacement
+  // leaves the count unchanged. Older snapshots still convey count changes.
+  function revision(s, stats=totals()) {
+    const people = new Set((stats.waiting ?? []).map(p=>p.id))
+    if(s.who)people.add(s.who)
+    return JSON.stringify([stats.askCount, s.revision, ...[...people].sort().map(id=>{
+      const p=person(id)
+      return [id,p?.asks,p?.askRevision]
+    })])
+  }
+  function merge(row,old) {
+    const entry=draft(row)
+    if(!old || old.row.confidential)return entry
+    if(JSON.stringify(old.row.decisions)===JSON.stringify(row.decisions)){
+      return {...entry,notes:old.notes,choices:old.choices,done:old.done,actionDraft:old.actionDraft}
+    }
+    const before=old.row.decisions?.map(d=>JSON.stringify(d))??[]
+    const after=row.decisions?.map(d=>JSON.stringify(d))??[]
+    after.forEach((key,i)=>{
+      const j=before.indexOf(key)
+      if(j<0||before.lastIndexOf(key)!==j||after.indexOf(key)!==after.lastIndexOf(key))return
+      entry.notes[i]=old.notes[j]
+      entry.choices[i]=old.choices[j]
+    })
+    return entry
+  }
+  function warning(s) {
+    return syncNote()||(s.errors?tr('部分问题暂时读不到','Some questions are unavailable'):'')
+  }
+  function updateWarning(s) {
+    const body=dialog.querySelector('.confirm-body')
+    if(!body)return
+    const text=s.problem=warning(s)
+    let node=body.querySelector('.confirm-warning')
+    if(!text)return node?.remove()
+    if(!node)body.append(node=el('p','','confirm-warning'))
+    if(node.textContent!==text)node.textContent=text
+  }
+  const editingOtherView=s=>s.busy||s.loading||s.sliding||s.rows.some(e=>e.row.confidential)||s.view==='more'||s.view==='message'
+  async function refreshQuestions(s) {
+    if(!s||s!==session||!desktop||editingOtherView(s)||s.refreshing)return
+    s.refreshing=true
+    const started=revision(s)
+    try{
+      const {rows,failed=[],bots=[],recent=[]}=await request('questions')
+      if(s!==session||editingOtherView(s)||started!==revision(s))return
+      const current=s.rows[s.current]
+      const previous=new Map(s.rows.map(e=>[token(e.row),e]))
+      const next=rows.filter(row=>scope(row.person)).map(row=>merge(row,previous.get(token(row))))
+      // Do not discard a draft because a source failed this one read.
+      for(const old of s.rows)if(failed.includes(old.row.person))next.push(old)
+      const retained=next.findIndex(e=>current&&token(e.row)===token(current.row))
+      const replaced=s.rows.some(({row})=>row.kind==='question'&&matches(s,row)&&!next.some(e=>
+        token(e.row)===token(row)&&JSON.stringify(e.row.decisions)===JSON.stringify(row.decisions)))
+      const focused=dialog.querySelector('.ask-page textarea:focus')
+      let caret
+      if(focused&&retained>=0){
+        const index=[...dialog.querySelectorAll('.ask-page textarea')].indexOf(focused)
+        const decision=JSON.stringify(current.row.decisions[index])
+        const target=next[retained].row.decisions?.findIndex(d=>JSON.stringify(d)===decision)
+        if(target>=0&&next[retained].notes[target]===focused.value)caret={focused,target}
+      }
+      s.selected=new Set(next.filter(e=>s.selected.has(previous.get(token(e.row)))&&
+        e.row.kind==='question'&&!e.row.job&&e.choices===previous.get(token(e.row)).choices))
+      s.rows=next
+      s.current=retained>=0?retained:current?firstReview(next,s.who):-1
+      if(s.current<0)s.view='list'
+      s.bots=bots
+      s.recent=recent.filter(r=>scope(r.person))
+      s.errors=failed.some(scope)
+      s.loaded=started
+      if(replaced)s.message=tr('问题已更新，请重新核对变更的题目。','Questions changed. Review the updated items.')
+      for(const {row} of s.rows)if(row.job)watch(row,row.job)
+      draw(false,undefined,false,caret)
+    }catch{
+      if(s===session){s.errors=true;updateWarning(s)}
+    }finally{
+      s.refreshing=false
+      if(s===session&&started!==revision(s))void refreshQuestions(s)
+    }
   }
   async function load(who=session?.who) {
     clearPrivate(session)
     const previous=new Map(session?.rows.map(e=>[token(e.row),e]))
     const s = session = {rows:[],current:-1,message:'',loading:desktop,errors:false,who,view:'list',selected:new Set(),recent:[],bots:[]}
+    s.loaded=revision(s)
     draw()
     if (!desktop) return
     try {
@@ -185,11 +275,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       if(s!==session)return
       s.bots=bots
       s.recent=recent.filter(r=>scope(r.person))
-      s.rows=rows.filter(row=>scope(row.person)).map(row=>{
-        const old=previous.get(token(row))
-        if(!old||JSON.stringify(old.row.decisions)!==JSON.stringify(row.decisions))return draft(row)
-        return {...draft(row),notes:old.notes,choices:old.choices,done:old.done}
-      })
+      s.rows=rows.filter(row=>scope(row.person)).map(row=>merge(row,previous.get(token(row))))
       s.errors=failed.some(scope)
       s.current=firstReview(s.rows,s.who)
       if(s.current>=0)s.view='card'
@@ -199,6 +285,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     s.loading=false
     s.laterCount=totals().laterCount
     draw(true)
+    if(s.loaded!==revision(s))void refreshQuestions(s)
   }
   async function chat(row,status){
     const ok=await request('chat',address(row)).catch(()=>false)
@@ -543,7 +630,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   }
   const allLabel=n=>tr('全部 '+n+' 件','All '+n)
   const countLabel=(s,n)=>s.who&&n!=='—'?tr(n+' 件',String(n)):String(n)
-  function draw(move=false,targetIndex,keepHeight=false) {
+  function draw(move=false,targetIndex,keepHeight=false,caret) {
     const s=session
     if(!s)return
     if(s.privacy?.allowed&&(s.multi||!s.rows[s.current]?.row.confidential)&&s.rows.some(e=>e.row.confidential)){
@@ -555,7 +642,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(!keepHeight)dialog.style.height=''
     const oldScroll=dialog.querySelector('.confirm-body')?.scrollTop||0
     const stats=totals()
-    const problem=s.problem=syncNote()||(s.errors?tr('部分问题暂时读不到','Some questions are unavailable'):'')
+    const problem=s.problem=warning(s)
     // Only the current presence snapshot can change the number on the pins,
     // wall and toolbar. A delivery receipt is not an updated item count.
     const {total,count,others,finished}=counts(s,stats)
@@ -607,12 +694,25 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       retry.disabled=!!s.busy;foot.append(retry)
     }
     if(!foot.childElementCount)foot.hidden=true
-    dialog.replaceChildren(anchor.tip,head,body,status,foot)
+    const note=caret&&body.querySelectorAll('.ask-page textarea')[caret.target]
+    if(note&&note.parentNode.moveBefore){
+      // Keep the connected input and its IME session when adjacent questions
+      // change. Bind it to the new entry and submit button.
+      const old=[...dialog.children].filter(node=>node!==anchor.tip)
+      dialog.append(head,body,status,foot)
+      caret.focused.oninput=note.oninput
+      note.parentNode.moveBefore(caret.focused,note)
+      note.remove()
+      old.forEach(node=>node.remove())
+    }else dialog.replaceChildren(anchor.tip,head,body,status,foot)
     showJobs()
     body.scrollTop=move && body.querySelector('.confirm-empty') ? 0 : oldScroll
     const active=body.querySelector('[data-index="'+(targetIndex??s.current)+'"]')
     const target=move ? active?.querySelector('legend')||active?.querySelector('.review-line')||title : title
-    target.focus({preventScroll:true})
+    if(note&&!caret.focused.isConnected){
+      note.focus({preventScroll:true})
+      note.setSelectionRange(caret.focused.selectionStart,caret.focused.selectionEnd)
+    }else if(!note)target.focus({preventScroll:true})
     if(move && active){
       const reveal=()=>{
         if(!active.isConnected)return
@@ -748,7 +848,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         note.placeholder=d.replies.length?tr('补一句话，或写下自己的回答','Add a note or your own answer'):tr('写下你的回答','Write your answer')
         note.setAttribute('aria-label',note.placeholder)
         note.value=notes[i]
-        note.oninput=()=>{notes[i]=note.value;update()}
+        note.oninput=e=>{notes[i]=e.currentTarget.value;update()}
         field.append(note)
       }
     }
@@ -1026,7 +1126,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     else showJobs()
     if(!acts&&job.state!=='unknown')record.timer=setTimeout(()=>{if(tracked.get(key)===record){forget(key);showJobs()}},10000)
   }
-  return {close,receipt:(id,origin)=>received({person:id},origin),show,follow:anchor.follow, get open(){return dialog.open},update(){
+  return {close,receipt:(id,origin)=>received({person:id},origin),show,follow:anchor.follow,
+    refreshQuestions:()=>refreshQuestions(session), get open(){return dialog.open},update(askRevision){
     if(!session)return
     anchor.refresh()
     const badge=dialog.querySelector('.ask-count')
@@ -1035,7 +1136,13 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(badge && badge.textContent!==countLabel(session,count))badge.textContent=countLabel(session,count)
     const all=dialog.querySelector('.confirm-count')
     if(all&&all.textContent!==allLabel(total))all.textContent=allLabel(total)
-    if(session.busy || session.loading)return
+    if(askRevision!==undefined)session.revision=askRevision
+    const recovered=session.problem&&!syncNote()&&!session.rows.length
+    updateWarning(session)
+    if(session.busy || session.loading || stats.noData || stats.askCount==='—')return
+    const owner=session.who&&person(session.who)
+    if(owner?.unknown||owner?.offline||owner?.askUnknown)return
+    if(desktop&&(recovered||session.loaded!==revision(session,stats)))return refreshQuestions(session)
     if(desktop&&session.laterCount!==laterCount){
       session.laterCount=laterCount
       if(session.view==='list'&&!session.multi&&session.rows.some(e=>e.row.until)){
@@ -1044,9 +1151,6 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         if(session.rows.filter(e=>e.row.until).length>session.laterCount)return void load()
       }
     }
-    if(!desktop || session.problem!==syncNote() && !session.errors){
-      if(desktop && !session.rows.length && session.problem && !syncNote())void load(session.who)
-      else draw()
-    }
+    if(!desktop)draw()
   }}
 }

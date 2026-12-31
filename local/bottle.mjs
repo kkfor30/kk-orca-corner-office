@@ -1,12 +1,16 @@
-import { createHash } from 'node:crypto'
-import { privateBot } from './confirm.mjs'
-import { homeChat } from './roll.mjs'
+import { createHash, randomUUID } from 'node:crypto'
+import { createDelivery, privateBot } from './confirm.mjs'
+import { assignmentDelivery, homeChat } from './roll.mjs'
 import { workingChat } from './team.mjs'
 import { fitsMessage, messageLimit, replyPreview } from '../src/message-size.mjs'
 
 const DAY = 86_400_000
 const key = 'bottles.1'
 const hash = text => createHash('sha256').update(text).digest('hex')
+// Use a single mirrored key: the paired storage bridge only offers get/set.
+// Legacy undated IDs still use the original permanent delivery receipts.
+const journalKey = 'bottle-' + hash('timed bottle receipts v1')
+const issuedAt = token => /^v2-(\d+)-[a-z0-9-]{16,64}$/i.exec(token)?.[1]
 const fingerprint = text => hash(text.trim().replaceAll('\r\n', '\n'))
 const valid = id => typeof id === 'string' && /^[a-z0-9-]{16,80}$/i.test(id)
 const terminal = new Set(['done', 'chat', 'failed'])
@@ -60,6 +64,59 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
   const runtime = new Map()
   const replies = new Map(), prompts = new Map()
   const drafts = new Map()
+  const versions = new Map(), claiming = new Set()
+  const draftOf = name => drafts.get(name) ?? { text: '', version: versions.get(name) ?? 0 }
+  function writeDraft(name, text) {
+    const version = draftOf(name).version + 1
+    versions.set(name, version)
+    drafts.delete(name)
+    drafts.set(name, { text, version })
+    if (drafts.size > 24) drafts.delete(drafts.keys().next().value)
+    return version
+  }
+  const belongsTo = (row, id, env, host) => row.id === id && row.env === env && (!row.host || row.host === host)
+  const sessionOf = (name, chat) => hash(JSON.stringify([name, chat]))
+
+  // Serialize the read-modify-write across different request IDs. Persist the
+  // unknown marker before sending, using the same transport as legacy bottles.
+  let journal, journalWrite = Promise.resolve(), nextExpiry = 0
+  function editJournal(change) {
+    const update = journalWrite.then(async () => {
+      journal ??= new Map(await storage.get(journalKey) ?? [])
+      const next = new Map(journal)
+      if (change(next)) {
+        await storage.set(journalKey, [...next])
+        journal = next
+      }
+      nextExpiry = Infinity
+      for (const entry of journal.values()) if (entry.state !== 'unknown')
+        nextExpiry = Math.min(nextExpiry, entry.at + DAY)
+    })
+    journalWrite = update.catch(() => {})
+    return update
+  }
+  function timedDelivery(issued) {
+    return async input => {
+      let marked
+      const store = {
+        async get(id) {
+          if (!journal) await editJournal(() => false)
+          if (issued + DAY <= now()) return 'unknown'
+          return journal.get(id)?.state
+        },
+        async set(id, state) {
+          await editJournal(entries => entries.set(id, { state, at: Math.max(issued, now()) }))
+          marked = id
+        },
+      }
+      const send = assignmentDelivery(createDelivery({ cli, storage: store }))
+      const state = await send(input)
+      // Only an explicit CLI refusal returns unavailable after a durable
+      // pre-send marker. A transport error must remain unknown.
+      if (marked && state === 'unavailable') await store.set(marked, 'refused').catch(() => {})
+      return state
+    }
+  }
 
   function bot(id, host) {
     const matches = people().filter(p => p.kind === 'bot' && p.id === id && (!host || p.host === host))
@@ -82,6 +139,15 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     return writing
   }
   function prune() {
+    if (nextExpiry <= now()) {
+      nextExpiry = Infinity
+      void editJournal(entries => {
+        const before = entries.size
+        for (const [id, entry] of entries)
+          if (entry.state !== 'unknown' && entry.at + DAY <= now()) entries.delete(id)
+        return before !== entries.size
+      }).catch(() => { nextExpiry = 0 })
+    }
     for (const [key, at] of uncertain) if (at + DAY <= now()) uncertain.delete(key)
     const before = records.length
     records = records.filter(row => {
@@ -91,24 +157,35 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       prompts.delete(row.token)
       return false
     })
-    if (records.length !== before) void save()
+    if (records.length !== before) { void save(); changed() }
   }
   function details(row) {
     if (!runtime.has(row.token)) runtime.set(row.token, { state: 'waiting', checked: 0 })
     return runtime.get(row.token)
   }
   async function send(input) {
-    const { id, host, requestId: token, text, desk, previous } = input ?? {}
+    const { id, host, requestId: token, text, desk, previous, draftVersion, sessionVersion } = input ?? {}
     if (!valid(token) || typeof text !== 'string' || !fitsMessage(text) ||
         desk !== undefined && (desk !== true || typeof host !== 'string' || !host) ||
         previous !== undefined && (desk !== true || !valid(previous)) ||
-        Object.keys(input).some(k => !['id', 'host', 'text', 'requestId', 'desk', 'previous'].includes(k)))
+        draftVersion !== undefined && (!Number.isSafeInteger(draftVersion) || !host) ||
+        sessionVersion !== undefined && (!desk || typeof sessionVersion !== 'string') ||
+        Object.keys(input).some(k => !['id', 'host', 'text', 'requestId', 'desk', 'previous', 'draftVersion', 'sessionVersion'].includes(k)))
       return { state: 'invalid' }
+    const issued = issuedAt(token)
+    if (/^v2-/i.test(token) && (!issued || !Number.isSafeInteger(+issued) || +issued > now() + 30000)) return { state: 'invalid' }
+    if (issued && +issued + DAY <= now()) return { state: 'expired' }
     const env = address(id, host)
     if (!env) return { state: 'unavailable' }
     if (sending.has(token)) return { state: 'pending' }
     sending.add(token)
     const signature = JSON.stringify([env, id, fingerprint(text)])
+    const name = JSON.stringify([env, id, host])
+    let claimed, session
+    const response = state => ({
+      state, ...(claimed !== undefined ? { draftVersion: claimed } : {}),
+      ...(session ? { sessionVersion: session } : {}),
+    })
     let attempted = false, queued = false
     try {
       await ready
@@ -116,22 +193,35 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       const existing = records.find(row => row.token === token)
       if (existing) return { state: existing.id === id && existing.env === env && (!existing.host || existing.host === host) ? 'sent' : 'invalid' }
       if (uncertain.has(signature)) return { state: 'unknown' }
+      if (draftVersion !== undefined) {
+        if (claiming.has(name) || draftVersion !== draftOf(name).version) return { state: 'conflict' }
+        claiming.add(name)
+        claimed = writeDraft(name, text)
+      } else if (desk && versions.has(name)) return { state: 'conflict' }
       const chat = await homeChat(cli, env, id)
-      if (!chat || address(id, host) !== env) return { state: 'unavailable' }
-      if (previous && !records.some(row => row.token === previous && row.id === id &&
-        (!row.host || row.host === host) && row.env === env && row.chat === chat)) return { state: 'changed' }
+      if (!chat || address(id, host) !== env) return response('unavailable')
+      if (host) session = sessionOf(name, chat)
+      if (desk) {
+        if (sessionVersion && sessionVersion !== session) return response('changed')
+        const last = records.findLast(row => belongsTo(row, id, env, host))
+        if (previous && !last && sessionVersion === session) return response('expired')
+        if (previous && (last?.token !== previous || last.chat !== chat)) return response('changed')
+        if (draftVersion !== undefined && !previous && last && !sessionVersion) return response('conflict')
+      }
 
       let before = null
       if (desk) {
         try {
           before = boundary(await cli(env, 'agent', 'read', 'orca_session_id:' + chat, '--limit', '6'), chat)
         } catch { /* Sending still works when lookup cannot prove a preview. */ }
-        if (address(id, host) !== env) return { state: 'unavailable' }
-        if (await homeChat(cli, env, id) !== chat || address(id, host) !== env) return { state: 'changed' }
+        if (address(id, host) !== env) return response('unavailable')
+        if (await homeChat(cli, env, id) !== chat || address(id, host) !== env) return response('changed')
       }
 
+      if (issued && +issued + DAY <= now()) return response('expired')
       attempted = true
-      const state = await deliver({
+      const dispatch = issued ? timedDelivery(+issued) : deliver
+      const state = await dispatch({
         env, person: id, chat, text: text.trim(), requestId: token,
         async onReceipt(receipt) {
           const row = { token, id, env, chat, requestId: receipt.requestId, at: now(), read: false }
@@ -146,14 +236,17 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
           info.state = queued ? 'queued' : 'waiting'
           records.push(row)
           await save()
+          changed()
         },
       })
       if (state === 'unknown') uncertain.set(signature, now())
-      return state === 'accepted' ? { state, queued } : { state }
+      if (claimed !== undefined && (state === 'accepted' || state === 'sent')) claimed = writeDraft(name, '')
+      return state === 'accepted' ? { ...response(state), queued } : response(state)
     } catch {
       if (attempted) uncertain.set(signature, now())
-      return { state: attempted ? 'unknown' : 'unavailable' }
+      return response(attempted ? 'unknown' : 'unavailable')
     } finally {
+      if (claimed !== undefined) claiming.delete(name)
       sending.delete(token)
     }
   }
@@ -161,9 +254,53 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     const p = bot(row.id, row.host)
     return p && [p.busy, p.idleSince, p.asks, p.offline, p.paused, p.unknown].join('/')
   }
+  // A visible view holds one cancellable change request, independent of how
+  // many desks it opened. A dead view expires without leaving a worker loop.
+  const views = new Map()
+  let revision = randomUUID(), timer
+  function changed() {
+    revision = randomUUID()
+    for (const finish of views.values()) finish()
+  }
+  function schedule() {
+    clearTimeout(timer)
+    if (!views.size) return
+    let next = Infinity
+    for (const row of records) {
+      const info = details(row)
+      if (!row.desk || row.read || info.pending || terminal.has(info.state) || !rowAddress(row)) continue
+      next = Math.min(next, info.next ?? row.at + 4800)
+    }
+    if (next === Infinity) return
+    timer = setTimeout(() => {
+      if (!views.size) return
+      prune()
+      if (!views.size) return
+      const due = records.filter(row => row.desk && !row.read && rowAddress(row) &&
+        !terminal.has(details(row).state) && !details(row).pending && (details(row).next ?? row.at + 4800) <= now())
+      void Promise.all(due.slice(0, 3).map(check)).finally(schedule)
+    }, Math.max(0, next - now()))
+    timer.unref?.()
+  }
+  function listen(view, since) {
+    views.get(view)?.()
+    if (since !== revision) return { revision }
+    return new Promise(resolve => {
+      const timeout = setTimeout(finish, 25000)
+      function finish() {
+        clearTimeout(timeout)
+        views.delete(view)
+        if (!views.size) clearTimeout(timer)
+        resolve({ revision })
+      }
+      views.set(view, finish)
+      schedule()
+    })
+  }
   async function check(row) {
     const info = details(row)
     if (info.pending || terminal.has(info.state) || !rowAddress(row)) return
+    const prior = info.state
     info.checked = now()
     if (row.desk) info.signal = signal(row)
     info.pending = true
@@ -183,24 +320,32 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       info.state = 'disconnected'
     } finally {
       info.pending = false
+      info.delay = Math.min(60000, prior === info.state && info.delay ? info.delay * 2 : 6500)
+      info.next = now() + info.delay
+      if (prior !== info.state) changed()
     }
   }
-  async function list({ watch } = {}) {
+  async function list({ watch, view, since, pause, resume, snapshot } = {}) {
+    if (valid(view)) {
+      if (pause) { views.get(view)?.(); return true }
+      if (typeof since === 'string') return listen(view, since)
+    }
     await ready
     prune()
     const queue = records.filter(row => {
       const info = details(row)
-      return !row.read && (!row.desk || row.token === watch) && rowAddress(row) &&
+      return !row.read && (resume || !row.desk || row.token === watch) && rowAddress(row) &&
         !terminal.has(info.state) && !info.pending &&
         (!info.checked || now() - info.checked >= 4500 || row.desk && info.signal !== signal(row))
     }).sort((a, b) => Number(b.token === watch) - Number(a.token === watch) || details(a).checked - details(b).checked)
     await Promise.all(queue.slice(0, 3).map(check))
-    return records.filter(row => !row.read).filter(row => !row.host || bot(row.id, row.host)).map(row => ({
+    const rows = records.filter(row => !row.read).filter(row => !row.host || bot(row.id, row.host)).map(row => ({
       id: row.id, ...(row.host ? { host: row.host } : {}), token: row.token, at: row.at,
       ...(row.desk ? { desk: true } : {}),
       state: rowAddress(row) ? details(row).state : bot(row.id, row.host) && privateBot(bot(row.id, row.host))
         ? 'chat' : 'disconnected',
     }))
+    return snapshot ? { rows, revision } : rows
   }
   async function loadReply(row, info) {
     if (replies.has(row.token)) return replies.get(row.token)
@@ -233,6 +378,7 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       if (!peek && !row.read) {
         row.read = true
         await save()
+        changed()
         if (!rowAddress(row)) return null
       }
       if (text === null) return { chat: true }
@@ -242,6 +388,7 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     if (!row.read) {
       row.read = true
       await save()
+      changed()
     }
     return { read: true }
   }
@@ -253,23 +400,25 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     prune()
     if (address(id, host) !== env) return null
     const name = JSON.stringify([env, id, host])
-    let current = drafts.get(name) ?? { text: '', version: 0 }
+    const current = draftOf(name)
     if (draft !== undefined) {
       if (typeof draft !== 'string' || draft.length > messageLimit || draft.includes('\0') ||
-          !Number.isSafeInteger(version) || version !== current.version) return { conflict: true }
-      current = { text: draft, version: version + 1 }
-      drafts.delete(name)
-      drafts.set(name, current)
-      if (drafts.size > 24) drafts.delete(drafts.keys().next().value)
-      return { version: current.version }
+          !Number.isSafeInteger(version) || version !== current.version || claiming.has(name)) return { conflict: true }
+      return { version: writeDraft(name, draft) }
     }
-    const turns = records.filter(row => row.id === id && row.env === env && (!row.host || row.host === host))
+    const verified = input.verify ? await homeChat(cli, env, id) : null
+    if (address(id, host) !== env || input.verify && !verified) return null
+    const rows = records.filter(row => belongsTo(row, id, env, host))
+    const turns = rows
       .slice(-12).map(row => {
         const info = details(row)
         return { id, host, token: row.token, at: row.at, state: info.state, read: row.read,
           ...(row.desk ? { desk: true } : {}), ...(prompts.has(row.token) ? { prompt: prompts.get(row.token) } : {}) }
       })
-    return { draft: current, turns }
+    const last = rows.at(-1)
+    const chat = verified || last?.chat
+    const previous = last && last.chat === chat ? last.token : null
+    return { draft: draftOf(name), turns, previous, sessionVersion: chat ? sessionOf(name, chat) : null }
   }
   async function open({ id, host, token } = {}, navigate) {
     await ready

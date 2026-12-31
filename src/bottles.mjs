@@ -44,23 +44,46 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
     if (turns.length > 12) turns.shift()
     return turn
   }
-  async function hydrate(who) {
+  async function hydrate(who, restart = false) {
     const draft = draftFor(who), start = draft.text, version = draft.version
-    const result = await request('bottleContext', who)
-    if (!result) return
-    if (draft.version === version && draft.text === start && draft.text === draft.synced && !draft.state && !draft.saving) {
-      draft.text = draft.synced = result.draft.text
+    const verify = restart || draft.state === 'changed'
+    const result = await request('bottleContext', verify ? { ...who, verify } : who)
+    if (!result) return false
+    for (const item of result.turns) getTurn(who, item)
+    if (draft.version !== version || draft.saving || ['pending', 'unknown'].includes(draft.state)) return false
+    if (restart) {
+      // The explicit review button never sends. Keep the local edit until
+      // the user chooses to send or save it against this revision.
+      draft.synced = result.draft.text
       draft.version = result.draft.version
       draft.conflict = false
+      draft.state = ''
+    } else if (draft.text && result.draft.version !== version) {
+      draft.conflict = true
+    } else if (draft.text === start && draft.text === draft.synced && !draft.state && !draft.conflict) {
+      draft.text = draft.synced = result.draft.text
+      draft.version = result.draft.version
     }
-    for (const item of result.turns) getTurn(who, item)
+    if (!restart && draft.previous && !result.previous) {
+      const current = verify ? result : await request('bottleContext', { ...who, verify: true })
+      if (!current || draft.version !== version || draft.state === 'pending') return false
+      draft.state = current.sessionVersion === draft.sessionVersion ? 'expired' : 'changed'
+      return false
+    }
+    if (draft.state === 'changed') {
+      if (result.sessionVersion !== draft.sessionVersion) return false
+      draft.state = ''
+    }
+    draft.previous = result.previous
+    draft.sessionVersion = result.sessionVersion
+    return true
   }
   async function keepDraft(who) {
     const draft = draftFor(who)
     // Blur, panel close and page hide may all be waiting on the same write.
     // Only one can take the next version after it resolves.
     while (draft.saving) await draft.saving
-    if (draft.text === draft.synced || draft.conflict || !shown()) return
+    if (draft.text === draft.synced || draft.conflict || ['pending', 'unknown'].includes(draft.state)) return
     const text = draft.text
     draft.saving = request('bottleContext', { ...who, draft: text, version: draft.version }).then(result => {
       if (result?.conflict) {
@@ -199,6 +222,27 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
   }
   const legacyPending = () => items.some(item => !item.desk && !finished(item))
   const needsPoll = () => watched() || legacyPending()
+  let subscription, retry, returning = true
+  function subscribe(revision) {
+    if (!revision || subscription || !shown()) return
+    const view = subscription = crypto.randomUUID()
+    // The worker wakes all visible views on a change. Renew an idle lease
+    // without querying any receipt or repainting the mailbox.
+    void (async () => {
+      while (shown() && subscription === view) {
+        const result = await request('bottles', { view, since: revision })
+        if (subscription !== view) return
+        if (result?.revision !== revision) {
+          subscription = null
+          return sync()
+        }
+      }
+    })().catch(() => {
+      if (subscription !== view) return
+      subscription = null
+      retry = setTimeout(sync, 9000)
+    })
+  }
   function later(ms) {
     clearTimeout(timer)
     timer = 0
@@ -218,8 +262,11 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
     const watch = rechecks.values().next().value || watched()
     rechecks.delete(watch)
     try {
-      const rows = await request('bottles', watch ? { watch } : {})
+      const result = await request('bottles', { snapshot: true, ...(watch ? { watch } : {}), ...((returning || once === true) ? { resume: true } : {}) })
+      const rows = Array.isArray(result) ? result : result.rows
       if (!shown()) return
+      returning = false
+      subscribe(result.revision)
       if (started !== submitted) {
         if (watch && items.some(item => item.token === watch)) rechecks.add(watch)
         again = true
@@ -227,6 +274,8 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       }
       const returned = rows.filter(item => !item.desk && item.state === 'done' &&
         items.some(old => old.token === item.token && !finished(old)))
+      const tokens = new Set(rows.map(row => row.token))
+      const removed = new Set(items.filter(old => old.desk && !tokens.has(old.token) && owns(target(old.id),old)).map(old => old.id))
       items = rows
       const pending = new Set(items.filter(item => item.desk && !finished(item)).map(item => item.token))
       for (const token of firstChecks.keys()) if (token === watch || !pending.has(token)) cancelFirst(token)
@@ -236,13 +285,15 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
         const who = target(item.id)
         if (owns(who, item)) getTurn(who, item)
       }
+      for (const id of removed) void hydrate(target(id)).then(() => desk?.changed()).catch(() => {})
       rememberSignals()
       drawItems()
       desk?.changed()
       for (const item of returned) fly(item.id, true)
       later(6000)
     } catch {
-      later(9000)
+      clearTimeout(retry)
+      retry = setTimeout(sync, 9000)
     } finally {
       running = false
       if (again || rechecks.size) {
@@ -252,10 +303,7 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
     }
   }
   async function resume() {
-    const initial = !items.length
-    if (initial) await sync()
-    for (const item of items) if (item.desk && !finished(item)) rechecks.add(item.token)
-    if (!initial || rechecks.size) return sync()
+    return sync(true)
   }
   function rememberSignals() {
     for (const item of items) {
@@ -274,7 +322,7 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
   function rosterChanged() {
     if (!shown()) return
     rememberSignals()
-    // After the first check, closed conversations rely on roster changes.
+    // A change in activity can bring a scheduled check forward.
     if (rechecks.size && !running) void sync()
   }
   function readDone(token) {
@@ -328,21 +376,31 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
     const { id } = who
     const draft = draftFor(who)
     if (!shown() || who.host !== target(id).host || !allowed(person(id)) || privateBot(person(id)) ||
-      ['pending', 'unknown', 'changed'].includes(draft.state) || !fitsMessage(draft.text)) return
-    const token = crypto.randomUUID()
+      ['pending', 'unknown', 'changed', 'expired'].includes(draft.state) || draft.conflict || !fitsMessage(draft.text)) return
+    if (draft.saving) {
+      await draft.saving
+      return sendShared(who, viaDesk)
+    }
+    const token = 'v2-' + Date.now() + '-' + crypto.randomUUID()
     const text = draft.text
-    const previous = viaDesk && thread(who).at(-1)?.token
+    const { previous, sessionVersion } = draft
     draft.state = 'pending'
     desk?.changed()
     const result = await request('bottleSend', {
-      ...who, text, requestId: token,
-      ...(viaDesk ? { desk: true, ...(previous ? { previous } : {}) } : {}),
+      ...who, text, requestId: token, draftVersion: draft.version,
+      ...(viaDesk ? { desk: true, ...(previous ? { previous } : {}), ...(sessionVersion ? { sessionVersion } : {}) } : {}),
     }).catch(() => ({ state: 'unknown' }))
     const state = result?.state || 'unknown'
-    draft.state = state
+    if (Number.isSafeInteger(result?.draftVersion)) {
+      draft.version = result.draftVersion
+      draft.synced = text
+    }
+    draft.conflict = state === 'conflict'
+    draft.state = draft.conflict ? '' : state
     if (state === 'accepted' || state === 'sent') {
-      draft.text = draft.state = ''
-      if (viaDesk) void keepDraft(who)
+      draft.text = draft.synced = draft.state = ''
+      draft.previous = token
+      draft.sessionVersion = result.sessionVersion
       if (state === 'accepted') {
         const item = { ...who, token, at: Date.now(), state: result.queued ? 'queued' : 'waiting', desk: viaDesk }
         submitted++
@@ -388,7 +446,7 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       const p = person(id),
         ok = allowed(p),
         restricted = privateBot(p)
-      const waiting = ['pending', 'unknown', 'changed'].includes(draft.state)
+      const waiting = ['pending', 'unknown'].includes(draft.state)
       if (area.value !== draft.text && document.activeElement !== area) area.value = draft.text
       const n = area.value.trim().length
       count.textContent = n + ' / ' + messageLimit
@@ -405,7 +463,8 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       scope.textContent = (id ? name(id) + ' · ' : '') + hint
       area.hidden = send.hidden = count.hidden = !!restricted
       area.readOnly = waiting || !ok
-      send.disabled = waiting || !ok || !fitsMessage(area.value)
+      const review = draft.conflict || ['expired', 'changed'].includes(draft.state)
+      send.disabled = waiting || review || !ok || !fitsMessage(area.value)
       const state = {
         changed: tr('主聊天已变化，请到 Orca 核对。', 'The home chat changed. Check in Orca.'),
         pending: tr('正在核对回执，请勿重发', 'Checking delivery. Do not resend.'),
@@ -418,6 +477,13 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       }[draft.state] || (n > 0 && !fitsMessage(area.value)
         ? tr('超出投递长度或含不支持的字符。', 'Message too long for delivery or contains unsupported characters.') : '')
       message.replaceChildren()
+      if (!restricted && review) {
+        if (draft.conflict) message.append(tr('草稿已变更，请核对后再发。', 'Draft changed. Review before sending.'))
+        if (draft.state === 'expired') message.append(tr('回执已过期。', 'Receipt expired.'))
+        message.append(button(tr('核对后重新开始', 'Review and restart'), async () => {
+          if (await hydrate(who, true).catch(() => false)) update()
+        }))
+      }
       if (!restricted && state) {
         if (['unavailable', 'unknown'].includes(draft.state)) {
           const stranded = img()
@@ -488,6 +554,13 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       if (desktop && document.querySelector('#menu[data-open=true] .bottle-editor')) refreshEditor?.()
     },
     pause() {
+      void desk?.flushDraft?.()
+      returning = true
+      clearTimeout(retry)
+      if (subscription) {
+        void request('bottles', { view: subscription, pause: true }).catch(() => {})
+        subscription = null
+      }
       for (const token of firstChecks.keys()) cancelFirst(token)
       clearTimeout(timer)
       timer = 0

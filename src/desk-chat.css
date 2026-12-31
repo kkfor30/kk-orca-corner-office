@@ -18,10 +18,11 @@ body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--des
 .desk-chat[data-arrow=left]::after{left:-6px;top:var(--desk-tail);transform:translateY(-50%) rotate(135deg)}
 .desk-chat[data-arrow=right]::after{right:-6px;top:var(--desk-tail);transform:translateY(-50%) rotate(315deg)}
 .desk-chat :is([hidden],.desk-chat-history){display:none}
-.desk-chat[data-expanded]{left:auto;right:14px;top:66px;bottom:62px;width:min(420px,42vw);padding:14px}
+.desk-chat[data-expanded]{left:auto;right:14px;top:66px;bottom:62px;width:min(420px,42vw);padding:14px;overflow-y:auto}
+.desk-chat[data-expanded] > :not(.desk-chat-history){flex-shrink:0}
 .desk-chat[data-expanded]::after,.desk-chat[data-expanded] .desk-chat-summary{display:none}
 .desk-chat[data-expanded] .desk-chat-history{
-  display:flex;flex-direction:column;flex:1;gap:8px;min-height:0;overflow:auto;
+  display:flex;flex-direction:column;flex:1;gap:8px;min-height:80px;overflow:auto;
   overscroll-behavior:contain;margin:0;padding:8px 3px;list-style:none;scrollbar-width:thin;
 }
 .desk-chat-head,.desk-chat-tools,.desk-chat-status,.desk-chat-form{
@@ -74,7 +75,7 @@ body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--des
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
 }
 .desk-chat-summary > span{display:block}
-.desk-chat-history > li{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.desk-chat-history > li{display:flex;flex:none;flex-direction:column;gap:5px;align-items:flex-start}
 .desk-chat-message{max-width:100%}
 .desk-chat-message.from-user{align-self:flex-end;background:#c4efdd;color:#123c3d;max-width:90%}
 .desk-chat :is(.desk-chat-status,.desk-chat-error){margin:0;font-size:11px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
@@ -114,4 +115,11 @@ body:is(.on-plinth,:has(main.loading,#confirm[open],#roll[open])) .desk-chat{vis
     max-height:min(calc(4lh + 10px),max(calc(1lh + 10px),calc(52dvh - 148px)));
   }
   .desk-chat:not([data-expanded]) .desk-chat-summary,.desk-chat::after{display:none}
+}
+@media(max-height:560px){
+  .desk-chat[data-expanded]:not([hidden]){
+    top:6px;height:auto;gap:5px;padding:8px;
+  }
+  .desk-chat[data-expanded] .desk-chat-head{padding-bottom:4px}
+  .desk-chat[data-expanded] textarea{max-height:calc(2lh + 10px)}
 }
