@@ -73,6 +73,53 @@ test('P1-03: hidden flush, two simultaneous sends claim one draft before CLI, ex
   assert.equal(f.sent.length, 1)
 })
 
+async function sharedDraft(t) {
+  const f = setup(t), a = f.box(), b = f.box()
+  a.draft.text = 'part 1'
+  a.screen.visible = false
+  await a.keepDraft(who)
+  await b.hydrate(who)
+  assert.equal(b.draft.version, 1)
+  b.draft.text += ' + part 2'
+  a.screen.visible = true
+  return { f, a, b }
+}
+
+test('a reopened synced draft follows a newer save in another window', async t => {
+  const { a, b } = await sharedDraft(t)
+  await b.keepDraft(who)
+  await a.hydrate(who)
+  assert.equal(a.draft.text, 'part 1 + part 2')
+  assert.equal(a.draft.synced, a.draft.text)
+  assert.equal(a.draft.version, 2)
+  assert.ok(!a.draft.conflict)
+})
+
+test('reopening after another window sends cannot resurrect a synced draft', async t => {
+  const { f, a, b } = await sharedDraft(t)
+  assert.equal(await b.send(who, true), 'accepted')
+  await a.hydrate(who)
+  assert.equal(a.draft.text, '')
+  assert.equal(a.draft.synced, '')
+  assert.equal(a.draft.version, 3)
+  assert.ok(!a.draft.conflict)
+  await a.keepDraft(who)
+  await a.send(who, true)
+  assert.equal(f.sent.length, 1)
+  assert.deepEqual((await f.desk.context(who)).draft, {text:'',version:3})
+})
+
+test('unsaved local edits conflict with a newer remote draft without overwriting it', async t => {
+  const { f, a, b } = await sharedDraft(t)
+  a.draft.text = 'local edit'
+  await b.keepDraft(who)
+  await a.hydrate(who)
+  assert.equal(a.draft.conflict, true)
+  assert.equal(a.draft.text, 'local edit')
+  await a.keepDraft(who)
+  assert.deepEqual((await f.desk.context(who)).draft, {text:'part 1 + part 2',version:2})
+})
+
 test('P1-04: only the worker supplies continuation, expiry is distinct from a changed home or uncertain delivery', async t => {
   const f = setup(t), box = f.box()
   box.draft.text = 'first'

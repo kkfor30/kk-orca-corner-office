@@ -1,6 +1,7 @@
 // While the plugin is awake it is the only writer and continues to serve the
 // paired page. A hidden Node child waits on the private parent IPC channel.
 // Closing that channel transfers the listener, never an in-flight operation.
+import { journalKey, journalLimit } from './bottle.mjs'
 import { receiptKey } from './confirm.mjs'
 import { rollLifetime } from './roll.mjs'
 import { loadHouse } from './house.mjs'
@@ -15,7 +16,22 @@ import { fileURLToPath } from 'node:url'
 export const idleMs=180_000
 const profileKey='browser-profile'
 const preference=key=>['preferences','seating.1','browser-clients','board-reminders','bottles.1','render-mode','show-performance'].includes(key)
-export const mirrored=(key,value)=>preference(key) || receiptKey(key) && (value==='accepted'||value==='unknown')
+function validJournal(rows){
+  if(!Array.isArray(rows)||rows.length>journalLimit||Object.keys(rows).length!==rows.length)return false
+  const seen=new Set()
+  for(const pair of rows){
+    if(!Array.isArray(pair)||pair.length!==2||Object.keys(pair).length!==2)return false
+    const [id,entry]=pair
+    if(typeof id!=='string'||!/^bottle-[0-9a-f]{64}$/.test(id)||seen.has(id))return false
+    if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).length!==2||
+      !Object.hasOwn(entry,'state')||!['accepted','unknown','refused'].includes(entry.state)||
+      !Object.hasOwn(entry,'at')||!Number.isSafeInteger(entry.at)||entry.at<0)return false
+    seen.add(id)
+  }
+  return true
+}
+export const mirrored=(key,value)=>key===journalKey ? validJournal(value) :
+  preference(key) || receiptKey(key) && (value==='accepted'||value==='unknown')
 
 // An expired versioned request is refused before delivery, even after restart.
 // Do not delete unknown marks or infer an age for unversioned events.

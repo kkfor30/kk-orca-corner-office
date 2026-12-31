@@ -9,7 +9,9 @@ const key = 'bottles.1'
 const hash = text => createHash('sha256').update(text).digest('hex')
 // Use a single mirrored key: the paired storage bridge only offers get/set.
 // Legacy undated IDs still use the original permanent delivery receipts.
-const journalKey = 'bottle-' + hash('timed bottle receipts v1')
+// Bound the handover payload without ever evicting uncertain deliveries.
+export const journalLimit = 4096
+export const journalKey = 'bottle-' + hash('timed bottle receipts v1')
 const issuedAt = token => /^v2-(\d+)-[a-z0-9-]{16,64}$/i.exec(token)?.[1]
 const fingerprint = text => hash(text.trim().replaceAll('\r\n', '\n'))
 const valid = id => typeof id === 'string' && /^[a-z0-9-]{16,80}$/i.test(id)
@@ -85,6 +87,7 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       journal ??= new Map(await storage.get(journalKey) ?? [])
       const next = new Map(journal)
       if (change(next)) {
+        if (next.size > journalLimit) throw Error('Bottle receipt journal full')
         await storage.set(journalKey, [...next])
         journal = next
       }

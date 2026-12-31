@@ -58,11 +58,11 @@ export function bottleBox({ tr, el, button, request, jump, stage, person, choose
       draft.version = result.draft.version
       draft.conflict = false
       draft.state = ''
-    } else if (draft.text && result.draft.version !== version) {
-      draft.conflict = true
     } else if (draft.text === start && draft.text === draft.synced && !draft.state && !draft.conflict) {
       draft.text = draft.synced = result.draft.text
       draft.version = result.draft.version
+    } else if (draft.text !== draft.synced && result.draft.version > version) {
+      draft.conflict = true
     }
     if (!restart && draft.previous && !result.previous) {
       const current = verify ? result : await request('bottleContext', { ...who, verify: true })
