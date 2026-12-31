@@ -307,17 +307,22 @@ test('a private bot and its helper expose counts but no tool handles, item detai
 const team = (more) => run(`const { makeReader } = await at('local/team.mjs'); const t = await makeReader(undefined, async () => ({ available: false, events: [] }))(); done(t)`, more)
 test('two bots with one name are told apart, or left open', async () => {
   settings()
+  // Read once: starting the CLI fixtures on a busy runner can exceed the interactive poll's 3s budget.
+  const roster = () => run(`
+    const { read, combine, hosts } = await at('local/team.mjs')
+    const [host] = hosts
+    done(combine([{ ...host, people: await read(host, new Map(), []) }]))`)
   const agent = (paneKey, parentPaneKey = null) => ({ paneKey, parentPaneKey, state: 'working', agentType: 'claude', stateStartedAt: 1 })
   const bots = ['a1b2', 'c3d4'].map((id) => ({ id, name: 'Fox', agent: 'claude', paused: false }))
   // The folder of one carries its id.
   orca(bots, [{ bot: 'Fox', botHome: true, path: '/bots/fox-c3d4', agents: [agent('p1')] }, { path: '/work', agents: [agent('p2', 'p1')] }])
-  let { people } = await team(), [a, b, helper] = ['a1b2', 'c3d4'].map((id) => people.find((p) => p.id === id)).concat(people.find((p) => p.kind === 'agent'))
+  let { people } = await roster(), [a, b, helper] = ['a1b2', 'c3d4'].map((id) => people.find((p) => p.id === id)).concat(people.find((p) => p.kind === 'agent'))
   assert.deepEqual([a.busy, b.busy, helper.owner], [false, true, 'c3d4'])
   assert.deepEqual([a.name, b.name], ['Fox 1', 'Fox 2'])
   assert.match(helper.name, /^Fox 2 /)
   // Nothing says whose it is.
   orca(bots, [{ bot: 'Fox', botHome: true, path: '/bots/fox', agents: [agent('p1')] }, { path: '/work', agents: [agent('p2', 'p1')] }])
-  ;({ people } = await team())
+  ;({ people } = await roster())
   assert.ok(people.filter((p) => p.kind === 'bot').every((p) => !p.busy && p.unknown))
   assert.equal(people.find((p) => p.kind === 'agent').owner, '')
   orca([], [])

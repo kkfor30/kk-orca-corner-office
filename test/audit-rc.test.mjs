@@ -105,7 +105,16 @@ async function openView(t,f,view) {
     }
   },view)
   await page.goto('http://localhost/src/wide.html',{waitUntil:'domcontentloaded'})
-  await page.waitForSelector(view==='3d'?'main:not(.loading) #art':'.pb-person')
+  if(view==='3d'){
+    // Software WebGL can take over 30s to draw or lose its first context on startup.
+    page.setDefaultTimeout(120_000)
+    const ready='main:not(.loading) #art'
+    await page.waitForSelector(ready+', .pb-3d')
+    if(await page.locator('.pb-3d').isVisible()){
+      await page.locator('.pb-3d').click()
+      await page.waitForSelector(ready)
+    }
+  }else await page.waitForSelector('.pb-person')
   return page
 }
 
