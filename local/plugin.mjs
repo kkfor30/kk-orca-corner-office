@@ -134,6 +134,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   function stopPolling(){
     clearInterval(timer)
     timer=undefined
+    bottles.pause()
     gpu.stop()
   }
   function poll(){
@@ -336,6 +337,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
 
 export function desktopPerson(p,skin='',sources){
   return {...publicFields(p,p.host,id=>id),computer:p.computer??p.host,idleSince:p.idleSince??null,asks:Math.max(0,p.asks-(p.snoozed||0)),
+    ...(!p.private && p.askRevision && {askRevision:p.askRevision}),
     private:!!p.private,snoozed:p.snoozed||0,contact:sources?modeFor(p,sources):contactMode(p),canOpen:!!p.canOpen,offline:!!p.offline,unknown:!!p.unknown,skin}
 }
 

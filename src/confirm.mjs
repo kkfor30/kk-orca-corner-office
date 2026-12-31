@@ -187,7 +187,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   function revision(s, stats=totals()) {
     const people = new Set((stats.waiting ?? []).map(p=>p.id))
     if(s.who)people.add(s.who)
-    return JSON.stringify([stats.askCount, s.revision, ...[...people].sort().map(id=>{
+    return JSON.stringify([stats.askCount, s.revision??stats.askRevision, ...[...people].sort().map(id=>{
       const p=person(id)
       return [id,p?.asks,p?.askRevision]
     })])

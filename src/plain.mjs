@@ -375,7 +375,7 @@ export function start(reason, chooseView) {
     draw()
     if (dialog.open && !person(selected)) dialog.close()
     else if (dialog.open && (!menu.querySelector('.bottle-editor') || restricted(person(selected)))) details(selected)
-    inbox.update()
+    inbox.update(stats.askRevision)
     bottles.update()
     if (!focus?.isConnected && focus?.matches('.pb-light,.pb-3d,.pb-pending')) {
       $('.'+focus.classList[0])?.focus({preventScroll:true})
@@ -436,16 +436,19 @@ export function start(reason, chooseView) {
         : []
       const data = {pendingSources:next?.pendingSources,seating:next?.seating,tokens:next?.tokens,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
         const {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
-          askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
+          computer,askRevision,askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
         return {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
-          askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
+          computer,askRevision,askUnknown,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
       })}
       const key = JSON.stringify(data)
       if (last === key) return
+      const firstRoster = last === undefined
       last = key
       snapshot = data
       language = spoken(snapshot.lang,locale)
       populate()
+      // Resolve saved desk addresses only once the worker has a roster.
+      if (firstRoster) void bottles.resume()
     } finally {
       pending = false
       if (again) { again = false; void refresh() }
@@ -481,7 +484,7 @@ export function start(reason, chooseView) {
   }
   document.addEventListener('visibilitychange',()=>{
     presence(document.hidden)
-    if (!document.hidden) { drawTalk(); retry(); void bottles.sync() }
+    if (!document.hidden) { drawTalk(); retry(); if (last !== undefined) void bottles.resume() }
   })
   addEventListener('pagehide',()=>presence(true))
   setInterval(()=>{
@@ -499,5 +502,4 @@ export function start(reason, chooseView) {
   if (document.documentElement.dataset.view === 'wide') host?.document?.onDidChange(() => {})
   presence(document.hidden)
   void refresh()
-  void bottles.sync()
 }

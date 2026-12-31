@@ -1485,7 +1485,7 @@ function render(fresh = false, prepared) {
   const stats=totals()
   office.show(visible,district+'|'+focusState,signal,people,members,fresh===true,stats,snapshot.eventsAvailable===true?snapshot.events:null,visit.empty || visit.active, prepared)
   threads.refresh()
-  inbox.update()
+  inbox.update(stats.askRevision)
   roll.update()
   bottles.update()
   if (reading) fillBoard()

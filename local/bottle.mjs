@@ -436,5 +436,9 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     }
     return navigate({ person: id, host: p.host, chat })
   }
-  return { send, list, read, open, context }
+  function pause() {
+    for (const finish of views.values()) finish()
+    clearTimeout(timer)
+  }
+  return { send, list, read, open, context, pause }
 }

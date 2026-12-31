@@ -77,7 +77,7 @@ async function counts(env,bot,restricted,withTargets,query) {
     } catch { return {n:0,askUnknown:true} }
   }
   try {
-    const refs=[]
+    const refs=[], versions=[]
     let cursor,count,total=0
     do{
       const page=await query(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','100',...(cursor?['--cursor',cursor]:[]))
@@ -88,10 +88,13 @@ async function counts(env,bot,restricted,withTargets,query) {
         if (env==='local' && i.owner?.botId===bot.id &&
             ['chat','home','automation'].includes(i.chat?.kind)) ref.chat=i.chat.id
         refs.push(ref)
+        // Only revision metadata, never question text, choices or the poll time.
+        versions.push(JSON.stringify([i.number,i.uid,i.revision,i.lastEventId,i.question?.revision,ref.eventId,i.updatedAt]))
       }
       cursor=page.nextCursor
     }while(cursor)
-    return {n:Math.max(count??total,refs.length),first:refs[0]?.number,refs}
+    return {n:Math.max(count??total,refs.length),first:refs[0]?.number,refs,
+      ...(versions.length && {askRevision:short(JSON.stringify(versions.sort()))})}
   } catch {
     return { n: 0, askUnknown: true }
   }
@@ -216,7 +219,7 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           at = rows.find((a) => a.state === 'working'),
           mark = JSON.stringify(rows.map(a=>[a.paneKey,a.state,a.stateStartedAt])),
           missing = {n:0,askUnknown:true},
-          { n, first, askUnknown } = remaining<=0 ? missing :
+          { n, first, askUnknown, askRevision } = remaining<=0 ? missing :
             await bounded(pending(env,b,restricted,mark,permissions,force,query),remaining).catch(()=>missing),
           idleSince = b.paused || n || askUnknown ? null : idleStart(rows),
           { name, role } = names(b.name)
@@ -236,7 +239,7 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           }),
           idleSince, finished: completedTurn(rows, idleSince),
           asks: n + rows.filter(a => blocked(a,restricted ? null : b.id)).length,
-          askUnknown,
+          askUnknown, ...(askRevision && {askRevision}),
           recent: false,
           ...activity(at?.toolName, !b.paused && !!at, false),
           host: where,

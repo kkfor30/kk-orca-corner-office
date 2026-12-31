@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.24.2 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
+  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.24.3 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
 </p>
 
 <p align="center">

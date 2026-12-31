@@ -26,6 +26,7 @@ export function tally(people, snapshot={}, district='all'){
   const partial=noData||missing.size>0||activity.length>0
   return {
     noData,missing:[...missing],activity,retrying,uncertain:[...new Set(uncertain)],waiting,busy,
+    askRevision:JSON.stringify(waiting.filter(p=>p.askRevision).map(p=>JSON.stringify([p.computer,p.id,p.askRevision])).sort()),
     laterCount:sure.reduce((n,p)=>n+(p.snoozed||0),0),
     busyCount:busy.length||(partial?'—':0),
     askCount:asks||(partial||uncertain.length?'—':0),

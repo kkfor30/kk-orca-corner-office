@@ -13,9 +13,9 @@ const local = process.argv.includes('--local')
 // needs an explicit release decision, including in builds without a Git checkout.
 const allowed = new Set(`
   LICENSE NOTICE.md orca-plugin.json casts/CREDITS.md casts/manifest.json
-  assets/models/animations/walk-armature.gltf assets/store/boss-perks.webp assets/store/cover.webp
-  assets/store/festival-theme.webp assets/store/gather-teamwork.webp assets/store/icon.webp
-  assets/store/member-bottle.webp assets/store/outfit-workers.webp assets/store/showcase-stand.webp
+  assets/models/animations/walk-armature.gltf assets/store/icon.webp assets/store/cover.webp
+  assets/store/01-desk-chat-approve.webp assets/store/02-team-collab.webp assets/store/03-figures-pets.webp
+  assets/store/04-perks-whale-knock.webp assets/store/05-festivals.webp assets/store/06-modes-2d-skill.webp
   assets/treats/treat-bell.svg assets/treats/treat-bottle.svg assets/treats/treat-crown.svg
   assets/treats/treat-delivery.svg assets/treats/treat-periscope.svg assets/treats/treat-swell.svg
   assets/vendor/MESHOPTIMIZER-LICENSE.txt assets/vendor/THREE-LICENSE.txt assets/vendor/draco/LICENSE.txt
