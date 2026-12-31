@@ -42,7 +42,8 @@ test('wide bay interactions', { skip: process.platform !== 'win32' }, async t =>
     localStorage.setItem('corner-office:tide.view', '3d')
     // Use the still 3D renderer for the pose and shader checks.
     localStorage.setItem('corner-office:tide-power', 'still')
-    localStorage.setItem(key, JSON.stringify({ tokens: { all: 'boat', byBot: { b0: 'shell' } } }))
+    // Keep automatic holiday events from changing the sleep scene.
+    localStorage.setItem(key, JSON.stringify({ scene: { festival: 'off' }, tokens: { all: 'boat', byBot: { b0: 'shell' } } }))
   }, house.store)
   await page.goto('http://localhost/src/wide.html', { waitUntil: 'domcontentloaded' })
   // DOMContentLoaded precedes the dynamic scene imports and first draw.
