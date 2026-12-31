@@ -3,7 +3,7 @@
   "id": "kk-corner-office",
   "name": "Corner Office",
   "icon": "assets/store/icon.webp",
-  "version": "1.24.4",
+  "version": "1.24.5",
   "license": "MIT",
   "description": "把多台设备上的 Orca Bot 放进同一间 3D 海湾办公室。看进度、聊任务，直接在工位处理审批。 See your Orca bots across devices in one 3D seaside office. Check progress, chat and approve requests at their desks.",
   "author": {
