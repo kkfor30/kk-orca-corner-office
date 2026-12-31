@@ -78,14 +78,35 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     settings.theme=themeOf(settings.theme).id
   }).catch(()=>{})
   const firstRoster=Promise.withResolvers()
+  // Coalesce foreground reads. If the current poll has already taken its
+  // cache snapshot, keep one follow-up for a force or a newly handled item.
+  const dirty=new Set()
+  let forced=false
   function refresh(force=false,recheck){
     resuming||=force
-    return reading??=collect(force,recheck).finally(()=>{reading=null;resuming=false})
+    if(reading){
+      if(force&&!forced)forced=true
+      for(const env of recheck??[])dirty.add(env)
+      return reading
+    }
+    forced=force
+    reading=(async()=>{
+      let data
+      do{
+        const bypass=forced, targets=new Set([...(recheck??[]),...dirty])
+        dirty.clear()
+        recheck=null
+        data=await collect(bypass,targets)
+        if(bypass)forced=false
+      }while(!closed&&(forced||dirty.size))
+      return data
+    })().finally(()=>{reading=null;resuming=forced=false})
+    return reading
   }
   async function collect(force,recheck){
     await Promise.all([ready,seating.ready,inbox.ready])
     const active=seating.sources()
-    const partial=!live&&active.length>1?data=>{
+    const partial=active.length>1?data=>{
       if(closed)return
       publish(data,active)
       firstRoster.resolve()
@@ -104,6 +125,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     }
     const key=JSON.stringify(data)
     live=data
+    if(!data.pendingSources)inbox.prune()
     if(!closed&&(resuming&&visible()||previous&&previous!==key))changed()
     previous=key
     return data
@@ -169,7 +191,11 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     reconcileDeskActivity()
   }
   let locale = 'zh'
-  const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,invalidate,approvePrivate,
+  const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,approvePrivate,
+    invalidate(env,id){
+      invalidate(env,id)
+      if(!closed)void refresh(false,new Set([env])).catch(()=>{})
+    },
     changed})
   const desk={cli:command,deliver:assignmentDelivery(deliver),people,hosts}
   const jump=destinations({...desk,openLink,reminderRefs})
@@ -182,7 +208,10 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   handle('bottleOpen',input=>bottles.open(input,jump.navigate))
   handle('roll',roll.list)
   handle('assign',roll.assign)
-  handle('questions',inbox.list)
+  handle('questions',async()=>{
+    await refresh(true)
+    return inbox.list()
+  })
   if(!webOnly){
     handle('privateAccess',inbox.privateAccess)
     handle('privateAnswer',inbox.privateAnswer)
@@ -306,7 +335,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
 }
 
 export function desktopPerson(p,skin='',sources){
-  return {...publicFields(p,p.host,id=>id),idleSince:p.idleSince??null,asks:Math.max(0,p.asks-(p.snoozed||0)),
+  return {...publicFields(p,p.host,id=>id),computer:p.computer??p.host,idleSince:p.idleSince??null,asks:Math.max(0,p.asks-(p.snoozed||0)),
     private:!!p.private,snoozed:p.snoozed||0,contact:sources?modeFor(p,sources):contactMode(p),canOpen:!!p.canOpen,offline:!!p.offline,unknown:!!p.unknown,skin}
 }
 

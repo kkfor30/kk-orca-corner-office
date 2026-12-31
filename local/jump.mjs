@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { loadHouse, own } from './house.mjs'
 import { openLink as systemLink } from './cli.mjs'
-import { privateBot } from './confirm.mjs'
+import { privateBot, protectedMember } from './confirm.mjs'
 
 const computers=loadHouse().computers
 const run = promisify(execFile)
@@ -32,7 +32,7 @@ export function destinations({people, hosts, cli, openLink = launch, reminderRef
   async function navigate({person, host, chat, number, address}) {
     const row = people().find(p => p.id === person && p.host === host)
     const env = hosts.find(h => h.name === host)?.env
-    if (!live(row) || !env) return unavailable
+    if (!live(row) || !env || (row.kind==='agent' && protectedMember(row,people()))) return unavailable
     if (modeFor(row,hosts)!=='direct') return {state:'sidebar'}
     const bot = row.kind === 'agent' ? people().find(p => p.id === row.owner && p.host === host) : row
     const restricted = bot && privateBot(bot)

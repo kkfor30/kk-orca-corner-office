@@ -1,15 +1,114 @@
 // Packs dist/plugin, the folder Orca installs.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { compose, printWarnings } from '../local/casts.mjs'
-import { terminalHouse, own, root } from '../local/house.mjs'
+import { fileURLToPath } from 'node:url'
 import { clear, fileInside, spotInside } from '../local/inside.mjs'
-import { page, plain } from '../local/page.mjs'
-
 import { enginePets } from '../src/registry.mjs'
 import { partners, portraitPath } from '../src/tokens/catalog.mjs'
 
+const root = fileURLToPath(new URL('..', import.meta.url))
 process.chdir(root)
+const local = process.argv.includes('--local')
+// Keep an independent inventory. A new file in a recursively copied directory
+// needs an explicit release decision, including in builds without a Git checkout.
+const allowed = new Set(`
+  LICENSE NOTICE.md orca-plugin.json casts/CREDITS.md casts/manifest.json
+  assets/models/animations/walk-armature.gltf assets/store/boss-perks.webp assets/store/cover.webp
+  assets/store/festival-theme.webp assets/store/gather-teamwork.webp assets/store/icon.webp
+  assets/store/member-bottle.webp assets/store/outfit-workers.webp assets/store/showcase-stand.webp
+  assets/treats/treat-bell.svg assets/treats/treat-bottle.svg assets/treats/treat-crown.svg
+  assets/treats/treat-delivery.svg assets/treats/treat-periscope.svg assets/treats/treat-swell.svg
+  assets/vendor/MESHOPTIMIZER-LICENSE.txt assets/vendor/THREE-LICENSE.txt assets/vendor/draco/LICENSE.txt
+  assets/vendor/draco/draco_decoder.js assets/vendor/meshopt_decoder.mjs assets/vendor/three.mjs
+  assets/view/Office.kkcorneroffice src/ambience.mjs src/ask-anchor.mjs src/ask-card.mjs src/ask-swipe.mjs
+  src/bay-accents.mjs src/bay-addresses.mjs src/bay-bell.mjs src/bay-breach.mjs src/bay-bust.mjs
+  src/bay-cabin-motion.mjs src/bay-cabin.mjs src/bay-constellation.mjs src/bay-crests.mjs src/bay-dialogue.mjs
+  src/bay-dock.mjs src/bay-dragon-swim.mjs src/bay-dragon.mjs src/bay-env-interior.mjs src/bay-environment.mjs
+  src/bay-errands.mjs src/bay-eve.mjs src/bay-fest-play.mjs src/bay-fest-profile.mjs src/bay-fest-sweep.mjs
+  src/bay-fest-water.mjs src/bay-fest.mjs src/bay-fireworks.mjs src/bay-flight.mjs src/bay-foreshore.mjs
+  src/bay-gather.mjs src/bay-ghost.mjs src/bay-harbor-hill.mjs src/bay-harbor-motion.mjs
+  src/bay-harbor-tower.mjs src/bay-harbor.mjs src/bay-haunt.mjs src/bay-hillside.mjs src/bay-houses.mjs
+  src/bay-iron-show.mjs src/bay-iron.mjs src/bay-knock.mjs src/bay-lettering.mjs src/bay-midnight.mjs
+  src/bay-motion.mjs src/bay-newyear.mjs src/bay-outdoor.mjs src/bay-routes.mjs src/bay-show-frame.mjs
+  src/bay-show-kit.mjs src/bay-sight.mjs src/bay-skiff.mjs src/bay-sleigh.mjs src/bay-sparks.mjs
+  src/bay-stand.mjs src/bay-studio.mjs src/bay-town.mjs src/bay-visit.mjs src/bay-watch.mjs src/bay.css
+  src/bottles.mjs src/browser-button.mjs src/calendar.mjs src/chime.mjs src/clarity.mjs src/commute.mjs
+  src/companions.mjs src/confirm.mjs src/connection.mjs src/crew.mjs src/desk-chat.css src/desk-chat.mjs
+  src/event-cues.mjs src/figures.mjs src/fx.mjs src/geometry.mjs src/harbor.mjs src/house.mjs src/identity.mjs
+  src/index.html src/inspection.mjs src/jump.mjs src/language.mjs src/lantern-turn.mjs src/make-figure.mjs
+  src/markdown.mjs src/message-size.mjs src/meter.mjs src/models.mjs src/nameplates.mjs src/occlusion.mjs
+  src/office.css src/panel-shape.mjs src/panel.mjs src/perks/celebration.mjs src/perks/courier.mjs
+  src/perks/gulls.mjs src/perks/index.mjs src/perks/kit.mjs src/perks/periscope.mjs src/perks/rigging.mjs
+  src/perks/spray-sequence.mjs src/perks/spray/crown-landscape/atlas.json
+  src/perks/spray/crown-landscape/foam.webp src/perks/spray/swell-landscape/atlas.json
+  src/perks/spray/swell-landscape/foam.webp src/perks/spray/swell-portrait/atlas.json
+  src/perks/spray/swell-portrait/foam.webp src/perks/surf.mjs src/perks/wave.mjs src/personal.mjs
+  src/plain-bay.mjs src/plain.css src/plain.mjs src/plan.mjs src/pose.mjs src/presence.mjs src/registry.mjs
+  src/relations.mjs src/roll.css src/roll.mjs src/room.mjs src/roster.mjs src/screens.mjs src/seat-plan.mjs
+  src/seating.mjs src/signature-emotes.mjs src/signature-styles.mjs src/skill-art.mjs src/skill-show.mjs
+  src/stage.mjs src/still.mjs src/storage-key.mjs src/summoning.mjs src/templates.mjs src/themes.mjs
+  src/tokens/beacon-kid.mjs src/tokens/beacon-kid.webp src/tokens/board.mjs src/tokens/boat.mjs
+  src/tokens/boat.webp src/tokens/bottle.mjs src/tokens/bottle.webp src/tokens/buoy.mjs src/tokens/buoy.webp
+  src/tokens/catalog.mjs src/tokens/chip-clam.mjs src/tokens/chip-clam.webp src/tokens/clap-gull.mjs
+  src/tokens/clap-gull.webp src/tokens/display.mjs src/tokens/fiddler-qa.mjs src/tokens/fiddler-qa.webp
+  src/tokens/kit.mjs src/tokens/lantern.mjs src/tokens/lantern.webp src/tokens/models.mjs
+  src/tokens/overview.mjs src/tokens/overview.webp src/tokens/picker.mjs src/tokens/plates.mjs
+  src/tokens/preferences.mjs src/tokens/roster.mjs src/tokens/shell.mjs src/tokens/shell.webp
+  src/tokens/standees.mjs src/tokens/sub.mjs src/tokens/sub.webp src/tokens/tokens.css src/topbar.mjs
+  src/view.mjs src/viewport.mjs src/weather.mjs src/welcome.mjs src/whereabouts.mjs src/wide.html
+`.trim().split(/\s+/))
+const worker = `
+  bay-events.mjs bay-mail.mjs bottle.mjs browser-client.js browser.mjs casts.mjs cli.mjs confirm.mjs
+  devices.mjs figure-quality.mjs gltf.mjs gpu.mjs headers.mjs house.mjs inside.mjs jump.mjs note.mjs
+  plugin.mjs product.mjs roll.mjs snapshot.mjs team.mjs wardrobe.mjs web-lease.mjs web-successor.mjs
+`.trim().split(/\s+/)
+for (const file of worker) allowed.add('local/'+file)
+const figures = {
+  buddies: 'buddy-anti buddy-azure buddy-capsule buddy-coral buddy-glm buddy-grok buddy-kimi buddy-open buddy-qwen buddy-spectra',
+  makers: 'ali-acorn ali-squirrel call-dash call-sprout call-wake-bell maker-dawdle maker-drizzle maker-nightwatch',
+  moe: 'moe-anti moe-claude moe-codex moe-deepseek moe-gemini moe-glm moe-grok moe-kimi moe-open moe-qwen',
+  roles: 'ai-dev architect builder data debug operations ops painter planner qa reader research studio video',
+  wild: 'call-beat call-breeze call-cargo call-flare call-focus call-ink call-orca call-polar call-rudder call-star call-surf wild-breeze wild-cargo wild-flare wild-focus wild-ink wild-map wild-orca wild-polar wild-rudder wild-spark wild-surf',
+}
+for (const [pack, names] of Object.entries(figures)) {
+  allowed.add('casts/'+pack+'/cast.json')
+  for (const name of names.split(' ')) {
+    allowed.add('casts/'+pack+'/models/'+name+'.gltf')
+    allowed.add('casts/'+pack+'/portraits/'+name+'.webp')
+  }
+}
+for (const photo of `
+  casts/makers/photos/ali-squirrel.webp casts/makers/photos/maker-dawdle.webp
+  casts/makers/photos/maker-drizzle.webp casts/makers/photos/maker-nightwatch.webp
+  casts/wild/photos/wild-breeze.webp casts/wild/photos/wild-cargo.webp casts/wild/photos/wild-flare.webp
+  casts/wild/photos/wild-ink.webp casts/wild/photos/wild-orca.webp casts/wild/photos/wild-polar.webp
+  casts/wild/photos/wild-rudder.webp casts/wild/photos/wild-surf.webp
+`.trim().split(/\s+/)) allowed.add(photo)
+
+function checkTree(base, dir, output=false) {
+  for (const item of readdirSync(join(base,dir), {withFileTypes:true})) {
+    const path = dir ? dir+'/'+item.name : item.name
+    if (item.isDirectory()) {
+      checkTree(base,path,output)
+      continue
+    }
+    if (!item.isFile() || !allowed.has(path) && (output || !development.has(path)))
+      throw Error('Unexpected public package file: '+path+' (use --local for a personal build)')
+    if (output && /\.(?:m?js|html|json|css|md|gltf|txt)$/i.test(path) &&
+        /(?:[a-z]:[\\/]+Users[\\/]|\/(?:home|Users)\/[^/\s]+\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|"(?:privateMembers|dataDir)"\s*:)/i.test(readFileSync(join(base,path),'utf8')))
+      throw Error('Possible private data in public output: '+path)
+  }
+}
+const development = new Set(['local/host.mjs','local/local.css','local/page.mjs','local/request.mjs','local/server.mjs'])
+if (!local) {
+  if (existsSync('tide.config.json') || process.env.TIDE_CONFIG || existsSync('local/private.cjs'))
+    throw Error('Public build refuses tide.config.json, TIDE_CONFIG or local/private.cjs. Use --local for a personal build.')
+  for (const dir of ['src','local','assets/vendor','assets/store','assets/treats','assets/models','casts']) checkTree(root,dir)
+}
+// house.mjs loads private.cjs at import time. Enforce the public guard first.
+const { terminalHouse, own } = await import('../local/house.mjs')
+const { compose, printWarnings } = await import('../local/casts.mjs')
+const { page, plain } = await import('../local/page.mjs')
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 const house = terminalHouse(), { plugin } = house, manifest = compose(root, house)
 printWarnings(house, manifest)
@@ -87,11 +186,14 @@ function common(dir) {
 common('plugin')
 for (const [name] of shown) copy('plugin', picture(name))
 copy('plugin', 'orca-plugin.json', JSON.stringify(descriptor, null, 2) + '\n')
-for (const name of ['product','browser','jump','devices','wardrobe','gltf','figure-quality','casts','inside','web-lease','web-successor','bottle','roll','confirm','snapshot','plugin', 'team', 'cli', 'house', 'note', 'headers', 'bay-events', 'bay-mail', 'gpu']) copy('plugin', `local/${name}.mjs`)
-copy('plugin','local/browser-client.js')
-if (existsSync('tide.config.json')) copy('plugin', 'tide.config.json')
+for (const file of worker) copy('plugin', 'local/'+file)
+if (local && existsSync('tide.config.json')) copy('plugin', 'tide.config.json')
 copy('plugin', 'src/index.html', html)
 copy('plugin', 'src/wide.html', wide)
 for (const name of views) copy('plugin', `assets/view/${name}${plugin.extension}`, title)
 const more = own?.build({ house, version, copy, common, page }) ?? []
+if (!local) {
+  try { checkTree(join(dist,'plugin'),'',true) }
+  catch (error) { clear(join(dist,'plugin')); throw error }
+}
 console.log(['plugin', ...more].map((d) => 'dist/' + d).join(' + ') + ' ready')

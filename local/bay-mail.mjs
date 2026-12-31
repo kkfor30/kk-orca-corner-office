@@ -61,6 +61,7 @@ export const SQL = {
 export function readable() {
   try { return typeof createRequire(import.meta.url)('node:sqlite').StatementSync.prototype.columns === 'function' } catch { return false }
 }
+export const busy = error => [5,6].includes(error.errcode & 255) || /database (?:is )?(?:busy|locked)/i.test(error.message)
 function guard(db) {
   for (const [table, need] of Object.entries(ALLOWED)) {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name))
@@ -86,7 +87,7 @@ export function readHeaders({ bots, sessions = new Map(), peer = {} }, { file = 
   try {
     const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite')
     db = new DatabaseSync(file, { readOnly: true, timeout: 120 })
-    db.exec('PRAGMA query_only = 1')
+    db.exec('PRAGMA query_only = 1; PRAGMA busy_timeout = 60')
     db.function('peer_key',{deterministic:true},label=>label?createHash('sha256').update(label).digest('hex').slice(0,24):null)
     if (!guard(db)) return { available: false, reason: 'schema_changed', events: [] }
     const baseSeconds = Math.max(1, Math.floor(seconds))
@@ -110,7 +111,7 @@ export function readHeaders({ bots, sessions = new Map(), peer = {} }, { file = 
     }
     return { available: true, events: events.sort((a, b) => a.at - b.at) }
   } catch (e) {
-    return { available: false, reason: e.message === 'forbidden_column' ? e.message : 'read_failed', events: [] }
+    return { available: false, reason: busy(e) ? 'busy' : e.message === 'forbidden_column' ? e.message : 'read_failed', events: [] }
   } finally {
     db?.close()
   }

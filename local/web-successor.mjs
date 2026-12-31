@@ -1,6 +1,6 @@
 import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { files, running } from './web-lease.mjs'
+import { files, running, mirrored } from './web-lease.mjs'
 import { start, desktopSources, deactivate } from './plugin.mjs'
 
 // Launch parameters arrive exclusively over inherited IPC. No command line
@@ -11,6 +11,7 @@ export function standby(sources=desktopSources){
   const storage={
     get:async key=>values.get(key),
     async set(key,value){
+      if(!mirrored(key,value))throw Error('Unsupported handover value')
       changes.set(key,value)
       const tmp=paths.updates+'.tmp'
       writeFileSync(tmp,JSON.stringify([...changes]),{mode:0o600})
@@ -35,13 +36,13 @@ export function standby(sources=desktopSources){
     if(!lease){
       lease=msg
       last=msg.last
-      values=new Map(msg.values)
+      values=new Map(msg.values.filter(([k,v])=>mirrored(k,v)))
       paths=files(lease.dir)
       writeFileSync(paths.owner,String(process.pid),{flag:'wx',mode:0o600})
       setInterval(check,500)
       process.send(true)
     }else if(msg.last)last=msg.last
-    else if(msg.key)values.set(msg.key,msg.value)
+    else if(mirrored(msg.key,msg.value))values.set(msg.key,msg.value)
   })
   process.on('disconnect',async()=>{
     if(!lease)return stop()

@@ -1,6 +1,8 @@
 // While the plugin is awake it is the only writer and continues to serve the
 // paired page. A hidden Node child waits on the private parent IPC channel.
 // Closing that channel transfers the listener, never an in-flight operation.
+import { receiptKey } from './confirm.mjs'
+import { rollLifetime } from './roll.mjs'
 import { loadHouse } from './house.mjs'
 import { homedir } from 'node:os'
 import { fork } from 'node:child_process'
@@ -12,8 +14,18 @@ import { fileURLToPath } from 'node:url'
 
 export const idleMs=180_000
 const profileKey='browser-profile'
-const mirrored=key=>['preferences','seating.1','browser-clients','board-reminders','bottles.1','render-mode','show-performance'].includes(key)
-  || /^(confirm|bottle|roll|reopen)-[0-9a-f]{64}$/.test(key)
+const preference=key=>['preferences','seating.1','browser-clients','board-reminders','bottles.1','render-mode','show-performance'].includes(key)
+export const mirrored=(key,value)=>preference(key) || receiptKey(key) && (value==='accepted'||value==='unknown')
+
+// An expired versioned request is refused before delivery, even after restart.
+// Do not delete unknown marks or infer an age for unversioned events.
+export async function pruneReceipts(storage,now=Date.now()){
+  if(!storage.keys||!storage.delete)return
+  for(const key of await storage.keys()){
+    const at=/^roll-([0-9]{13})-[0-9a-f]{64}$/.exec(key)?.[1]
+    if(at && Number(at)+rollLifetime<=now && await storage.get(key)==='accepted')await storage.delete(key)
+  }
+}
 export function running(pid){
   if(!Number.isSafeInteger(pid)||pid<=0)return false
   try{process.kill(pid,0);return true}catch(e){return e.code==='EPERM'}
@@ -36,7 +48,7 @@ async function recover(dir,storage){
   rmSync(resume,{force:true})
   if(existsSync(updates)){
     for(const [key,value] of JSON.parse(readFileSync(updates,'utf8')))
-      if(mirrored(key))await storage.set(key,value)
+      if(mirrored(key,value))await storage.set(key,value)
     rmSync(updates)
   }
 }
@@ -58,6 +70,13 @@ export function webLease(storage,{
       await recover(dir,storage)
     }
   })
+  let nextSweep=0
+  function sweep(){
+    if(Date.now()<nextSweep)return
+    nextSweep=Date.now()+3600000
+    void pruneReceipts(storage).catch(()=>{})
+  }
+  ready.then(sweep,()=>{})
   function send(data){
     if(child?.connected)child.send(data,()=>{})
   }
@@ -70,10 +89,13 @@ export function webLease(storage,{
       dir=join(root,id)
     }
     mkdirSync(dir,{recursive:true,mode:0o700})
-    const keys=(await storage.keys()).filter(mirrored)
+    const keys=(await storage.keys()).filter(key=>preference(key)||receiptKey(key))
     const values=new Map()
     for(let i=0;i<keys.length;i+=8)
-      await Promise.all(keys.slice(i,i+8).map(async key=>values.set(key,await storage.get(key))))
+      await Promise.all(keys.slice(i,i+8).map(async key=>{
+        const value=await storage.get(key)
+        if(mirrored(key,value))values.set(key,value)
+      }))
     for(const [key,value] of updates)values.set(key,value)
     updates.clear()
     if(closed)return
@@ -109,7 +131,8 @@ export function webLease(storage,{
       async set(key,value){
         await ready
         await storage.set(key,value)
-        if(!mirrored(key))return
+        if(!mirrored(key,value))return
+        if(value==='accepted')sweep()
         if(child?.connected)send({key,value})
         else if(starting)updates.set(key,value)
       },

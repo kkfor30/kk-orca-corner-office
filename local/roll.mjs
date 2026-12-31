@@ -1,12 +1,24 @@
 import { createHash } from 'node:crypto'
 import { privateBot as privateMember } from './confirm.mjs'
 
+// Only versioned requests carry a provable replay deadline. Legacy and
+// uncertain receipts must survive indefinitely.
+export const rollLifetime = 24 * 60 * 60 * 1000
+function issued(requestId) {
+  if (!requestId.startsWith('r1-')) return 0
+  const at = Number(/^r1-([0-9]{13})-[a-f0-9]{32}$/.exec(requestId)?.[1])
+  const now = Date.now()
+  return at > now - rollLifetime && at <= now + 30000 ? at : null
+}
+
 // The worker resolves the destination. Persist only a stable opaque receipt.
 // Changing the wording or reopening the same chat never changes a request ID.
 export function assignmentDelivery(deliver) {
   return ({ env, person, chat, text, requestId, onReceipt }) => {
     const digest = createHash('sha256').update(JSON.stringify([env, person, requestId])).digest('hex')
-    const key = (onReceipt ? 'bottle-' : 'roll-') + digest
+    const at = onReceipt ? 0 : issued(requestId)
+    if (at === null) return 'invalid'
+    const key = (onReceipt ? 'bottle-' : at ? 'roll-' + at + '-' : 'roll-') + digest
     return deliver(key, async () => ({ env, chat, text, ...(onReceipt ? {onReceipt} : {}) }))
   }
 }
@@ -19,18 +31,21 @@ export async function homeChat(cli, env, id) {
   const chat = homes[0]?.id
   return homes.length === 1 && typeof chat === 'string' && /^[a-z0-9-]{1,100}$/i.test(chat) ? chat : null
 }
-const available = (p) => p.kind === 'bot' && !p.paused && !p.unknown && !p.offline && !privateMember(p)
+const available = (p) => p.kind === 'bot' && !p.paused && !p.unknown && !p.offline && !p.lost && !privateMember(p)
 export function rollDesk({ people, hosts, cli, deliver }) {
   const sending = new Set()
-  const address = (id) => {
-    const p = people().find((person) => person.id === id && available(person))
-    return p && hosts.find((h) => h.name === p.host)?.env
+  // In the worker host is still the source. Panel hosts may already be floors.
+  const source = p => p.computer ?? p.host
+  const address = (id, computer) => {
+    const matches = people().filter(p => p.kind === 'bot' && p.id === id &&
+      (computer === undefined || source(p) === computer))
+    if (matches.length !== 1 || !available(matches[0])) return
+    return hosts.find(h => h.name === source(matches[0]))?.env
   }
   async function read(p) {
-    const id = p.id,
-      env = address(id)
-    if (!env) return { id, ...(privateMember(p) ? { private: true } : {}) }
-    const row = { id }
+    const id = p.id, computer = source(p), env = address(id, computer)
+    if (!env) return { id, computer, ...(privateMember(p) ? { private: true } : {}) }
+    const row = { id, computer }
     let cursor,
       latest = 0,
       planned = 0
@@ -57,8 +72,8 @@ export function rollDesk({ people, hosts, cli, deliver }) {
         }
       }
       cursor = page.nextCursor
-    } while (cursor && address(id) === env)
-    if (address(id) !== env) return { id }
+    } while (cursor && address(id, computer) === env)
+    if (address(id, computer) !== env) return { id, computer }
     if (planned) row.planned = planned
     return row
   }
@@ -71,7 +86,7 @@ export function rollDesk({ people, hosts, cli, deliver }) {
           try {
             rows.push(await read(p))
           } catch {
-            rows.push({ id: p.id })
+            rows.push({ id: p.id, computer: source(p) })
           }
         }
       }),
@@ -79,18 +94,19 @@ export function rollDesk({ people, hosts, cli, deliver }) {
     return rows
   }
   async function assign(input) {
-    const { id, text, requestId } = input ?? {}
+    const { id, computer, text, requestId } = input ?? {}
     if (
       !input ||
-      Object.keys(input).some((k) => !['id', 'text', 'requestId'].includes(k)) ||
+      Object.keys(input).some((k) => !['id', 'computer', 'text', 'requestId'].includes(k)) ||
+      typeof id !== 'string' || (computer !== undefined && (typeof computer !== 'string' || !computer)) ||
       typeof text !== 'string' ||
       !text.trim() ||
       text.length > 1000 ||
       typeof requestId !== 'string' ||
-      !/^[a-z0-9-]{16,80}$/i.test(requestId)
+      !/^[a-z0-9-]{16,80}$/i.test(requestId) || issued(requestId) === null
     )
       return 'invalid'
-    const env = address(id)
+    const env = address(id, computer)
     if (!env) return 'unavailable'
     // Integration supplies the same receipt-first transport as confirm.mjs.
     // Keep the branch disconnected when that adapter is absent.
@@ -101,7 +117,7 @@ export function rollDesk({ people, hosts, cli, deliver }) {
     let attempted = false
     try {
       const chat = await homeChat(cli, env, id)
-      if (!chat || address(id) !== env)
+      if (!chat || address(id, computer) !== env)
         return 'unavailable'
       attempted = true
       return await deliver({ env, person: id, chat, text: text.trim(), requestId })

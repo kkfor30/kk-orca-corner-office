@@ -23,7 +23,7 @@ function activity(name,busy,failed){
 const AGENTS = { deepseek: 'DeepSeek', claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini', kimi: 'Kimi', opencode: 'OpenCode' }
 const RECENT = 45_000,
   FAST = 5_000,
-  STALE = 90_000
+  STALE = 15_000
 
 export const orca = (env, ...args) => call([...args, '--environment', env])
 export const workingChat = Symbol('working chat')
@@ -38,33 +38,49 @@ function names(full) {
 }
 const short = (key) => createHash('sha256').update(key).digest('hex').slice(0, 16)
 const asked = new Map()
-export const invalidate = (env, id) => asked.delete(env + ':' + id)
+const inflight = new Map()
+export function invalidate(env, id) {
+  const key = env + ':' + id
+  inflight.delete(key)
+  asked.delete(key)
+}
 // Desktop-only lookup. The collector never includes question identifiers in a roster.
 export const reminderRefs = (env,id) => asked.get(env+':'+id)?.refs
 /** 每个 Bot 有几件事等拍板。它的会话状态变了、或隔了一阵子才重新问。 */
-async function pending(env, bot, restricted, mark, permissions) {
+async function pending(env, bot, restricted, mark, permissions, force, query) {
   const key = env + ':' + bot.id
   const known = asked.get(key)
   const withTargets = !restricted && !!permissions
-  if (known && known.withTargets === withTargets && known.mark === mark && Date.now() - known.at < STALE && !!known.restricted === restricted) return known
+  if (!force && known && known.withTargets === withTargets && known.mark === mark && Date.now() - known.at < STALE && !!known.restricted === restricted) return known
+  const prior = inflight.get(key)
+  if (prior && prior.mark === mark && prior.restricted === restricted && prior.withTargets === withTargets) return prior.result
+  const entry = {mark, restricted, withTargets}
+  inflight.set(key,entry)
+  asked.delete(key)
+  entry.result = counts(env,bot,restricted,withTargets,query).then(value=>{
+    if (inflight.get(key) === entry && !value.askUnknown)
+      asked.set(key,{...value,mark,restricted,withTargets,at:Date.now()})
+    return value
+  }).finally(()=>{if(inflight.get(key)===entry)inflight.delete(key)})
+  return entry.result
+}
+async function counts(env,bot,restricted,withTargets,query) {
   if (restricted) {
     // Read aggregate counts only. Never follow a private question or store its identifier.
     try {
-      const {counts,items,nextCursor} = await orca(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','1')
+      const {counts,items,nextCursor} = await query(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','1')
       const empty = counts && typeof counts === 'object' && !Array.isArray(counts) &&
         !Object.hasOwn(counts,'needs_you') && Array.isArray(items) && !items.length && !nextCursor
       const n = empty ? 0 : counts?.needs_you
       if (!Number.isInteger(n) || n < 0) return {n:0,askUnknown:true}
-      const result = {n, refs:[], restricted, withTargets, mark, at:Date.now()}
-      asked.set(key,result)
-      return result
+      return {n,refs:[]}
     } catch { return {n:0,askUnknown:true} }
   }
   try {
     const refs=[]
     let cursor,count,total=0
     do{
-      const page=await orca(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','100',...(cursor?['--cursor',cursor]:[]))
+      const page=await query(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','100',...(cursor?['--cursor',cursor]:[]))
       count=page.counts?.needs_you
       total+=page.items.length
       if(withTargets)for(const i of page.items)if(i.status==='needs_you') {
@@ -75,12 +91,10 @@ async function pending(env, bot, restricted, mark, permissions) {
       }
       cursor=page.nextCursor
     }while(cursor)
-    asked.set(key,{mark,withTargets,at:Date.now(),n:Math.max(count??total,refs.length),first:refs[0]?.number,refs})
+    return {n:Math.max(count??total,refs.length),first:refs[0]?.number,refs}
   } catch {
-    if(known?.withTargets===withTargets && recentSample(known?.at))return known
     return { n: 0, askUnknown: true }
   }
-  return asked.get(key)
 }
 
 // A working or undated home chat rules out backdating the start of a break.
@@ -95,15 +109,24 @@ export function completedTurn(rows, since) {
   return !!since && rows.some(a => a.stateStartedAt === since && /^(done|finished|completed|succeeded)$/.test(a.state))
 }
 
-export async function read({ env, name: where, label, only }, bindings, permissions, hostCount=hosts.length) {
+// One shared deadline per stage, even when a host has many pages of items.
+function bounded(work, ms) {
+  let timer
+  const end = new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(Object.assign(Error('Roster timeout'),{why:'slow'})),ms)
+  })
+  return Promise.race([work,end]).finally(()=>clearTimeout(timer))
+}
+export async function read({ env, name: where, label, only }, bindings, permissions, hostCount=hosts.length,
+    {force=false,query=orca,budget=15_000,settings=house}={}) {
   const [{ bots }, { worktrees,activityMissing }] = await Promise.all([
-    orca(env, 'bot', 'list'),
-    orca(env, 'worktree', 'ps', '--limit', '500').catch(error=>{
+    bounded(query(env, 'bot', 'list'),budget),
+    bounded(query(env, 'worktree', 'ps', '--limit', '500'),budget).catch(error=>{
       if(error.why!=='slow')throw error
       return {worktrees:[],activityMissing:true}
     }),
   ])
-  const restrictedBot = b => b && isPrivate(house,{...b,host:where})
+  const restrictedBot = b => b && isPrivate(settings,{...b,host:where})
   const mine = bots.filter((b) => (only ? only.test(b.name) : !b.server)),
     byName = new Map(mine.map((b) => [b.name, mine.filter((x) => x.name === b.name)])),
     panes = new Map(),
@@ -112,16 +135,24 @@ export async function read({ env, name: where, label, only }, bindings, permissi
   // folder tells them apart when it carries the id. Otherwise nobody gets the work of the other.
   const homeOf = (w) => {
     const same = byName.get(w.bot) ?? []
-    return same.length < 2 ? same[0] : same.find((b) => String(w.path ?? '').includes(b.id))
+    if (same.length < 2) return same[0]
+    const matches = same.filter(b => String(w.path ?? '').includes(b.id))
+    return matches.length === 1 ? matches[0] : undefined
   }
   const unsure = new Set(worktrees.filter((w) => w.botHome && w.agents?.length && !homeOf(w)).flatMap((w) => (byName.get(w.bot) ?? []).map((b) => b.id)))
   for (const w of worktrees) if (w.botHome) unsure.delete(homeOf(w)?.id)
   for (const w of worktrees)
     for (const a of w.agents ?? []) panes.set(a.paneKey, { parent: a.parentPaneKey, bot: w.botHome ? w.bot : '', home: w.botHome ? homeOf(w) : null })
   const chief = (a) => {
-    let p = panes.get(a.parentPaneKey)
-    for (let i = 0; p && !p.bot && p.parent && i < 12; i++) p = panes.get(p.parent)
-    return p
+    const visited = new Set()
+    for (let key=a.parentPaneKey; key;) {
+      const p = panes.get(key)
+      if (!p || visited.has(key)) return {unresolved:true}
+      if (p.bot) return p.home ? p : {...p,unresolved:true}
+      visited.add(key)
+      key=p.parent
+    }
+    return null // A known independent root.
   }
   const chats = new Map(mine.map((b) => [b.id, []])),
     helpers = []
@@ -135,14 +166,15 @@ export async function read({ env, name: where, label, only }, bindings, permissi
       // 主会话算 Bot 本人，它派出去的单独算一个人。
       if (w.botHome && !a.parentPaneKey) {
         const home = homeOf(w)
-        if (bindings && home && a.orcaSessionId) bindings.set(a.orcaSessionId, home.id)
+        if (bindings && home && !restrictedBot(home) && a.orcaSessionId) bindings.set(a.orcaSessionId, home.id)
         if (home) chats.get(home.id)?.push(a)
         continue
       }
       const sender = a.parentPaneKey ? chief(a) : null, boss = sender?.bot ?? ''
       if (boss && known.has(boss) && !byName.has(boss)) continue
       const busy = a.state === 'working',
-        restricted = restrictedBot(sender?.home),
+        unresolved = !!sender?.unresolved && (byName.get(boss)?.some(restrictedBot) ?? settings.privateMembers.length > 0),
+        restricted = unresolved || restrictedBot(sender?.home),
         asks = Number(blocked(a, restricted ? null : short(where + a.paneKey))),
         recent = !!a.stateStartedAt && Date.now() - a.stateStartedAt < RECENT
       const failed=/^(error|failed)$/.test(a.state)
@@ -150,10 +182,11 @@ export async function read({ env, name: where, label, only }, bindings, permissi
       const owner = sender?.home?.id ?? '',
         kind = AGENTS[a.agentType] ?? a.agentType ?? 'Agent'
       const person = short(where + a.paneKey)
-      if (bindings && a.orcaSessionId) bindings.set(a.orcaSessionId, person)
+      if (bindings && !restricted && a.orcaSessionId) bindings.set(a.orcaSessionId, person)
       helpers.push({
         id: person,
         ...(restricted && { private:true }),
+        ...(unresolved && { unresolved:true }),
         dispatchedAt: a.dispatchedAt || a.createdAt,
         stateStartedAt: a.stateStartedAt,
         kind: 'agent',
@@ -173,13 +206,18 @@ export async function read({ env, name: where, label, only }, bindings, permissi
     }
   const people = []
   const queue = [...mine]
+  const deadline = Date.now()+budget
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let b; (b = queue.shift()); ) {
+        const remaining = deadline-Date.now()
         const rows = chats.get(b.id),
           restricted = restrictedBot(b),
           at = rows.find((a) => a.state === 'working'),
-          { n, first, askUnknown } = await pending(env, b, restricted, JSON.stringify(rows.map((a) => [a.paneKey, a.state, a.stateStartedAt])), permissions),
+          mark = JSON.stringify(rows.map(a=>[a.paneKey,a.state,a.stateStartedAt])),
+          missing = {n:0,askUnknown:true},
+          { n, first, askUnknown } = remaining<=0 ? missing :
+            await bounded(pending(env,b,restricted,mark,permissions,force,query),remaining).catch(()=>missing),
           idleSince = b.paused || n || askUnknown ? null : idleStart(rows),
           { name, role } = names(b.name)
         people.push({
@@ -218,35 +256,44 @@ export async function read({ env, name: where, label, only }, bindings, permissi
   return [...people, ...helpers]
 }
 
-export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read){
+export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read,budget=6500){
   const last=sources.map(({name,env})=>cache.get(env)??{name,people:[],at:0,lost:false})
   let running,until=0
   return async function team(force=false,onFirst,recheck){
     const due=force || Date.now()>until
     if(!running && (due || sources.some(h=>recheck?.has(h.env)))){
       const waitingFor=new Set(sources.filter(h=>due||recheck?.has(h.env)).map(h=>h.name))
+      const warm=last.some(h=>h.at), expected=waitingFor.size
+      let partialTimer
+      function partial(){
+        if(!onFirst || !waitingFor.size || waitingFor.size===expected)return
+        const rows=last.map(h=>waitingFor.has(h.name)
+          ? {...h,people:h.people.filter(p=>p.kind==='bot').map(unknown),waiting:[]} : h)
+        if(permissions)permissions.splice(0,permissions.length,...rows.flatMap(h=>h.lost?[]:h.waiting??[]))
+        onFirst({...combine(rows),unknownHosts:[...waitingFor],pendingSources:true})
+      }
+      // Give healthy peers a moment to finish without flickering every poll.
+      if(warm&&waitingFor.size>1&&onFirst)partialTimer=setTimeout(()=>{partialTimer=null;partial()},600)
       running=Promise.all(sources.map(async(host,i)=>{
         if(!waitingFor.has(host.name))return
         try{
           const bindings=new Map(),waiting=[]
-          last[i]={name:host.name,label:host.label,people:await load(host,bindings,waiting,sources.length),bindings,waiting,at:Date.now(),lost:false}
+          // The interactive collector has a shorter deadline than a one-shot CLI read.
+          const people=await bounded(load(host,bindings,waiting,sources.length,{force,budget:3000}),budget)
+          last[i]={name:host.name,label:host.label,people,bindings,waiting,at:Date.now(),lost:false}
         }
         catch(error){
           // One missed poll is common while the desktop relay changes networks.
-          if(recentSample(last[i].at)) return
+          if(error.why!=='slow' && recentSample(last[i].at)) return
           last[i].lost=true
           last[i].why=error.why
           last[i].people=error.why==='slow' ? last[i].people.filter(p=>p.kind==='bot').map(unknown) : offline(last[i].people)
         } finally {
           cache.set(host.env,last[i])
           waitingFor.delete(host.name)
-          if(onFirst && waitingFor.size && !last[i].lost && last[i].people.length){
-            const done=last.filter(h=>!waitingFor.has(h.name))
-            if(permissions)permissions.splice(0,permissions.length,...done.flatMap(h=>h.lost?[]:h.waiting??[]))
-            onFirst({...combine(done),unknownHosts:[...waitingFor],pendingSources:true})
-          }
+          if(!partialTimer&&!last[i].lost&&last[i].people.length)partial()
         }
-      })).finally(()=>{if(due)until=Date.now()+FAST; running=null})
+      })).finally(()=>{clearTimeout(partialTimer); if(due)until=Date.now()+FAST; running=null})
     }
     if(running)await running
     if(permissions)permissions.splice(0,permissions.length,...last.flatMap(h=>h.lost?[]:h.waiting??[]))
