@@ -1,3 +1,4 @@
+import { Group } from '../assets/vendor/three.mjs'
 import { storageKey } from './storage-key.mjs'
 import { springDay } from './calendar.mjs'
 import { ease } from './bay-eve.mjs'
@@ -43,6 +44,7 @@ function play(designer, stage, state, atDoor, redraw) {
     request,
     source,
     prepared,
+    warming,
     saved,
     where,
     still = false,
@@ -61,19 +63,36 @@ function play(designer, stage, state, atDoor, redraw) {
   }
   function build(mod, view, fit, w, h) {
     const target = layout({ ...stage, view, fit, w, h }, true)
-    const model = mod.createShow(room, target)
+    // Construct off-stage. Even a factory throwing partway through cannot
+    // leave a half-built root attached to the live world.
+    const model = mod.createShow({ ...room, world: new Group() }, target)
+    model.root.removeFromParent()
     return { model, target, peak: mod.stillTime }
   }
-  function begin() {
+  function discard() {
+    warming?.scene?.model.dispose()
+    prepared?.model.dispose()
+    warming = prepared = null
+  }
+  function failed() {
+    request = source = null
+    stopCamera()
+    release()
+    redraw()
+  }
+  async function begin() {
+    if (request) return
     stopped = false
-    if (!request) {
-      const pending = designer.show().then((mod) => {
-        if (request !== pending) return
-        source = mod
-        redraw()
-      })
-      request = pending
+    const pending = request = {}
+    try {
+      const mod = await designer.show()
+      if (request !== pending) return
+      source = mod
+    } catch {
+      if (request === pending) failed()
+      return
     }
+    redraw()
   }
   function restore(view, goal) {
     if (saved) {
@@ -110,20 +129,27 @@ function play(designer, stage, state, atDoor, redraw) {
     stopCamera,
     // Keep the prepared scene off the live graph. Never add it to the house cache.
     async prepare(valid, { view, fit, w, h }, compile) {
-      if (prepared || request || show) return
-      const mod = await designer.show()
-      if (!valid() || prepared || request || show) return
-      prepared = build(mod, view, fit, w, h)
-      const root = prepared.model.root
-      root.removeFromParent()
-      compile(root)
+      if (warming || prepared || request || show) return
+      const job = warming = {}
+      try {
+        const mod = await designer.show()
+        if (warming !== job || !valid()) return
+        const scene = job.scene = build(mod, view, fit, w, h)
+        await compile(scene.model.root)
+        if (warming !== job || !valid()) return
+        prepared = scene
+        warming = null
+      } catch {
+        // An optional warm-up must never prevent a fresh user-initiated load.
+      } finally {
+        if (warming === job) discard()
+      }
     },
     holdStroll: (a) => a.p.waitingHelpers || !!show,
     carried: crowd.carried,
     clockDue: () => false,
     dismiss(director) {
-      prepared?.model.dispose()
-      prepared = null
+      discard()
       request = null
       source = null
       stopCamera()
@@ -151,17 +177,24 @@ function play(designer, stage, state, atDoor, redraw) {
         } else if (prepared && prepared.target.w === w && prepared.target.h === h) {
           stopped = false
         } else {
-          prepared?.model.dispose()
-          prepared = null
-          begin()
+          discard()
+          void begin()
         }
       }
       if (blocked) stopCamera()
       if (source || (enterShow && prepared)) {
-        const { model, target, peak } = prepared ?? build(source, view, fit, w, h)
+        let scene
+        try {
+          scene = prepared ?? build(source, view, fit, w, h)
+        } catch {
+          failed()
+          harbor(t, now, quiet, false)
+          return
+        }
+        const { model, target, peak } = scene
         where = target.view
         show = model
-        if (prepared) room.world.add(model.root)
+        room.world.add(model.root)
         cue = { length, at: 0, peak }
         prepared = source = request = null
         start = +now

@@ -5,6 +5,7 @@ import { styleOf } from './tokens/preferences.mjs'
 import { decks, house, named } from './house.mjs'
 import { engineKey, enginePets, hash, selectedSkin, figureWarnings } from './registry.mjs'
 
+export const helperFigure = id => pets.has(id) || partners.has(id)
 let skills = {}, keyOf = new Map(), pool = []
 /** bot id → [figure, storey]. The host keeps a copy, so a restart changes nobody. */
 export const memory = new Map()
@@ -56,6 +57,12 @@ export function allot(people) {
     if (!floor) load[(floor = load[1] < load[0] ? 2 : 1) - 1]++
     const figure = chosen.get(p.id) ?? old?.[0] ?? ''
     if (!figure && storey(p)) continue
+    if (old && helperFigure(old[0]) && old[0] !== figure && !p.skin && !named(p)) {
+      house.figureNotes.push({
+        zh: `旧分配的助手形象「${old[0]}」已换成主角。可在换装的「子 Worker 形象」中选择该助手。`,
+        en: `The old automatic helper ${old[0]} was replaced by a main figure. Choose it in the Worker tab.`,
+      })
+    }
     if (!old || old[0] !== figure || old[1] !== floor) memory.set(p.id, [figure, floor])
   }
   return JSON.stringify([...memory]) !== before
@@ -84,7 +91,7 @@ export function familyOf(p, people, models) {
 export function outfit(p, people, models, tokens) {
   if (p.kind === 'agent' && p.owner) {
     const style = styleOf(tokens, p.owner)
-    if ((pets.has(style) || partners.has(style)) && selectedSkin(models, style)) return style
+    if (helperFigure(style) && selectedSkin(models, style)) return style
   }
   if (p.skin && selectedSkin(models, p.skin)) return p.skin
   if(p.kind==='agent'){
@@ -99,9 +106,11 @@ export function outfit(p, people, models, tokens) {
     const custom=selectedSkin(models,owner?.skin)
     if(custom?.personal && models.some(m=>m.id===custom.partner&&m.junior))return custom.partner
   }
-  if (!house.fixedRoles && p.kind === 'bot') {
+  if (p.kind === 'bot') {
     const look = selectedSkin(models, named(p))
-    if (look?.pack === 'roles') return look.id
+    // As with an old manual pick, keep wearing a configured helper even if
+    // it has no lead skill. Never put it in the automatic or main picker pool.
+    if (helperFigure(look?.id) || (!house.fixedRoles && look?.pack === 'roles')) return look.id
   }
   const parent = familyOf(p, people, models)
   if (parent) return p.kind === 'agent' ? skills[parent.role].helper : parent.id

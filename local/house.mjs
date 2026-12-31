@@ -115,6 +115,8 @@ export function settle(raw = {}) {
     if (list !== raw.members) warn('members 没生效：要写成列表', 'members: is a list')
     for (const [i, m] of list.entries()) {
       if (mapping(m) && (text(m.bot, 200) || text(m.id, 200)) && opt(m.bot, 200) && opt(m.id, 200) && opt(m.computer, 40) && text(m.figure, 80)) {
+        // Preserve legacy helper IDs verbatim for Reset. Only the page has the
+        // resolved catalogue (including aliases and optional packs).
         const { bot, id, computer, figure } = m
         h.members.push({ ...(bot && { bot }), ...(id && { id }), ...(computer && { computer }), figure })
       } else warn(`members 第 ${i + 1} 项没生效：要有 bot 或 id，再加一个 figure`, `members: entry ${i + 1} needs a bot name or an id, and a figure`)
