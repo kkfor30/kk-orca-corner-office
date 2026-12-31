@@ -15,7 +15,7 @@ export const own = existsSync(extra) ? createRequire(import.meta.url)(fileURLToP
 const plugin = {
   id: pluginId,
   name,
-  description: '在海湾 3D 办公室看 Bot 进度、原地审批、在工位连续对话。给主 Bot 换装，为子 Worker 选形象，预览 49 款手办的招牌动作。支持跨设备分层和简洁视图。 Track your Orca team across two floors. Chat at a desk, review requests and follow handoffs. Dress your bots, match workers by engine and preview 49 figures. Includes a 2D view.',
+  description: '把多台设备上的 Orca Bot 放进同一间 3D 海湾办公室。看进度、聊任务，直接在工位处理审批。 See your Orca bots across devices in one 3D seaside office. Check progress, chat and approve requests at their desks.',
   author,
   panel: pluginId,
   editor: pluginId + '-wide',
@@ -23,13 +23,31 @@ const plugin = {
   desktop: 'local',
   documents: ['Office'],
   screenshots: {
-    cover: '夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项。 Track bots and pending reviews on two computers, one floor each, at sunset.',
-    'gather-teamwork': '跟着飞信看跨层交接，在大厅集合点名，派一句话。 Follow a handoff between floors, gather idle bots in the lobby and send a task.',
-    'member-bottle': '展开工位对话，查看回复并继续提问。 Expand a desk conversation to read replies and ask a follow-up.',
-    'boss-perks': '打开六款老板道具，点「庆功」看鲸跃出海、金雨落下。 Explore six perks and celebrate with a breaching whale and a shower of gold.',
-    'outfit-workers': '给主 Bot 换装，单独设置子 Worker 的形象。 Dress the main bot and choose a separate look for its workers.',
-    'showcase-stand': '在手办展台旋转查看角色，预览招牌动作和四种工作状态。 Rotate a figure and preview its signature move and four work states.',
-    'festival-theme': '在主题里切换节日，重放圣诞雪橇，或切换到简洁视图。 Choose a holiday, replay the sleigh ride or switch to Simple view.',
+    cover: '暮色下，Bot 和助手分坐海湾办公室两层，看板显示一项待确认。 At dusk, bots and helpers work on two floors. A board shows one pending request.',
+    '01-desk-chat-approve': {
+      alt: '工位对话展示标题、列表和行内代码，金圈标出待审批的测试 Bot。 Desk chat shows formatted text. A gold ring marks the bot awaiting release approval.',
+      caption: '在工位接着聊，原地审批 Chat and approve requests at the desk',
+    },
+    '02-team-collab': {
+      alt: '三个 Bot 围桌，另两位聊天。旁边是跨层飞信、漂流瓶和集合名单。 Three bots meet, two chat, and an envelope flies past a bottle and roll call list.',
+      caption: '从两人碰头到全员集合 From quick chats to team roll call',
+    },
+    '03-figures-pets': {
+      alt: '展台上的虎鲸抛接蓝球，右侧有子 Worker 宠物和橘蟹。 An orca juggles blue balls beside a separate helper picker and an orange crab.',
+      caption: '给主角和搭档分别挑形象 Pick separate looks for bots and helpers',
+    },
+    '04-perks-whale-knock': {
+      alt: '虎鲸跃出海面，办公室洒落金雨。小象在窗前挥手，下方列出六种道具。 An orca leaps as gold falls. An elephant waves above six boss perks.',
+      caption: '庆功看鲸跃，查房敲敲门 Celebrate with an orca leap or knock on a door',
+    },
+    '05-festivals': {
+      alt: '烟花拼出 2027，下方是极光雪橇、南瓜灯塔和春节舞龙。 Fireworks spell 2027 above an aurora sleigh, a pumpkin lighthouse and a Lunar New Year dragon.',
+      caption: '海湾四季有戏，烟花迎接 2027 Four holiday shows and fireworks for 2027',
+    },
+    '06-modes-2d-skill': {
+      alt: '2D 视图按楼层列出八人，右侧是四档渲染模式和 Skill 小象手办。 The 2D view lists eight members by floor beside four render modes and a Skill-made elephant.',
+      caption: '切换渲染模式，也能自己捏手办 Switch views and make your own 3D figures',
+    },
   },
 }
 export const DEFAULTS = {

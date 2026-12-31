@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.24.1 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
+  <img src="assets/readme/hero-zh.svg" width="100%" alt="Corner Office v1.24.2 · 与 Orca Bot 团队交互的 3D 海湾办公室 · 盯进度 · 原地审批 · 发消息派活">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 
 https://github.com/user-attachments/assets/2df33838-04f2-4266-952b-ff5a42d266a3
 
-<a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项"></a>
+<a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="暮色下，创意与技术团队分坐两层。Bot 和助手并肩工作，灯塔旁的看板显示一项待确认。"></a>
 
 > 把 Orca 里同时跑着的多个 Bot 和后台助手搬进一间海边 3D 办公室：配对电脑分层入座，不用来回切窗口，在侧栏就能盯进度、原地审批、直接往聊天框派活留言。
 
@@ -30,38 +30,38 @@ orca plugin update kkfor30.kk-corner-office         # 手动更新
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/gather-teamwork.webp"><img src="assets/store/gather-teamwork.webp" width="100%" alt="跟着飞信看跨层交接，在大厅集合点名，派一句话"></a><br>
+      <a href="assets/store/02-team-collab.webp"><img src="assets/store/02-team-collab.webp" width="100%" alt="三个 Bot 围桌讨论，另两位面对面聊天。信封沿光弧跨层飞行，下方显示漂流瓶和集合名单。"></a><br>
       <strong>跨层飞信 &amp; 大厅派活</strong><br>
       沿飞信看清 Bot 协作，把空闲成员叫到大厅「派一句话」直达聊天框。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="展开工位对话，查看回复并继续提问"></a><br>
+      <a href="assets/store/01-desk-chat-approve.webp"><img src="assets/store/01-desk-chat-approve.webp" width="100%" alt="左侧是带标题、列表和行内代码的工位对话。右侧的发布审批框旁，金色光圈标出了测试 Bot。"></a><br>
       <strong>工位对话与原地审批</strong><br>
       在工位继续聊，收起后也能看到未读提醒。点「待确认」即可处理问题。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/boss-perks.webp"><img src="assets/store/boss-perks.webp" width="100%" alt="打开六款老板道具，点「庆功」看鲸跃出海、金雨落下"></a><br>
+      <a href="assets/store/04-perks-whale-knock.webp"><img src="assets/store/04-perks-whale-knock.webp" width="100%" alt="虎鲸跃出灯塔旁的海面，办公室洒落金雨。小象在窗前挥手，左下角列出六种老板道具。"></a><br>
       <strong>六款老板道具</strong><br>
       潜望镜秒找工位，收工点「庆功」看鲸跃金雨，还有海鸥外卖和起浪。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="换装面板可分别设置主 Bot 和子 Worker 的形象"></a><br>
+      <a href="assets/store/03-figures-pets.webp"><img src="assets/store/03-figures-pets.webp" width="100%" alt="虎鲸在展台上抛接蓝球，底部有五个动作与状态选项。右侧是独立的子 Worker 宠物选择区和橘蟹。"></a><br>
       <strong>主 Bot 和子 Worker 分开换装</strong><br>
       主 Bot 可选 39 款内置形象。子 Worker 可以按引擎匹配，也能给单个 Bot 指定款式。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="手办展台中的招牌动作与四种工作状态"></a><br>
-      <strong>3D 手办展台</strong><br>
-      旋转手办，看招牌动作、工作中、派发、待确认和庆祝。选中喜欢的形象就能应用，也能撤销。
+      <a href="assets/store/06-modes-2d-skill.webp"><img src="assets/store/06-modes-2d-skill.webp" width="100%" alt="2D 名单按楼层列出八位成员。右侧显示流畅、自动、省电、静态四档和使用配套 Skill 制作的小象手办。"></a><br>
+      <strong>2D 视图与手办 Skill</strong><br>
+      在 2D 视图里查看进度，或切换四档 3D 渲染模式。用配套 Skill 制作自己的手办。
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="在主题里重放圣诞雪橇，或切换到简洁视图"></a><br>
-      <strong>节日大戏 &amp; 无 3D 简洁视图</strong><br>
-      切换昼夜，重放圣诞雪橇与春节龙灯，也可在简洁视图里处理待确认。
+      <a href="assets/store/05-festivals.webp"><img src="assets/store/05-festivals.webp" width="100%" alt="海湾上空的烟花拼出 2027。下方依次是极光下的礼物雪橇、万圣节南瓜灯塔和春节舞龙。"></a><br>
+      <strong>海湾节日大戏</strong><br>
+      看跨年烟花、圣诞雪橇、万圣节南瓜灯塔与春节龙灯。
     </td>
   </tr>
 </table>

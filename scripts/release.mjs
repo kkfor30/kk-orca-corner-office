@@ -32,12 +32,14 @@ const fin = { mode: 'fill', path: 'M5.5 2H18.5A3.5 3.5 0 0 1 22 5.5V18.5A3.5 3.5
 const title = house.title || plugin.name
 const wideTitle = title + ' · ' + (house.language === 'zh' ? '全景' : 'Wide')
 const picture = (name) => `assets/store/${name}.webp`
-const shown = Object.entries(plugin.screenshots ?? {}).filter(([name]) => existsSync(picture(name)))
+const shown = Object.entries(plugin.screenshots ?? {})
+  .filter(([name]) => existsSync(picture(name)))
+  .map(([name, media]) => ({ path: picture(name), ...(typeof media === 'string' ? { alt: media } : media) }))
 const descriptor = {
   manifestVersion: 2, id: plugin.id, name: plugin.name, icon: 'assets/store/icon.webp', version, license: 'MIT',
   description: plugin.description,
   author: { name: plugin.author }, engines: { orca: '>=1.4.315' },
-  ...(shown.length && { cover: { path: picture(shown[0][0]), alt: shown[0][1] }, screenshots: (own ? shown : shown.slice(1)).map(([name, alt]) => ({ path: picture(name), alt, caption: alt })) }),
+  ...(shown.length && { cover: shown[0], screenshots: (own ? shown : shown.slice(1)).map((media) => ({ ...media, caption: media.caption ?? media.alt })) }),
   execution: 'trusted-worker', pluginApi: 1,
   main: 'local/plugin.mjs', contributes: {
     panels: [{ entry: 'src/index.html', ui: 'html', icon: fin, id: plugin.panel, title, whenHidden: 'close' }],
@@ -85,7 +87,7 @@ function common(dir) {
   for (const file of readdirSync('src').filter((s) => /\.(mjs|css)$/.test(s))) copy(dir, 'src/' + file)
 }
 common('plugin')
-for (const [name] of shown) copy('plugin', picture(name))
+for (const { path } of shown) copy('plugin', path)
 copy('plugin', 'orca-plugin.json', JSON.stringify(descriptor, null, 2) + '\n')
 for (const name of ['product','browser','jump','devices','wardrobe','gltf','figure-quality','casts','inside','web-lease','web-successor','bottle','roll','confirm','snapshot','plugin', 'team', 'cli', 'house', 'note', 'headers', 'bay-events', 'bay-mail', 'gpu']) copy('plugin', `local/${name}.mjs`)
 copy('plugin','local/browser-client.js')

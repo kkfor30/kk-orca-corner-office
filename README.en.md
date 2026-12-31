@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.24.1 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
+  <img src="assets/readme/hero-en.svg" width="100%" alt="Corner Office v1.24.2 · Interactive 3D headquarters for Orca bots · Track progress · Approve in place · Dispatch tasks">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 
 https://github.com/user-attachments/assets/2df33838-04f2-4266-952b-ff5a42d266a3
 
-<a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="Track bots and pending reviews on two computers, one floor each, at sunset."></a>
+<a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="At dusk, bots and helpers work on two device floors beside a lighthouse. The board shows one pending request."></a>
 
 > Put your Orca bots and background helpers into one live 3D seaside office—each paired computer gets a floor, so you can track everyone, unblock approvals, and send tasks straight to chat without tab-hunting.
 
@@ -30,38 +30,38 @@ Click a bot to read a reply and ask a follow-up at its desk. Right-click to chan
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/gather-teamwork.webp"><img src="assets/store/gather-teamwork.webp" width="100%" alt="Follow a handoff between floors, gather idle bots in the lobby and send a task."></a><br>
+      <a href="assets/store/02-team-collab.webp"><img src="assets/store/02-team-collab.webp" width="100%" alt="Three bots meet around a table while two chat at their desks. An envelope arcs between floors near a floating bottle and a roll call list."></a><br>
       <strong>Handoffs &amp; lobby dispatch</strong><br>
       Watch envelopes fly across floors, gather idle bots, and send the next task straight to chat.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/member-bottle.webp"><img src="assets/store/member-bottle.webp" width="100%" alt="An expanded desk conversation with a reply and a follow-up."></a><br>
+      <a href="assets/store/01-desk-chat-approve.webp"><img src="assets/store/01-desk-chat-approve.webp" width="100%" alt="A desk chat shows a heading, a list and inline code. A gold ring highlights the testing bot beside a release request."></a><br>
       <strong>Desk conversations and reviews</strong><br>
       Read replies and follow up at a desk. Unread updates appear when you close the chat. Open Review to answer pending requests.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/boss-perks.webp"><img src="assets/store/boss-perks.webp" width="100%" alt="Explore six perks and celebrate with a breaching whale and a shower of gold."></a><br>
+      <a href="assets/store/04-perks-whale-knock.webp"><img src="assets/store/04-perks-whale-knock.webp" width="100%" alt="An orca leaps beside the lighthouse as gold falls over the office. An elephant waves at a window above the six boss perks."></a><br>
       <strong>Six boss perks</strong><br>
       Spot desks with the periscope, celebrate launches with a breaching whale &amp; gold rain, or call gull delivery.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/outfit-workers.webp"><img src="assets/store/outfit-workers.webp" width="100%" alt="Separate looks for the main bot and its workers."></a><br>
+      <a href="assets/store/03-figures-pets.webp"><img src="assets/store/03-figures-pets.webp" width="100%" alt="An orca juggles blue balls above five pose controls. A separate helper picker shows model pets and an orange crab."></a><br>
       <strong>Outfits for bots and workers</strong><br>
       Choose from 39 built-in bot looks. Match workers by engine or set an override for one bot.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="assets/store/showcase-stand.webp"><img src="assets/store/showcase-stand.webp" width="100%" alt="The figure gallery with a signature move and four work states."></a><br>
-      <strong>3D figure gallery</strong><br>
-      Rotate a figure and preview its signature move, work, dispatch, review and celebration. Apply a look or undo the last change.
+      <a href="assets/store/06-modes-2d-skill.webp"><img src="assets/store/06-modes-2d-skill.webp" width="100%" alt="The 2D view lists eight members by floor. Beside it are four rendering modes and an elephant made with the included figure skill."></a><br>
+      <strong>2D view and figure skill</strong><br>
+      Track progress in 2D, switch among four 3D rendering modes, or make a figure with the included skill.
     </td>
     <td width="50%" valign="top">
-      <a href="assets/store/festival-theme.webp"><img src="assets/store/festival-theme.webp" width="100%" alt="Replay the sleigh ride or switch to Simple view in Theme."></a><br>
-      <strong>Holiday shows &amp; 2D mode</strong><br>
-      Change the time of day, replay holiday shows or review requests in Simple view.
+      <a href="assets/store/05-festivals.webp"><img src="assets/store/05-festivals.webp" width="100%" alt="Fireworks spell 2027 above the bay. Below are a sleigh under the aurora, a pumpkin lighthouse and a Lunar New Year dragon."></a><br>
+      <strong>Holiday shows by the bay</strong><br>
+      Watch New Year fireworks, a Christmas sleigh, a Halloween pumpkin lighthouse and a Lunar New Year dragon.
     </td>
   </tr>
 </table>
