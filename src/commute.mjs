@@ -225,9 +225,13 @@ export function commutes(pins, find, visit) {
         signs.delete(id)
       }
     for (const house of ctx.walks.homes) {
-      const a = crew.get(house.id)
-      if (a) a.house = house
-      else light(house, assignments.get(house.id)?.where)
+      const a = crew.get(house.id), entry = assignments.get(house.id)
+      if (a) {
+        a.house = house
+        // Town sync clears window overrides on missing data. No new arrival will restore them.
+        if (a.inside && entry?.why === 'idle' && entry.where === a.visit && previous.get(house.id)?.why === 'uncertain')
+          light(house, a.visit)
+      } else light(house, entry?.where)
     }
     for (const [id, entry] of assignments)
       if (previous.get(id)?.where !== entry.where) return true
@@ -270,6 +274,8 @@ export function commutes(pins, find, visit) {
       if(a.flashUntil&&now>=a.flashUntil){delete a.flashUntil;light(a.house,a.visit)}
       if (a.listed && !canJoin(a)) a.listed = false
       const joining = meeting && a.listed
+      const current = a.road?.target || a.visit || 'office'
+      const uncertain = entry?.why === 'uncertain'
       let where = entry?.why === 'paused' ? 'paused' : joining
         ? 'muster'
         : meeting
@@ -277,10 +283,12 @@ export function commutes(pins, find, visit) {
           : summoned || a.conversation || a.awaitingReply || a.mailCue || a.transfer || a.star || a.called || a.held || a.demonstrating || a.five
             ? 'office'
             : (entry?.where ?? 'office')
-      const current = a.road?.target || a.visit || 'office'
+      // Don't start a queued departure or reverse a recall on missing data.
+      if (uncertain && current === 'office' && !snap) where = 'office'
       // At home the door opens onto the existing threshold. Do not interrupt
       // a journey to that door, or override a gathering or a change of duty.
-      const watching = fireworks && !meeting && canJoin(a) && !a.five
+      const watching = fireworks && !meeting && !a.five &&
+        (canJoin(a) || (uncertain && current === 'porch' && home(where)))
       if (watching && !home(where)) {
         // Only three town paths run together. Wait for a route to clear
         // instead of invoking the instant recall reserved for real work.
