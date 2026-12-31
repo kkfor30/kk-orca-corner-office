@@ -22,6 +22,19 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
   let size, viewport, lastPosition, lastBounds, lastStyle, occupied, checked
   const wide = matchMedia('(min-width: 761px)')
   const node = (tag, className = '') => el(tag, '', className)
+  const targets = new Map()
+  // A viewport-rooted observer includes clipping by both the history and
+  // the outer sheet. Observe the reply, never its (possibly long) prompt.
+  const visible = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting, intersectionRect } of entries) {
+      const turn = targets.get(target)
+      if (!turn || turn.read || !selected || document.hidden || !target.isConnected ||
+          !isIntersecting || !intersectionRect.height || !intersectionRect.width ||
+          !target.checkVisibility({ visibilityProperty: true })) continue
+      visible.unobserve(target)
+      void mailbox.acknowledge(turn).catch(() => {})
+    }
+  })
 
   function available(p) {
     return p?.kind === 'bot' && !p.private && !p.paused && !p.offline && !p.unknown && !p.lost
@@ -34,7 +47,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     const css = document.createElement('link')
     css.rel = 'stylesheet'
     css.href = new URL('./desk-chat.css', import.meta.url)
-    css.onload = css.onerror = () => root.style.removeProperty('visibility')
+    css.onload = () => { root.style.removeProperty('visibility'); changed() }
+    css.onerror = () => root.style.removeProperty('visibility')
     document.head.append(css)
     root.setAttribute('role', 'dialog')
     root.setAttribute('aria-labelledby', 'desk-chat-name')
@@ -60,6 +74,16 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     status.setAttribute('role', 'status')
     const error = node('p', 'desk-chat-error')
     error.setAttribute('aria-live', 'polite')
+    const restart = button('', async () => {
+      const who = selected
+      restart.disabled = true
+      const ok = await mailbox.hydrate(who, true).catch(() => false)
+      restart.disabled = false
+      if (!same(who, selected)) return
+      paint()
+      if (ok) area.focus()
+      else error.textContent = tr('暂时无法核对，请稍后重试。', 'Cannot verify yet. Try again later.')
+    }, 'desk-chat-action')
     const form = node('form', 'desk-chat-form')
     const area = node('textarea'), send = button('↑', null, 'desk-chat-send')
     area.rows = 1
@@ -84,7 +108,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       }
     }
     form.append(area, send)
-    root.append(heading, summary, history, status, error, original, form)
+    root.append(heading, summary, history, status, error, restart, original, form)
     root.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !composing && !event.isComposing) {
         event.stopPropagation()
@@ -92,7 +116,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       }
     })
     document.body.append(root)
-    return { root, avatar, name, toggle, original, menu, dismiss, summary, history, status, error, area, send }
+    return { root, avatar, name, toggle, original, menu, dismiss, summary, history, status, error, restart, area, send }
   }
 
   function saveDraft() {
@@ -106,23 +130,25 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     const draft = mailbox.draftFor(selected)
     if (ui.area.value !== draft.text && !composing) ui.area.value = draft.text
     const availableNow = same(selected, mailbox.target(selected.id)) && available(person(selected.id))
-    const uncertain = ['unknown', 'changed'].includes(draft.state)
-    ui.area.readOnly = !availableNow || draft.state === 'pending' || uncertain
-    ui.send.disabled = !availableNow || ui.area.readOnly || !fitsMessage(draft.text)
+    const review = draft.conflict || ['expired', 'changed'].includes(draft.state)
+    ui.area.readOnly = !availableNow || ['pending', 'unknown'].includes(draft.state)
+    ui.restart.hidden = !review || ui.area.readOnly
+    ui.send.disabled = review || ui.area.readOnly || !fitsMessage(draft.text)
     const copy = ({
       pending: tr('正在投递…', 'Sending…'),
       unknown: tr('未能确认送达，请在原聊天核对。', 'Delivery uncertain. Check the original chat.'),
       unavailable: tr('未发出，草稿已保留。', 'Not sent. Draft kept.'),
       changed: tr('主聊天已变化，请在 Orca 核对。', 'The home chat changed. Check in Orca.'),
+      expired: tr('回执已过期，草稿已保留。', 'Receipt expired. Draft kept.'),
       invalid: tr('这条消息无法投递。', 'This message could not be sent.'),
     })[draft.state] || (!availableNow ? tr('当前无法发送，草稿已保留。', 'Sending unavailable. Draft kept.')
       : draft.text.trim() && !fitsMessage(draft.text) ? tr('超出投递长度或含不支持的字符。', 'Message too long for delivery or contains unsupported characters.') : '')
-    const message = copy || (draft.conflict ? tr('另一窗口已保存草稿。当前输入会留在这个窗口。', 'Another window saved a draft. This text stays in this window.') : '')
+    const message = draft.conflict ? tr('草稿已变更，请核对后再发。', 'Draft changed. Review before sending.') : copy
     if (ui.error.textContent !== message) ui.error.textContent = message
     ui.error.hidden = !message
   }
   function originalButton(turn) {
-    return mailbox.chatButton(selected.id, turn?.token, selected)
+    return mailbox.chatButton(selected.id, ['expired', 'changed'].includes(mailbox.draftFor(selected).state) ? undefined : turn?.token, selected)
   }
   function resultCopy(turn) {
     if (turn.lookupFailed) return tr('暂时无法读回信', 'Reply unavailable')
@@ -173,7 +199,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     const lookup = selected
     const words = tr('zh', 'en')
     const draftState = mailbox.draftFor(selected).state
-    const heading = [title, p?.model?.id, p?.contact, latest?.token, words].join('/')
+    const heading = [title, p?.model?.id, p?.contact, latest?.token, words, draftState].join('/')
     if (lastText !== heading) {
       lastText = heading
       ui.name.textContent = title
@@ -188,6 +214,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
         [ui.history, tr('对话记录', 'Conversation')],
       ]) control.setAttribute('aria-label', label)
       ui.send.title = tr('发送（Ctrl / ⌘ + Enter）', 'Send (Ctrl / ⌘ + Enter)')
+      ui.restart.textContent = tr('核对后重新开始', 'Review and restart')
     }
     const showReply = expanded || wide.matches
     const unread = !showReply && turns.some(turn => !turn.read && ['done', 'failed', 'chat'].includes(turn.state))
@@ -229,9 +256,17 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
         }
       }
     }
-    if (showReply && latest && !latest.read && !document.hidden && !document.body.classList.contains('on-plinth') &&
-        (latest.preview || latest.full || latest.chat || latest.state === 'failed' || latest.state === 'chat')) {
-      void mailbox.acknowledge(latest).catch(() => {})
+    visible.disconnect()
+    targets.clear()
+    if (showReply && !document.hidden) {
+      for (const [index, turn] of turns.entries()) {
+        if (turn.read || !expanded && turn !== latest) continue
+        const row = ui.history.children[index]
+        const target = turn.chat || ['failed', 'chat'].includes(turn.state)
+          ? turn === latest ? ui.status.querySelector('span') : row?.querySelector(':scope > small')
+          : expanded ? row?.querySelector('.desk-chat-message:not(.from-user)') : !ui.summary.hidden && ui.summary
+        if (target) { targets.set(target, turn); visible.observe(target) }
+      }
     }
     if (showReply && latest?.state === 'done' && !latest.chat && !latest.lookupFailed && !latest.reading &&
         (expanded ? !latest.full : !latest.preview) && !document.hidden) void readReply(latest, expanded)
@@ -251,8 +286,6 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
         turn.truncated = preview.truncated
       } else if (result?.chat) turn.chat = true
       else turn.lookupFailed = true
-      if (full && expanded && same(who, selected) && !document.hidden && !document.body.classList.contains('on-plinth') && (turn.full || turn.chat))
-        void mailbox.acknowledge(turn).catch(() => {})
     } catch {
       turn.lookupFailed = true
     } finally {
@@ -379,6 +412,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     composing = false
     expanded = false
     ui.root.hidden = true
+    visible.disconnect()
+    targets.clear()
     lastPreview = undefined
     ui.summary.replaceChildren()
     ui.history.replaceChildren()
@@ -394,6 +429,10 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
   addEventListener('resize', position)
   wide.addEventListener('change', changed)
   addEventListener('pagehide', () => close(false))
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && selected) void mailbox.keepDraft(selected)
+    else changed()
+  })
   function changed() {
     if (selected) paint()
   }
