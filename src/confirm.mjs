@@ -175,7 +175,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     }else{
       switchTo(session,who)
       // Older rosters cannot signal a same-count replacement.
-      if(desktop)await refreshQuestions(session)
+      if(desktop)await refreshQuestions(session,false)
     }
     // The anchor starts with a one-pixel estimate. Let its ResizeObserver
     // place the populated card before callers measure it for Locate.
@@ -221,12 +221,16 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(node.textContent!==text)node.textContent=text
   }
   const editingOtherView=s=>s.busy||s.loading||s.sliding||s.rows.some(e=>e.row.confidential)||s.view==='more'||s.view==='message'
-  async function refreshQuestions(s) {
+  function questions(who,cached=false){
+    const computer=who&&person(who)?.computer
+    return request('questions',{cached,...(who&&{person:who}),...(computer&&{computer})})
+  }
+  async function refreshQuestions(s,cached=true) {
     if(!s||s!==session||!desktop||editingOtherView(s)||s.refreshing)return
     s.refreshing=true
     const started=revision(s)
     try{
-      const {rows,failed=[],bots=[],recent=[]}=await request('questions')
+      const {rows,failed=[],bots=[],recent=[]}=await questions(s.who,cached)
       if(s!==session||editingOtherView(s)||started!==revision(s))return
       const current=s.rows[s.current]
       const previous=new Map(s.rows.map(e=>[token(e.row),e]))
@@ -247,7 +251,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       s.selected=new Set(next.filter(e=>s.selected.has(previous.get(token(e.row)))&&
         e.row.kind==='question'&&!e.row.job&&e.choices===previous.get(token(e.row)).choices))
       s.rows=next
-      s.current=retained>=0?retained:current?firstReview(next,s.who):-1
+      s.current=retained>=0?retained:current||!previous.size?firstReview(next,s.who):-1
+      if(!previous.size&&s.current>=0)s.view='card'
       if(s.current<0)s.view='list'
       s.bots=bots
       s.recent=recent.filter(r=>scope(r.person))
@@ -268,10 +273,12 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     const previous=new Map(session?.rows.map(e=>[token(e.row),e]))
     const s = session = {rows:[],current:-1,message:'',loading:desktop,errors:false,who,view:'list',selected:new Set(),recent:[],bots:[]}
     s.loaded=revision(s)
-    draw()
-    if (!desktop) return
+    if (!desktop) return draw()
+    dialog.replaceChildren(anchor.tip)
+    // A warm reply paints the cards directly, without flashing a loading message.
+    const loading=setTimeout(()=>{if(s===session&&s.loading)draw()},250)
     try {
-      const {rows,failed=[],bots=[],recent=[]} = await request('questions')
+      const {rows,failed=[],bots=[],recent=[]} = await questions(s.who)
       if(s!==session)return
       s.bots=bots
       s.recent=recent.filter(r=>scope(r.person))
@@ -280,7 +287,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       s.current=firstReview(s.rows,s.who)
       if(s.current>=0)s.view='card'
       for(const {row} of s.rows)if(row.job)watch(row,row.job)
-    }catch{s.errors=true}
+    }catch{s.errors=true}finally{clearTimeout(loading)}
     if(s!==session)return
     s.loading=false
     s.laterCount=totals().laterCount
@@ -1119,7 +1126,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     }else if(job.state==='updated'&&s){
       if(['done','cancel','reopen'].includes(job.action)){
         if(s.view==='list'&&!s.who)void load()
-        else request('questions').then(({recent})=>{if(s===session)s.recent=recent||[]}).catch(()=>{})
+        else questions(s.who,true).then(({recent})=>{if(s===session)s.recent=recent||[]}).catch(()=>{})
       }
     }else if(job.state==='changed'&&s&&entry)entry.row.kind='changed'
     if(s&&entry&&s===session&&!s.busy&&s.view!=='more'&&(s.current<0||s.rows[s.current]===entry))draw()

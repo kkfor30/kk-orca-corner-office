@@ -2,7 +2,7 @@ import { change as tokenChange } from '../src/tokens/preferences.mjs'
 // Local desktop integration. No hooks, no terminal access or workspace writes.
 import {wardrobe} from './wardrobe.mjs'
 import {paired,seatingDesk} from './devices.mjs'
-import {makeReader,orca as runOrca,invalidate,reminderRefs,workingChat} from './team.mjs'
+import {makeReader,orca as runOrca,invalidate,forgetHost,itemsFor,reviewDue,reminderRefs,workingChat} from './team.mjs'
 import {browserService} from './browser.mjs'
 import {webLease} from './web-lease.mjs'
 import {bottleDesk} from './bottle.mjs'
@@ -28,13 +28,13 @@ export function deactivate(){return cleanup()}
 export function desktopSources(){
   const permissions=[],gpu=meter(),cache=new Map()
   let reader,previous
-  async function read(force,active,enabled,onFirst,recheck) {
+  async function read(force,active,enabled,onFirst,recheck,priority) {
     const key=JSON.stringify([active.map(c=>c.env),enabled])
     if(previous!==key){
       previous=key
       reader=headersFor({...house,computers:active,messageHeaders:enabled}).then(headers=>makeReader(active,headers,permissions,cache))
     }
-    return (await reader)(force,onFirst,recheck)
+    return (await reader)(force,onFirst,recheck,priority)
   }
   return {permissions,read,gpu,command:runOrca,discover:paired}
 }
@@ -82,7 +82,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   // cache snapshot, keep one follow-up for a force or a newly handled item.
   const dirty=new Set()
   let forced=false
-  function refresh(force=false,recheck){
+  function refresh(force=false,recheck,priority){
     resuming||=force
     if(reading){
       if(force&&!forced)forced=true
@@ -93,30 +93,33 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     reading=(async()=>{
       let data
       do{
-        const bypass=forced, targets=new Set([...(recheck??[]),...dirty])
+        const bypass=forced, targets=recheck instanceof Map ? recheck : new Set([...(recheck??[]),...dirty])
         dirty.clear()
         recheck=null
-        data=await collect(bypass,targets)
+        data=await collect(bypass,targets,priority)
+        priority=undefined
         if(bypass)forced=false
       }while(!closed&&(forced||dirty.size))
       return data
     })().finally(()=>{reading=null;resuming=forced=false})
     return reading
   }
-  async function collect(force,recheck){
+  async function collect(force,recheck,priority){
     await Promise.all([ready,seating.ready,inbox.ready])
     const active=seating.sources()
-    const partial=active.length>1?data=>{
+    const partial=active.length>1||priority?data=>{
       if(closed)return
       publish(data,active)
       firstRoster.resolve()
     }:undefined
-    const data=await read(force,active,seating.headers(),partial,recheck)
+    const data=await read(force,active,seating.headers(),partial,recheck,priority)
+    if(recheck instanceof Map)servedAt=Date.now()
     publish(data,active)
     await seating.save()
     return data
   }
   function publish(data,active){
+    for(const h of hosts)if(!active.some(a=>a.env===h.env))forgetHost(h.env)
     hosts.splice(0,hosts.length,...active)
     seatView=seating.view(data,settings.cast)
     for(const p of data.people){
@@ -141,7 +144,11 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     if(closed||!visible())return stopPolling()
     void refresh().catch(()=>{})
   }
-  cleanup=()=>{closed=true;browser.close();stopPolling();inbox.dispose();return lifecycle?.close?.()}
+  cleanup=()=>{
+    closed=true;browser.close();stopPolling();inbox.dispose()
+    for(const h of hosts)forgetHost(h.env)
+    return lifecycle?.close?.()
+  }
   const snapshot=()=>({
     seating:seatView,
     eventsAvailable:seating.headers()&&live.eventsAvailable===true,events:seating.headers()?live.events??[]:[],
@@ -192,7 +199,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     reconcileDeskActivity()
   }
   let locale = 'zh'
-  const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,approvePrivate,
+  const inbox=confirmations({english:()=>spoken(settings.lang,locale)==='en',cli:command,storage:orca.storage,deliver,people,hosts,permissions,approvePrivate,itemsFor,
     invalidate(env,id){
       invalidate(env,id)
       if(!closed)void refresh(false,new Set([env])).catch(()=>{})
@@ -209,8 +216,23 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   handle('bottleOpen',input=>bottles.open(input,jump.navigate))
   handle('roll',roll.list)
   handle('assign',roll.assign)
-  handle('questions',async()=>{
-    await refresh(true)
+  handle('questions',async input=>{
+    const person=typeof input?.person==='string'?input.person:undefined
+    if(!live)await Promise.race([refresh(false,undefined,person),firstRoster.promise])
+    // Only an explicit open requests calibration. A revision push reads the
+    // updated cache without starting another round. Resolve routes here.
+    if(!closed&&!reading&&!input?.cached){
+      const targets=new Map()
+      for(const p of people()){
+        if(p.kind!=='bot'||p.private||p.offline||p.unknown||person&&
+          (p.id!==person||input.computer&&input.computer!==p.host))continue
+        const env=hosts.find(h=>h.name===p.host)?.env
+        if(!env||!reviewDue(env,p.id))continue
+        if(!targets.has(env))targets.set(env,new Set())
+        targets.get(env).add(p.id)
+      }
+      if(targets.size)void refresh(false,targets).catch(()=>{})
+    }
     return inbox.list()
   })
   if(!webOnly){
@@ -337,6 +359,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
 
 export function desktopPerson(p,skin='',sources){
   return {...publicFields(p,p.host,id=>id),computer:p.computer??p.host,idleSince:p.idleSince??null,asks:Math.max(0,p.asks-(p.snoozed||0)),
+    ...(p.askStale && {askStale:true}),
     ...(!p.private && p.askRevision && {askRevision:p.askRevision}),
     private:!!p.private,snoozed:p.snoozed||0,contact:sources?modeFor(p,sources):contactMode(p),canOpen:!!p.canOpen,offline:!!p.offline,unknown:!!p.unknown,skin}
 }

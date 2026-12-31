@@ -3,6 +3,7 @@ import { recentEvents } from './bay-events.mjs'
 export {combine} from '../src/presence.mjs'
 import {createHash} from 'node:crypto'
 import {loadHouse, isPrivate} from './house.mjs'
+import {reviewItem} from './confirm.mjs'
 import {orca as call} from './cli.mjs'
 const house=loadHouse()
 /** Every computer in the settings, ready for `orca --environment`. */
@@ -45,26 +46,32 @@ export function invalidate(env, id) {
   asked.delete(key)
 }
 // Desktop-only lookup. The collector never includes question identifiers in a roster.
+export function forgetHost(env){
+  for(const map of [asked,inflight])for(const key of map.keys())if(key.startsWith(env+':'))map.delete(key)
+}
+export const itemsFor = (env,id) => asked.get(env+':'+id)?.items
+export const reviewDue = (env,id) => Date.now()-(asked.get(env+':'+id)?.at??0)>=FAST
 export const reminderRefs = (env,id) => asked.get(env+':'+id)?.refs
 /** 每个 Bot 有几件事等拍板。它的会话状态变了、或隔了一阵子才重新问。 */
-async function pending(env, bot, restricted, mark, permissions, force, query) {
+async function pending(env, bot, restricted, mark, permissions, force, query, signal) {
   const key = env + ':' + bot.id
   const known = asked.get(key)
   const withTargets = !restricted && !!permissions
-  if (!force && known && known.withTargets === withTargets && known.mark === mark && Date.now() - known.at < STALE && !!known.restricted === restricted) return known
+  if (!force && known && !known.askStale && known.withTargets === withTargets && known.mark === mark && Date.now() - known.at < STALE && !!known.restricted === restricted) return known
   const prior = inflight.get(key)
   if (prior && prior.mark === mark && prior.restricted === restricted && prior.withTargets === withTargets) return prior.result
   const entry = {mark, restricted, withTargets}
   inflight.set(key,entry)
-  asked.delete(key)
-  entry.result = counts(env,bot,restricted,withTargets,query).then(value=>{
-    if (inflight.get(key) === entry && !value.askUnknown)
+  // Keep the last complete page set during revalidation, never across a privacy change.
+  if (known?.restricted!==restricted || known?.withTargets!==withTargets) asked.delete(key)
+  entry.result = counts(env,bot,restricted,withTargets,query,signal).then(value=>{
+    if (inflight.get(key) === entry && !signal.aborted && !value.askUnknown)
       asked.set(key,{...value,mark,restricted,withTargets,at:Date.now()})
-    return value
+    return signal.aborted ? {askUnknown:true} : value
   }).finally(()=>{if(inflight.get(key)===entry)inflight.delete(key)})
   return entry.result
 }
-async function counts(env,bot,restricted,withTargets,query) {
+async function counts(env,bot,restricted,withTargets,query,signal) {
   if (restricted) {
     // Read aggregate counts only. Never follow a private question or store its identifier.
     try {
@@ -77,13 +84,16 @@ async function counts(env,bot,restricted,withTargets,query) {
     } catch { return {n:0,askUnknown:true} }
   }
   try {
-    const refs=[], versions=[]
+    const refs=[], versions=[], items=[]
     let cursor,count,total=0
     do{
+      signal.throwIfAborted()
       const page=await query(env,'bot','item','list','--bot',bot.id,'--status','needs_you','--limit','100',...(cursor?['--cursor',cursor]:[]))
       count=page.counts?.needs_you
       total+=page.items.length
       if(withTargets)for(const i of page.items)if(i.status==='needs_you') {
+        const item=reviewItem(i,bot.id)
+        if(item)items.push(item)
         const ref={number:i.number,eventId:i.question?.eventId,until:i.snoozedUntil}
         if (env==='local' && i.owner?.botId===bot.id &&
             ['chat','home','automation'].includes(i.chat?.kind)) ref.chat=i.chat.id
@@ -93,7 +103,7 @@ async function counts(env,bot,restricted,withTargets,query) {
       }
       cursor=page.nextCursor
     }while(cursor)
-    return {n:Math.max(count??total,refs.length),first:refs[0]?.number,refs,
+    return {n:Math.max(count??total,refs.length),first:refs[0]?.number,refs,...(withTargets&&{items}),
       ...(versions.length && {askRevision:short(JSON.stringify(versions.sort()))})}
   } catch {
     return { n: 0, askUnknown: true }
@@ -113,15 +123,20 @@ export function completedTurn(rows, since) {
 }
 
 // One shared deadline per stage, even when a host has many pages of items.
-function bounded(work, ms) {
+function bounded(work, ms, controller) {
   let timer
   const end = new Promise((_,reject)=>{
-    timer=setTimeout(()=>reject(Object.assign(Error('Roster timeout'),{why:'slow'})),ms)
+    timer=setTimeout(()=>{
+      controller?.abort()
+      reject(Object.assign(Error('Roster timeout'),{why:'slow'}))
+    },ms)
   })
   return Promise.race([work,end]).finally(()=>clearTimeout(timer))
 }
 export async function read({ env, name: where, label, only }, bindings, permissions, hostCount=hosts.length,
-    {force=false,query=orca,budget=15_000,settings=house}={}) {
+    {force=false,query,budget=15_000,settings=house,targets,priority,onPriority}={}) {
+  const controller=new AbortController(), {signal}=controller
+  query??=((env,...args)=>call([...args,'--environment',env],{signal,timeout:budget}))
   const [{ bots }, { worktrees,activityMissing }] = await Promise.all([
     bounded(query(env, 'bot', 'list'),budget),
     bounded(query(env, 'worktree', 'ps', '--limit', '500'),budget).catch(error=>{
@@ -208,19 +223,29 @@ export async function read({ env, name: where, label, only }, bindings, permissi
       })
     }
   const people = []
-  const queue = [...mine]
+  const queue = [...mine].sort((a,b)=>Number(b.id===priority)-Number(a.id===priority))
+  // Drop removed or newly protected bots before workers can queue behind a slow peer.
+  const present=new Map(mine.map(b=>[env+':'+b.id,restrictedBot(b)]))
+  for(const map of [asked,inflight])for(const [key,entry] of map)
+    if(key.startsWith(env+':')&&present.get(key)!==entry.restricted)map.delete(key)
   const deadline = Date.now()+budget
   await Promise.all(
-    Array.from({ length: 3 }, async () => {
+    Array.from({ length: 6 }, async () => {
       for (let b; (b = queue.shift()); ) {
         const remaining = deadline-Date.now()
         const rows = chats.get(b.id),
           restricted = restrictedBot(b),
           at = rows.find((a) => a.state === 'working'),
           mark = JSON.stringify(rows.map(a=>[a.paneKey,a.state,a.stateStartedAt])),
-          missing = {n:0,askUnknown:true},
-          { n, first, askUnknown, askRevision } = remaining<=0 ? missing :
-            await bounded(pending(env,b,restricted,mark,permissions,force,query),remaining).catch(()=>missing),
+          key = env+':'+b.id
+        const skip=targets && !targets.has(b.id)
+        const result=skip ? asked.get(key) : remaining<=0 || signal.aborted ? null :
+          await bounded(pending(env,b,restricted,mark,permissions,force||!!targets,query,signal),remaining,controller).catch(()=>null)
+        // A failed page never replaces a complete list, nor resurrects an invalidated one.
+        const fallback=asked.get(key)
+        if(fallback && (!result || result.askUnknown || skip && fallback.mark!==mark))fallback.askStale=true
+        const { n, first, askUnknown, askRevision, askStale } = result && !result.askUnknown ? result :
+          fallback ?? {n:0,askUnknown:true},
           idleSince = b.paused || n || askUnknown ? null : idleStart(rows),
           { name, role } = names(b.name)
         people.push({
@@ -239,7 +264,7 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           }),
           idleSince, finished: completedTurn(rows, idleSince),
           asks: n + rows.filter(a => blocked(a,restricted ? null : b.id)).length,
-          askUnknown, ...(askRevision && {askRevision}),
+          askUnknown, ...(askStale && {askStale}), ...(askRevision && {askRevision}),
           recent: false,
           ...activity(at?.toolName, !b.paused && !!at, false),
           host: where,
@@ -250,6 +275,7 @@ export async function read({ env, name: where, label, only }, bindings, permissi
           canOpen: true,
           link: 'orca://bot/' + b.id + (first ? '?botItem=' + first : ''),
         })
+        if(b.id===priority && n)onPriority?.(people.slice())
       }
     }),
   )
@@ -259,21 +285,29 @@ export async function read({ env, name: where, label, only }, bindings, permissi
   return [...people, ...helpers]
 }
 
-export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read,budget=6500){
+export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read,budget){
   const last=sources.map(({name,env})=>cache.get(env)??{name,people:[],at:0,lost:false})
   let running,until=0
-  return async function team(force=false,onFirst,recheck){
-    const due=force || Date.now()>until
+  return async function team(force=false,onFirst,recheck,priority){
+    const selection=recheck instanceof Map
+    const due=force || !selection && Date.now()>until
     if(!running && (due || sources.some(h=>recheck?.has(h.env)))){
       const waitingFor=new Set(sources.filter(h=>due||recheck?.has(h.env)).map(h=>h.name))
       const warm=last.some(h=>h.at), expected=waitingFor.size
       let partialTimer
       function partial(){
         if(!onFirst || !waitingFor.size || waitingFor.size===expected)return
-        const rows=last.map(h=>waitingFor.has(h.name)
-          ? {...h,people:h.people.filter(p=>p.kind==='bot').map(unknown),waiting:[]} : h)
+        // While a healthy peer revalidates, keep its last complete roster instead
+        // of temporarily removing its questions (and the user's drafts).
+        const missing=[]
+        const rows=last.map(h=>{
+          if(!waitingFor.has(h.name))return h
+          if(h.at&&!h.lost)return {...h,people:h.people.map(p=>({...p,askStale:true}))}
+          missing.push(h.name)
+          return {...h,people:h.people.filter(p=>p.kind==='bot').map(unknown),waiting:[]}
+        })
         if(permissions)permissions.splice(0,permissions.length,...rows.flatMap(h=>h.lost?[]:h.waiting??[]))
-        onFirst({...combine(rows),unknownHosts:[...waitingFor],pendingSources:true})
+        onFirst({...combine(rows),unknownHosts:missing,pendingSources:true})
       }
       // Give healthy peers a moment to finish without flickering every poll.
       if(warm&&waitingFor.size>1&&onFirst)partialTimer=setTimeout(()=>{partialTimer=null;partial()},600)
@@ -282,7 +316,16 @@ export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=
         try{
           const bindings=new Map(),waiting=[]
           // The interactive collector has a shorter deadline than a one-shot CLI read.
-          const people=await bounded(load(host,bindings,waiting,sources.length,{force,budget:3000}),budget)
+          const stage=host.env==='local'?3000:7500
+          const onPriority=people=>{
+            if(!onFirst || warm || !waitingFor.has(host.name))return
+            const rows=last.map((h,j)=>j===i?{name:host.name,people,waiting}:h)
+            if(permissions)permissions.splice(0,permissions.length,...rows.flatMap(h=>h.lost?[]:h.waiting??[]))
+            onFirst({...combine(rows),unknownHosts:[...waitingFor].filter(name=>name!==host.name),pendingSources:true})
+          }
+          const people=await bounded(load(host,bindings,permissions?waiting:undefined,sources.length,{
+            force,budget:stage,targets:selection?recheck.get(host.env):undefined,priority,onPriority
+          }),budget??(2*stage+500))
           last[i]={name:host.name,label:host.label,people,bindings,waiting,at:Date.now(),lost:false}
         }
         catch(error){

@@ -29,6 +29,17 @@ function describe(item) {
   }
 }
 
+const signature = item => fingerprint([item.uid, item.owner?.botId, item.assignee?.botId, item.chat?.kind, chatId(item), describe(item)])
+
+// Store only the fields needed to display and verify an ordinary review.
+// Never retain the CLI response, description, attachments, or event history.
+export function reviewItem(item, person) {
+  if (item.status !== 'needs_you' || item.owner?.botId !== person || !Number.isSafeInteger(item.number)) return
+  return {number:item.number,uid:item.uid,chat:chatId(item),signature:signature(item),details:describe(item),
+    since:item.question?.askedAt??item.question?.createdAt??item.question?.at??item.lastActivityAt??item.updatedAt??item.createdAt??0,
+    native:time(item.snoozedUntil)}
+}
+
 function answer(item, {choices, notes}, byNumber=false,en=false) {
   const {title, decisions, eventId} = describe(item)
   if (!decisions.length || !Array.isArray(choices) || !Array.isArray(notes) ||
@@ -148,7 +159,7 @@ function attachment(root,file){
   return {type,path:file.path,name:file.name,bytes:file.bytes}
 }
 
-export function confirmations({cli, storage, people, hosts, permissions, invalidate,
+export function confirmations({cli, storage, people, hosts, permissions, invalidate, itemsFor,
     approvePrivate=async()=>false,
     deliver=createDelivery({cli,storage}),
     changed=()=>{},
@@ -192,7 +203,6 @@ export function confirmations({cli, storage, people, hosts, permissions, invalid
     if(!p.asks||!refs||privateBot(p))return 0
     return refs.filter(r=>defer({id:p.host+':'+r.number,eventId:r.eventId},r.until)).length
   }
-  const signature = item => fingerprint([item.uid, item.owner?.botId, item.assignee?.botId, item.chat?.kind, chatId(item), describe(item)])
   const sensitive=privateReviews({people,hosts,cli,approvePrivate,signature,invalidate,english})
   async function rowsFor(p) {
     // No action tokens or permission handles may leave a protected chat.
@@ -206,40 +216,47 @@ export function confirmations({cli, storage, people, hosts, permissions, invalid
       rows.push(row)
     }
     if (p.kind !== 'bot' || p.asks <= rows.length) return rows
+    const items=itemsFor ? itemsFor(env,p.id) : await fetchItems(env,p.id)
+    if(!items)throw Error('Review unavailable')
+    const cards=await Promise.all(items.map(async item=>{
+      const {number,uid,chat,signature,details,since,native}=item
+      const row = {id:p.host+':'+number,person:p.id,...details,since,native:native>Date.now()?native:0}
+      row.until=defer(row,row.native)
+      row.kind = chat && row.eventId && row.decisions.length && !p.paused ? 'question' : 'chat'
+      if (row.kind==='chat') row.reason=p.paused?'paused':!chat?'address':!row.eventId?'event':'empty'
+      const receipt = 'confirm-' + fingerprint([env, uid, number, row.eventId])
+      track(row,{...base, number, uid, chat, signature, receipt, kind:row.kind})
+      if (row.kind === 'question') {
+        const saved = await storage.get(receipt)
+        if (saved) row.kind = saved === 'accepted' ? 'sent' : 'unknown'
+        const job=jobs.get(receipt)
+        if(job && ['queued','pending','accepted','unknown'].includes(job.state))row.job=summary(job)
+      }
+      return row
+    }))
+    return rows.concat(cards)
+  }
+  // Standalone callers without the desktop collector.
+  async function fetchItems(env,id){
+    const items=[]
     let cursor
     do {
-      const page = await cli(env, 'bot','item','list','--bot',p.id,'--status','needs_you','--limit','100',
+      const page = await cli(env, 'bot','item','list','--bot',id,'--status','needs_you','--limit','100',
         ...(cursor ? ['--cursor',cursor] : []))
-      for (const item of page.items) {
-        if (item.status !== 'needs_you' || item.owner?.botId !== p.id || !Number.isSafeInteger(item.number)) continue
-        const id = p.host + ':' + item.number
-        const row = {id,person:p.id,...describe(item),since:item.question?.askedAt??item.question?.createdAt??item.question?.at??item.lastActivityAt??item.updatedAt??item.createdAt??0}
-        const chat = chatId(item)
-        row.native=time(item.snoozedUntil)>Date.now()?time(item.snoozedUntil):0
-        row.until=defer(row,row.native)
-        row.kind = chat && row.eventId && row.decisions.length && !p.paused ? 'question' : 'chat'
-        if (row.kind==='chat') row.reason=p.paused?'paused':!chat?'address':!row.eventId?'event':'empty'
-        const receipt = 'confirm-' + fingerprint([env, item.uid, item.number, row.eventId])
-        const target = {...base, number:item.number, uid:item.uid, chat, signature:signature(item), receipt, kind:row.kind}
-        track(row,target)
-        if (row.kind === 'question') {
-          const saved = await storage.get(receipt)
-          if (saved) row.kind = saved === 'accepted' ? 'sent' : 'unknown'
-          const job=jobs.get(receipt)
-          if(job && ['queued','pending','accepted','unknown'].includes(job.state))row.job=summary(job)
-        }
-        rows.push(row)
+      for(const item of page.items){
+        const review=reviewItem(item,id)
+        if(review)items.push(review)
       }
-      cursor = page.nextCursor
-    } while (cursor)
-    return rows
+      cursor=page.nextCursor
+    } while(cursor)
+    return items
   }
   async function list() {
     await ready
     prune()
     const pendingChecks=[]
     for(const job of jobs.values())if(job.state==='accepted')pendingChecks.push(actionStatus(job.address))
-    await Promise.allSettled(pendingChecks)
+    void Promise.allSettled(pendingChecks)
     const pending = people().filter(p => p.asks > 0 && !p.offline && !p.unknown)
     const results = await Promise.allSettled(pending.map(rowsFor))
     const rows=results.flatMap(r=>r.value??[])
