@@ -6,9 +6,9 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://onorca.dev/plugins/kkfor30/kk-orca-corner-office">Orca 插件中心</a> · <a href="https://kkfor30.github.io/kk-orca-corner-office/">在线试玩（免安装）</a> · <a href="docs/guide.zh-CN.md">使用指南</a> · <a href="docs/figures.zh-CN.md">形象图鉴</a>
 </p>
 
-**v1.24.0 演示 · 41 秒** — 模拟团队跨层协作、工位对话与手办换装。
+**v1.24.1 演示 · 51 秒** — 跟模拟团队跨层协作、在工位聊天、送漂流瓶、原地审批，再换装、切主题、查房，看极光雪橇、跨年烟花和虎鲸庆功。
 
-https://github.com/user-attachments/assets/b73a5fbe-7829-4650-92d3-bfb550fe055b
+https://github.com/user-attachments/assets/2df33838-04f2-4266-952b-ff5a42d266a3
 
 <a href="assets/store/cover.webp"><img src="assets/store/cover.webp" width="100%" alt="夕阳下，两个楼层分开显示两台电脑的 Bot、工作状态和待确认事项"></a>
 
