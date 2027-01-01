@@ -43,6 +43,8 @@ export function evening(state, date, quiet, storage) {
     state.after = null
   }
   if (first && state.checked !== y) {
+    // A queued replay can be stopped before the first clock tick of the visit.
+    if (!state.replay && state.stoppedOn && state.stoppedOn.toDateString() === date.toDateString()) return {}
     state.checked = y
     const key = storageKey('tide.newyear.seen.1')
     let seen = false

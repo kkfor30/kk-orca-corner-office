@@ -30,7 +30,7 @@ body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--des
 }
 .desk-chat-head{padding-bottom:5px}
 .desk-chat[data-expanded] .desk-chat-head{border-bottom:1px solid var(--edge);padding-bottom:9px}
-.desk-chat-head strong{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}
+.desk-chat-head strong{flex:1;min-width:0;overflow-wrap:anywhere;max-height:3lh;overflow:auto;font-size:15px}
 .desk-chat-avatar:empty{display:none}
 .desk-chat-avatar img{display:block;width:28px;height:28px;border-radius:50%;object-fit:cover}
 .desk-chat-tools{gap:4px;margin-left:auto;flex:none;white-space:nowrap}
@@ -38,12 +38,8 @@ body[data-night=true] .desk-chat{--desk-paper:#252c34;--desk-reply:#323d46;--des
   padding:4px 6px;color:var(--teal);border-radius:7px;font-size:11px;font-weight:650;
 }
 .desk-chat-tools .desk-chat-icon{font-size:17px;line-height:1}
-.desk-chat-original{display:block;min-width:0}
+.desk-chat-original{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0}
 .desk-chat-original:empty{display:none}
-.desk-chat .desk-chat-original .open-why{
-  margin:0;color:var(--text);font-size:11px;line-height:1.4;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
 .desk-chat-original .bottle-chat{font-size:11px;color:var(--teal)}
 .desk-chat-tools button:hover,.desk-chat-action:hover{background:var(--soft)}
 .desk-chat button:focus-visible,.desk-chat textarea:focus-visible,.desk-chat-history:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
@@ -105,11 +101,14 @@ body:is(.on-plinth,:has(main.loading,#confirm[open],#roll[open])) .desk-chat{vis
   body:has(.bottle-dock:not([hidden])) .desk-chat[data-expanded]{bottom:calc(102px + env(safe-area-inset-bottom))}
 }
 @media(max-width:760px){
-  body:has(.bottle-dock:not([hidden])) .desk-chat:not([hidden]){bottom:calc(102px + env(safe-area-inset-bottom))}
+  body:has(.bottle-dock:not([hidden])) .desk-chat:not([hidden]){--desk-bottom:calc(102px + env(safe-area-inset-bottom))}
   .desk-chat:not([hidden]){
-    top:auto;left:9px;right:9px;bottom:calc(71px + env(safe-area-inset-bottom));
+    --desk-bottom:calc(71px + env(safe-area-inset-bottom));
+    top:auto;left:9px;right:9px;bottom:var(--desk-bottom);
     width:auto;padding:9px 10px;border-radius:14px;
   }
+  .desk-chat:not([data-expanded]){max-height:calc(100dvh - var(--desk-bottom) - 6px);overflow-y:auto}
+  .desk-chat:not([data-expanded]) > *{flex-shrink:0}
   .desk-chat[data-expanded]{height:min(52dvh,400px)}
   .desk-chat[data-expanded] textarea{
     max-height:min(calc(4lh + 10px),max(calc(1lh + 10px),calc(52dvh - 148px)));

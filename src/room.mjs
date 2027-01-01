@@ -1031,7 +1031,7 @@ export function office(parent, plan, theme, stages) {
       dance.visible = playing
       if (playing) dance.scale.setScalar(1 + 0.06 * Math.sin(t * 8))
     },
-    dispose() {
+    dispose(retiring) {
       signs.dispose()
       world.removeFromParent()
       world.traverse((o) => {
@@ -1040,7 +1040,9 @@ export function office(parent, plan, theme, stages) {
       })
       for (const m of own) {
         m.map?.dispose()
-        m.dispose()
+        // The room also owns standalone textures. Release those and maps immediately.
+        if (retiring && m.isMaterial) retiring.push(m)
+        else m.dispose()
       }
     },
   }

@@ -11,16 +11,19 @@ if (pending) history.replaceState({ ...history.state, tideView: null }, '')
 
 // A fresh document also clears the module cache, decoded images and event handlers.
 // pagehide closes the existing stage, cancels RAF and explicitly loses its GL context.
-function restart(next) {
+let flushDraft
+export function beforeViewChange(save) { flushDraft = save }
+async function restart(next) {
+  if (flushDraft) await flushDraft()
   history.replaceState({ ...history.state, tideView: next }, '')
   location.reload()
 }
 export function chooseView(next) {
   try { localStorage.setItem(key, next) } catch {}
-  restart(next)
+  return restart(next)
 }
 // Don't overwrite the user's preference on a temporary driver failure.
-export function lostView() { restart('lost') }
+export function lostView() { return restart('lost') }
 
 function detect() {
   if (pending === 'lost') return 'lost'
@@ -52,7 +55,7 @@ if (reason) {
   css.href = new URL('./plain.css', import.meta.url)
   const ready = new Promise(resolve => { css.onload = css.onerror = resolve })
   document.head.append(css)
-  Promise.all([import('./plain.mjs'), ready]).then(([panel]) => panel.start(reason, chooseView))
+  Promise.all([import('./plain.mjs'), ready]).then(([panel]) => panel.start(reason, chooseView, beforeViewChange))
 } else {
   for (const path of ['../assets/vendor/three.mjs', './stage.mjs', './room.mjs']) {
     const link = document.createElement('link')

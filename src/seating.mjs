@@ -92,12 +92,11 @@ export function seating(before,request,refresh,notify,tr=translate){
     summary.textContent=devices.length>1&&!readOnly?tr('座位与电脑','Seats & PCs'):title
     summary.append(tag('span',split?by+' · '+active.length+tr(' 台',' PCs'):mixed))
     body.replaceChildren()
-    const how=tr('怎么坐','Seating')
-    if(active.length>1)line(tag('b',how),group([[mixed,false,{mode:'mix'}],[by,true,{mode:'split'}]],split,how))
+    if(active.length>1)line(group([[mixed,false,{mode:'mix'}],[by,true,{mode:'split'}]],split,title))
     if(!split){
       const shuffle=button(tr('重新打散','Shuffle'),{shuffle:true},'seat-link')
       shuffle.disabled=data.order?.length<2
-      const row=line(tag('span',tr('两层均分，记住座位','Balanced, saved seats')),shuffle)
+      const row=line(shuffle)
       if(data.undo)row.append(button(tr('撤回','Undo'),{undo:true},'seat-link'))
     }
     if(devices.length>1 && (!readOnly||split)){
@@ -108,7 +107,7 @@ export function seating(before,request,refresh,notify,tr=translate){
         label.append(tag('strong',name))
         const old=c.state==='old',offline=c.state==='offline',last=c.enabled&&active.length===1
         const state=c.state==='joining'?tr('正在连接','Connecting'):old?tr('版本太旧','Outdated'):offline?tr('离线','Offline'):c.state==='online'?tr('在线','Online'):tr('未连接','Not connected')
-        const count=c.count==null?' · —':' · '+c.count+tr(' 位',c.count===1?' bot':' bots')
+        const count=c.count==null?'':' · '+c.count+tr(' 位',c.count===1?' bot':' bots')
         if(!readOnly)label.append(tag('small',state+count,'seat-'+c.state))
         const row=line()
         row.classList.add('seat-computer')
@@ -124,11 +123,10 @@ export function seating(before,request,refresh,notify,tr=translate){
     }
     if(!readOnly){
       const text=tag('span'), name=tr('显示提问和交接','Show questions & handoffs')
-      const detail=tr('只看谁找谁、何时，不读内容','Who and when only. No message text.')
+      const detail=tr('仅成员和时间','Participants and time only')
       text.append(tag('b',name),tag('small',detail))
       line(toggle(name+' · '+detail,text,headers,{headers:!headers})).classList.add('seat-privacy')
       if(data.error)body.append(tag('p',tr('没读到电脑列表，请重新打开面板','Reopen to check computers again')))
-      else if(devices.length===1)body.append(tag('p',tr('想放进另一台电脑，先在 Orca 里配对','Pair another PC in Orca to add it here')))
       if(data.offer)offer.replaceChildren(tag('b',tr('显示成员间的提问和交接？','Show questions and handoffs?')),tag('small',detail),
         button(tr('开启','Turn on'),{headers:true},'seat-link'),button(tr('不用','No thanks'),{dismiss:true},'seat-link'))
     }

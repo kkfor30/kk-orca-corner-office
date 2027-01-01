@@ -8,10 +8,10 @@ import { confirmPanel } from './confirm.mjs'
 import { moment } from './calendar.mjs'
 import { spoken } from './language.mjs'
 import { assignModels } from './registry.mjs'
-import { outfit, learn, memory } from './identity.mjs'
-import { arrive, translate } from './roster.mjs'
+import { outfit, learn, restoreCast } from './identity.mjs'
+import { arrive, castStorage, translate } from './roster.mjs'
 import { shorten, house, settle, applySeating, decks, envWarning, called } from './house.mjs'
-import { tally, unknown } from './presence.mjs'
+import { tally, unknown, memberRoutes } from './presence.mjs'
 import { zone, updateDistricts } from './topbar.mjs'
 import { bay, studio } from './plain-bay.mjs'
 import { welcome } from './welcome.mjs'
@@ -63,10 +63,12 @@ export function plainPortraits(models, people, snapshot) {
   return assignModels(models,people.map(p=>({...p,skin:outfit(p,people,models,snapshot.tokens)})))
 }
 
-export function start(reason, chooseView) {
+export function start(reason, chooseView, beforeViewChange) {
   const host = window.cornerDemo, locale = host?.locale || navigator.language
   const request = async (key, data) => host.plugin.request('office.' + key, data)
+  const cast = castStorage(data => request('remember',data))
   const desktop = !!document.documentElement.dataset.desktop
+  const desktopRoster = false
   let snapshot = {}, people = [], residents = [], helpers = [], models = []
   let district = 'all', focusState = '', filter = 'members', selected, language = spoken('auto', locale)
   const tr = (zh,en) => language === 'zh' ? zh : en
@@ -102,6 +104,7 @@ export function start(reason, chooseView) {
   dialog.onclose = () => {
     // The close event is queued. Keyboard users can already have opened the next card.
     if (dialog.open) return
+    bottles.closeEditor(menu)
     selected = null
     dialog.querySelector('.jump-message')?.remove()
     menu.dataset.open = 'false'
@@ -131,14 +134,16 @@ export function start(reason, chooseView) {
     clearTimeout(toast)
     toast = setTimeout(() => { tip.textContent = '' },3200)
   }
-  const jump = navigation({tr,button,notify,request})
+  const routes = memberRoutes(request)
+  const jump = navigation({tr,button,notify,request:routes.request})
   async function chat(id, origin) {
     if (await jump.open('open',{id},origin)) dialog.close()
   }
-  const bottles = bottleBox({tr,el,button,request,jump,person,stage:()=>null,notify,shown:()=>!document.hidden,
-    close:()=>dialog.close(), choose:id=>details(id,true)})
+  const bottles = bottleBox({tr,el,button,request:routes.request,jump,person,stage:()=>null,notify,shown:()=>!document.hidden,
+    close:()=>dialog.close(), choose:(id,reply)=>details(id,true,reply)})
+  beforeViewChange?.(bottles.flushDraft)
   const inbox = confirmPanel({tr,el,svg,portrait,person,totals,syncNote,...jump.confirmation,
-    member:details, scope:id=>here(person(id)), canLocate:false, compose:bottles.compose,
+    member:details, scope:id=>here(person(id)), canLocate:false, compose:bottles.compose, closeEditor:bottles.closeEditor,
     event({type}) {
       if (type === 'received') notify(tr('已模拟送达','Sent to chat'))
     },
@@ -159,7 +164,7 @@ export function start(reason, chooseView) {
     if (p.failed) return ['away',tr('未完成','Unfinished')]
     return ['rest',tr('休息','Resting')]
   }
-  function details(id, compose = false) {
+  function details(id, compose = false, reply) {
     if (visit.active) return
     const p = person(id)
     if (!p) return
@@ -167,29 +172,35 @@ export function start(reason, chooseView) {
     selected = id
     const exit = button('',()=>dialog.close(),'pb-x','close')
     exit.setAttribute('aria-label',tr('关闭','Close'))
-    const name = el('h2',p.display || p.name)
+    const recipient = p.display || p.name
+    const name = el('h2',recipient)
     name.id = 'pb-name'
     const text = el('div'), head = el('div','','pb-who'), actions = el('div','','pb-acts')
-    text.append(name,el('small',computer(house.showSource&&!p.private?p.computer:p.host)+' · '+state(p)[1]))
+    const source = !p.private && (p.computer ?? p.host)
+    const named = source && (recipient.endsWith(' ' + source) || recipient.replace(/ \d+$/, '').endsWith(' ' + source))
+    const device = !named && (!compose || house.computers.length > 1) && computer(house.showSource && source || p.host)
+    const status = !compose || !online(p) || p.paused ? state(p)[1] : ''
+    text.append(name)
+    if (device || status) text.append(el('small',[device,status].filter(Boolean).join(' · ')))
     head.append(portrait(p.model,52),text,exit)
+    bottles.closeEditor(menu)
     menu.dataset.open = 'true'
     menu.replaceChildren(head)
     if (restricted(p)) {
       if (!desktop) menu.append(el('p',tr('到电脑上的 Orca 处理','Use Orca on your computer to respond.')))
       else if(p.asks&&online(p))actions.append(button(tr('待确认','Review')+' · '+p.asks,()=>review(id),'pb-primary','bell'))
     } else if (compose && desktop) {
-      menu.append(bottles.compose(id),bottles.rows())
+      menu.append(reply ? bottles.readReply(reply) : bottles.compose(id, undefined, name),bottles.rows())
     } else {
       if (p.asks && online(p)) actions.append(button(tr('待确认','Review')+' · '+p.asks,()=>review(id),'pb-primary','bell'))
       if (desktop && p.canOpen && (!p.contact||p.contact==='direct')) actions.append(button(tr('派 Worker','Assign'),e=>chat(id,e.currentTarget),'','go'))
       if (desktop && online(p) && p.kind === 'bot' && !p.paused)
         actions.append(button(p.contact==='message'?jump.messageLabel():tr('漂流瓶','Bottle'),()=>details(id,true),'','bottle'))
-      if (!actions.children.length) menu.append(el('p',desktop ? tr('当前无法操作','Currently unavailable') : tr('网页只能看，处理请到电脑上的 Orca','Read only. Open Orca on your computer.')))
+      if (!actions.children.length) menu.append(el('p',desktop ? tr('当前无法操作','Currently unavailable') : tr('网页只读','Read only')))
     }
     if (actions.children.length) menu.append(actions)
-    if(desktop&&p.contact&&p.contact!=='direct')menu.append(el('small',jump.chatHint(),'open-why'))
     if (!dialog.open) dialog.showModal()
-    if (compose) menu.querySelector('textarea')?.focus()
+    if (compose) menu.querySelector(reply ? '.bottle-reply' : 'textarea')?.focus()
     else if (prior != null) ([...actions.children].find(b=>b.textContent===prior) || exit).focus()
   }
 
@@ -230,7 +241,8 @@ export function start(reason, chooseView) {
     if (pending) {
       who.dataset.review=p.id
       const more=button('…',()=>details(p.id),'pb-check')
-      more.setAttribute('aria-label',tr('成员小卡 · ','Member details · ')+p.name)
+      more.dataset.details = p.id
+      more.setAttribute('aria-label',tr('成员小卡 · ','Member details · ')+(p.display || p.name))
       item.append(more)
     }
     return item
@@ -248,9 +260,8 @@ export function start(reason, chooseView) {
     const groups = {members:residents.filter(visible), helpers:helpers.filter(visible)}
     const labels = {members:tr('成员','Members'), helpers:tr('助手','Helpers')}
     tabs.replaceChildren()
-    for (const [key,group] of Object.entries(groups)) {
+    for (const key of Object.keys(groups)) {
       const b = button(labels[key],()=>select(key))
-      b.append(el('span',group.length))
       b.setAttribute('aria-pressed',filter === key)
       b.dataset.filter = key
       tabs.append(b)
@@ -283,9 +294,12 @@ export function start(reason, chooseView) {
       else empty.append(button(tr('重新读取','Refresh'),refresh))
       board.append(empty)
     }
-    for (const key of ['member','review','filter']) {
-      if (active?.[key]) board.parentElement.querySelector('[data-'+key+'="'+CSS.escape(active[key])+'"]')?.focus({preventScroll:true})
-    }
+    if (active?.details) {
+      const id = CSS.escape(active.details)
+      const target = board.querySelector('[data-details="'+id+'"]') || board.querySelector('[data-member="'+id+'"]')
+      target?.focus({preventScroll:true})
+    } else if (active?.member) board.querySelector('[data-member="'+CSS.escape(active.member)+'"]')?.focus({preventScroll:true})
+    else if (active?.filter) tabs.querySelector('[data-filter="'+CSS.escape(active.filter)+'"]')?.focus({preventScroll:true})
   }
 
   async function time() {
@@ -306,7 +320,7 @@ export function start(reason, chooseView) {
     talkTimer = 0
     const now = Date.now()
     const items = snapshot.eventsAvailable && Array.isArray(snapshot.events)
-      ? interactions(snapshot.events, people, now).filter(it => it.ids.some(id => here(person(id))))
+      ? interactions(routes.events(snapshot.events,snapshot.seating?.devices), people, now).filter(it => it.ids.some(id => here(person(id))))
       : []
     if (!items.length) {
       talk.hidden = true
@@ -337,7 +351,6 @@ export function start(reason, chooseView) {
     const night = moment(snapshot.scene).phase === 'night'
     if (!visit.empty && !visit.active) try { localStorage.setItem(storageKey('tide-loading-time'),snapshot.scene?.time || 'auto') } catch {}
     document.body.dataset.night = night
-    document.documentElement.lang = tr('zh-CN', 'en')
     if (house.title) document.title = house.title + (document.documentElement.dataset.view === 'wide' ? tr(' · 全景', ' · Wide') : '')
     const light = button('',time,'pb-light',night?'sun':'moon')
     light.title = tr(night?'切到白天':'切到夜晚',night?'Switch to day':'Switch to night')
@@ -402,13 +415,13 @@ export function start(reason, chooseView) {
       const roster = request('get').catch(()=>null)
       if (!prepared) {
         try {
-          const [setup,catalog,next] = await Promise.all([request('house'),catalogReady,roster])
+          const [setup,catalog] = await Promise.all([request('house'),catalogReady])
           if (!setup || !Array.isArray(setup.computers)) throw Error('Invalid office settings')
           settle(setup)
           $('h1').lastChild.textContent = house.title
           if (catalog) {
             if(setup.personalOutfits)personal=collection(catalog)
-            learn(catalog,next?.memory)
+            learn(catalog)
             models = catalog.models
           }
           prepared = true
@@ -426,6 +439,7 @@ export function start(reason, chooseView) {
         }
       }
       const next = await roster
+      if (models.length) restoreCast(next?.memory)
       if(personal && next?.people?.some(p=>p.skin?.startsWith('custom-')&&!models.some(m=>m.id===p.skin))){
         if(await personal().catch(()=>false))models=(await catalogReady).models
       }
@@ -434,16 +448,17 @@ export function start(reason, chooseView) {
       // Explicitly select roster fields and sanitized event headers only. Tasks, activity, links and question bodies
       // do not belong on the board or in its change detector.
       const cleanEvents = eventsAvailable === true && Array.isArray(events)
-        ? events.filter(e => e && typeof e === 'object').map(({id,from,to,topic,at,kind}) => ({id,from,to,topic,at,kind}))
+        ? events.filter(e => e && typeof e === 'object').map(({id,from,to,topic,at,kind,computer}) => ({id,from,to,topic,at,kind,computer}))
         : []
       const data = {pendingSources:next?.pendingSources,seating:next?.seating,tokens:next?.tokens,scene,lang,lost,unpaired,unknownHosts,partial,unavailable,eventsAvailable:eventsAvailable===true,events:cleanEvents,people:rows.map(p=>{
-        const {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
+        const {id,name,display,host,owner,kind,group,agent,skin,pair,look,legacy,paused,busy,finished,failed,asks,
           computer,askRevision,askUnknown,askStale,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember} = p
-        return {id,name,display,host,owner,kind,group,agent,skin,pair,look,paused,busy,finished,failed,asks,
+        return {id,name,display,host,owner,kind,group,agent,skin,pair,look,legacy,paused,busy,finished,failed,asks,
+          ...(desktopRoster && Number.isInteger(p.sourceAt) && {sourceAt:p.sourceAt}),
           computer,askRevision,askUnknown,askStale,askSince,snoozed,canOpen,contact,offline,unknown,lost,private:restrictedMember}
       })}
       const key = JSON.stringify(data)
-      if (last === key) return
+      if (last === key) return void cast.flush()
       const firstRoster = last === undefined
       last = key
       snapshot = data
@@ -457,6 +472,7 @@ export function start(reason, chooseView) {
     }
   }
   function populate() {
+    document.documentElement.lang = tr('zh-CN', 'en')
     applySeating(snapshot.seating)
     if(district.startsWith('at:')&&!decks.some(d=>'at:'+d.id===district))district='all'
     const watching = people.some(p => p.preview)
@@ -469,9 +485,13 @@ export function start(reason, chooseView) {
       main.scrollTop = 0
     }
     const all = rows.map(p => p.unknown || snapshot.unavailable ? unknown(p) : p)
-    const excluded = new Set(all.filter(privateBot).map(p => p.id))
-    people = all.filter(p => !p.owner || !excluded.has(p.owner)).map(p => ({...p}))
-    if (!visit.active && arrive(people) && !snapshot.pendingSources && models.length) void request('remember',Object.fromEntries(memory)).catch(()=>{})
+    people = routes.roster(all, true)
+    if (!visit.active) {
+      if (models.length) cast.update(people, snapshot)
+      else arrive(people, snapshot)
+    }
+    const excluded = new Set(people.filter(privateBot).map(p => p.id))
+    people = people.filter(p => !p.owner || !excluded.has(p.owner))
     translate(people)
     portraits()
     residents = people.filter(p=>!p.owner || !person(p.owner))

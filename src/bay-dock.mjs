@@ -1,11 +1,11 @@
 import { mountPrint } from './tokens/standees.mjs'
-import { moveLabel } from './signature-styles.mjs'
 import { automaticStyle, savedStyle } from './tokens/preferences.mjs'
 import { tokenLabels, partners, tokenURL } from './tokens/catalog.mjs'
-import { deskLabels, deskGroup, slots, slotNotes, figureCaption, matchesFigure } from './registry.mjs'
+import { deskLabels, deskGroup, slots, figureCaption, matchesFigure } from './registry.mjs'
 import { portraitURL } from './personal.mjs'
 import { house } from './house.mjs'
 import { tr, spokenBy } from './language.mjs'
+import { escapeKey } from './topbar.mjs'
 const icon = (d,w=18) => '<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8">'+d+'</svg>'
 const cube=icon('<path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>',17)
 const talk=icon('<path d="M5 4h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-5 4v-4a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3ZM21 10v7a2 2 0 0 1-2 2h-1v3l-4-3h-3"/><path d="M7 9.5h.1m3 0h.1m3 0h.1" stroke-width="2.4"/>',17)
@@ -27,14 +27,15 @@ export function bayDock(renderer,source,manifest,canvas,redraw,beforeOpen,discus
   dock.innerHTML='<button id="bay-open">'+cube+'<span></span></button><i></i><button id="bay-talk">'+talk+'<span></span></button>'
   const localize=spokenBy(()=>{
     dock.setAttribute('aria-label',tr('Orca 展台和演示','Orca gallery and demo'))
-    dock.querySelector('#bay-open').title=tr('旋转查看手办，预览角色动作','Rotate figures and preview their moves')
     dock.querySelector('#bay-open span').textContent=tr('手办展台','Figures')
-    dock.querySelector('#bay-talk').title=tr('演示递便笺、对话和围桌，不会派活','Preview handoffs, conversations and meetings without assigning work')
-    dock.querySelector('#bay-talk span').textContent=tr('协作演示','Teamwork')
+    dock.querySelector('#bay-talk span').textContent=tr('协作演示','Team demo')
   })
   document.body.append(dock)
   const launch=dock.querySelector('#bay-open')
-  dock.querySelector('#bay-talk').onclick=()=>{beforeOpen();discuss()}
+  dock.querySelector('#bay-talk').onclick=()=>{
+    if(canvas.dataset.conversation)return
+    discuss(beforeOpen)
+  }
   // The idle office needs two launch buttons, not the hidden catalogue,
   // all of its portraits, event controls and a second scene.
   let panel=null,closed=false,models
@@ -88,7 +89,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
   const casts=collection()
   shell.id='plinth'
   shell.hidden=true
-  shell.innerHTML='<div class="plinth-title"><div><small></small><h2></h2></div><div class="actions"><button class="back"> '+icon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></div></div>'+
+  shell.innerHTML='<div class="plinth-title"><h2></h2><div class="actions"><button class="back"> '+icon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></div></div>'+
     '<div class="plinth-motion"></div>'+
     '<div class="plinth-controls"><div class="catalogs" role="group"></div><div class="cuebar"><button class="play">'+pause+'</button><b></b><input type="range" min="0" max="'+Math.round(standDuration*1000)+'" step="10" value="0"><button class="reset">'+spin+'</button></div>'+
     '<div class="cast-scroll"><button class="prev">'+icon('<path d="m15 5-7 7 7 7"/>')+'</button><div class="cast-tabs" role="group"></div><button class="next">'+icon('<path d="m9 5 7 7-7 7"/>')+'</button></div></div>'
@@ -130,7 +131,8 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     b.dataset.event=kind;b.onclick=()=>choose(kind)
     events.append(b)
   }
-  const tabs=find('.cast-tabs')
+  const tabs=find('.cast-tabs'), controls=find('.plinth-controls')
+  const scrollable=()=>controls.scrollHeight>controls.clientHeight
   const labels={...deskLabels,...tokenLabels}
   const groups=Object.fromEntries(Object.keys(labels).map(key=>[key,[]]))
   const figure=key=>manifest.models.find(m=>m.id===(casts[key].solo??manifest.skills[key]?.lead))
@@ -148,7 +150,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
   const helperSlot=()=>Object.hasOwn(tokenLabels,group)
   const switcher=document.createElement('div')
   switcher.className='slot-switch'
-  switcher.innerHTML='<button></button><button></button><span></span>'
+  switcher.innerHTML='<button></button><button></button>'
   find('.catalogs').before(switcher)
   for(const [i,b] of [...switcher.querySelectorAll('button')].entries()){
     bindSlot(b,i,groups,key=>{
@@ -177,8 +179,8 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
   function saveToken(next,success){
     const id=owner.value,prefs=settings.tokens()
     const previous=savedStyle(prefs,id)
-    const save=style=>settings.save({owner:id,style})
-    return commit(()=>save(next),()=>save(previous),success)
+    const save=(style,undo)=>settings.save({owner:id,style,...(undo && {undo})})
+    return commit(()=>save(next),undo=>save(previous,undo),success)
   }
   const camera=document.createElement('div')
   camera.className='camera-tools'
@@ -189,16 +191,16 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
   // can wrap on a narrow screen, especially after a save or language change.
   function frameFigure(){
     if(shell.hidden)return
-    const controls=find('.plinth-controls').getBoundingClientRect()
+    const panel=controls.getBoundingClientRect()
     const top=find('.plinth-title').getBoundingClientRect().bottom
-    const left=controls.width?0:switcher.getBoundingClientRect().right
-    const bottom=(events.hidden?find('.cuebar'):events).getBoundingClientRect().top
+    const left=panel.width?0:switcher.getBoundingClientRect().right
+    const bottom=scrollable()?panel.top:(events.hidden?find('.cuebar'):events).getBoundingClientRect().top
     if(frame&&top===frame.top&&left===frame.left&&bottom===frame.bottom)return
     frame={top,left,bottom}
     redraw()
   }
   const sizing=new ResizeObserver(frameFigure)
-  for(const n of [shell,find('.plinth-controls'),find('.plinth-title'),switcher,events,find('.cuebar')])sizing.observe(n)
+  for(const n of [shell,controls,find('.plinth-title'),switcher,events,find('.cuebar')])sizing.observe(n)
   less.onclick=()=>stand.scale(180)
   more.onclick=()=>stand.scale(-180)
   turn.onclick=()=>stand.spin(90,0)
@@ -217,7 +219,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     owner.hidden=preview
     apply.hidden=preview||group==='auto'
     restore.hidden=preview||!tokens
-    restore.textContent=tr('恢复自动（按引擎）','Auto by engine')
+    restore.textContent=tr('自动按引擎','Auto by engine')
     rotation.hidden=preview||group!=='tokens'||!!owner.value
     rotation.textContent=tr('按 Bot 分配','One per Bot')
     updateApply()
@@ -233,11 +235,11 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     const request=ticket
     bar.inert=true
     try{
-      await write()
+      const receipt=await write()
       if(request!==ticket)return
       notice.textContent=reverse?(success??tr('已应用','Applied')):tr('已撤销','Undone')
       undo.hidden=!reverse
-      undo.onclick=()=>commit(reverse)
+      undo.onclick=reverse ? ()=>commit(()=>reverse(receipt)) : null
     }catch{
       if(request===ticket)notice.textContent=tr('保存失败','Save failed')
     }finally{bar.inert=false}
@@ -248,9 +250,14 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     const person=settings.bots().find(p=>p.id===id)
     if(!person)return targets()
     const skin=figure(current).id
-    const save=async(value,pair)=>{if(!await settings.choose(id,value,pair))throw Error('Outfit')}
+    if(skin===person.skin)return
+    const save=async(value,pair,undo)=>{
+      const result=await settings.choose(id,value,pair,undo)
+      if(!result)throw Error('Outfit')
+      return result===true?undefined:result
+    }
     const prior=manifest.models.some(m=>m.id===person.skin||m.aliases?.includes(person.skin))?person.skin:''
-    return commit(()=>save(skin),()=>save(prior,person.pair??''))
+    return commit(()=>save(skin),undo=>save(prior,person.pair??'',undo))
   }
   function labelFigure(node,model,name){
     const {title,engine,full}=figureCaption(model,name)
@@ -281,10 +288,17 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     find('.prev').disabled=find('.next').disabled=!order.length
     updateApply()
   }
+  // Keep the selected option in its strip without scrolling the search field out of view.
+  function reveal(option){
+    if(!option)return
+    const top=controls.scrollTop
+    option.scrollIntoView({inline:'nearest',block:'nearest'})
+    controls.scrollTop=top
+  }
   search.oninput=()=>{
     filter()
     if(order.length&&!order.includes(current))void show(order[0],group)
-    else tabs.querySelector('[aria-pressed=true]:not([hidden])')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    else reveal(tabs.querySelector('[aria-pressed=true]:not([hidden])'))
   }
   for(const key of Object.keys(groups)){
     const b=document.createElement('button')
@@ -299,7 +313,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
   find('.prev').onclick=()=>chooseOffset(-1)
   find('.next').onclick=()=>chooseOffset(1)
   tabs.addEventListener('wheel',e=>{
-    if(tabs.scrollHeight>tabs.clientHeight||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return
+    if(scrollable()||tabs.scrollHeight>tabs.clientHeight||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return
     e.preventDefault()
     tabs.scrollLeft+=e.deltaY
   },{passive:false})
@@ -317,6 +331,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
       notice.textContent=launch.title=tr('模型加载失败，请再试一次','Could not load this figure. Try again.')
       return false
     }
+    launch.removeAttribute('title')
     if(casts[key].portrait)mountPrint(stand.state.main,casts[key].portrait,redraw)
     current=key
     if(!category)search.value=''
@@ -335,16 +350,19 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     const c=casts[key]
     shell.hidden=false
     document.body.classList.add('on-plinth')
-    find('.catalogs [aria-pressed=true]').scrollIntoView({inline:'nearest',block:'nearest'})
+    reveal(find('.catalogs [aria-pressed=true]'))
     canvas.dataset.stand=key
     delete canvas.dataset.phase
     shell.style.setProperty('--hue',c.ink)
     caption()
     frameFigure()
     const tab=find('[data-cast="'+key+'"]')
-    if(tabs.scrollHeight>tabs.clientHeight)tab.scrollIntoView({block:'nearest'})
+    if(tabs.scrollHeight>tabs.clientHeight)reveal(tab)
     else tabs.scrollLeft=tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)*.5
-    if(!shell.contains(document.activeElement))find('.back').focus({preventScroll:true})
+    if(!shell.contains(document.activeElement)){
+      controls.scrollTop=0
+      find('.back').focus({preventScroll:true})
+    }
     redraw()
     return true
   }
@@ -373,11 +391,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     const title=find('h2')
     for(const [i,b] of [...switcher.querySelectorAll('button')].entries())
       b.setAttribute('aria-pressed',String(!!i===helperSlot()))
-    switcher.lastChild.textContent=tr(...slotNotes[Number(helperSlot())])
     labelFigure(title,helperSlot()&&group!=='pets'?{}:figure(current),c.actor)
-    if(!events.hidden)title.append(' · '+tr(...moveLabel(figure(current),manifest.skills[current])))
-    const heading=tr(...labels[group])
-    find('small').textContent='Orca　/　'+heading+'　'+String(groups[group].indexOf(current)+1).padStart(2,'0')+' / '+groups[group].length
   }
   const release=spokenBy(()=>{
     for(const [key,row] of Object.entries(collection())){
@@ -386,7 +400,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     }
     const label=(el,cn,en)=>el.setAttribute('aria-label',tr(cn,en))
     label(shell,'手办展台 · 动作演示','Figures and moves')
-    label(find('.plinth-motion'),'拖动旋转手办，滚轮缩放','Drag to rotate. Scroll to zoom.')
+    label(find('.plinth-motion'),'手办预览','Figure preview')
     label(find('.catalogs'),'手办分类','Collections')
     label(find('.prev'),'上一个形象','Previous figure')
     label(find('.next'),'下一个形象','Next figure')
@@ -396,15 +410,11 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
     label(find('.reset'),'恢复初始视角','Reset view')
     find('.reset').title=find('.reset').getAttribute('aria-label')
     find('.back').firstChild.textContent=tr('回'+house.place,'Back to office')+' '
-    for(const b of find('.catalogs').children){
-      const k=b.dataset.kind,n=groups[k].length
-      b.textContent=tr(...labels[k])+(n&&k!=='auto'?' '+n:'')
-    }
+    for(const b of find('.catalogs').children)b.textContent=tr(...labels[b.dataset.kind])
     for(const [i,b] of [...switcher.querySelectorAll('button')].entries())b.textContent=tr(...slots[i])
     for(const b of events.children)b.textContent=tr(...moves[b.dataset.event])
     find('[data-event=dispatch]').title=tr('派发子 Worker','Dispatch a worker')
     find('[data-event=ask]').title=tr('等待确认','Awaiting approval')
-    find('[data-kind=custom]').title=tr('在换装中导入自己的形象','Import a figure in Outfit')
     search.placeholder=tr('搜索形象','Search')
     label(search,'搜索角色或岗位','Search figures')
     label(owner,'应用给','Apply to')
@@ -431,7 +441,7 @@ function mount({lineup,plinth,standActions,standDuration,standAction},launch,ren
       e.preventDefault()
       void chooseOffset(e.key==='ArrowRight'?1:-1)
     }
-    if(e.key==='Escape'){e.preventDefault();hide()}
+    if(escapeKey(e)&&!document.querySelector('dialog[open]')){e.preventDefault();hide()}
     if(e.code==='Space'&&e.target===document.body){e.preventDefault();stand.pause()}
   }
   window.addEventListener('keydown',keydown)

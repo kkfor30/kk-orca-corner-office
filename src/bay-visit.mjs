@@ -1,6 +1,7 @@
 import {portraitURL} from './personal.mjs'
 import { bare, called, house } from './house.mjs'
 import { tr } from './language.mjs'
+import { stageEscape, restoreFocus } from './topbar.mjs'
 // A house has its own focus and state. Only the second action follows the person.
 import { duty, places } from './whereabouts.mjs'
 import { outlineHouse } from './bay-sight.mjs'
@@ -64,6 +65,7 @@ export function visitors(surface, canvas, crew, project, openView, find, redraw,
   const reply = element('div', 'window-reply')
   reply.setAttribute('role', 'status')
   const keys = element('div', 'home-keys')
+  const homeKeys = new WeakMap()
   tip.hidden = card.hidden = reply.hidden = true
   root.append(outline, tip, card, reply, keys)
   surface.append(root)
@@ -146,6 +148,7 @@ export function visitors(surface, canvas, crew, project, openView, find, redraw,
       light(null)
       return
     }
+    const homeKey = homeKeys.get(active)
     active = null
     cancelReply()
     card.hidden = true
@@ -154,7 +157,7 @@ export function visitors(surface, canvas, crew, project, openView, find, redraw,
     restore = null
     if (back) undo?.()
     else rest = undo
-    if (refocus && opener?.isConnected) opener.focus({ preventScroll: true })
+    if (refocus && opener) restoreFocus(opener, homeKey)
     opener = null
     return rest
   }
@@ -198,6 +201,7 @@ export function visitors(surface, canvas, crew, project, openView, find, redraw,
       b.onfocus = () => point(home)
       b.onblur = () => point(null)
       b.onclick = () => visit(home, b)
+      homeKeys.set(home, b)
       keys.append(b)
     }
   }
@@ -248,7 +252,7 @@ export function visitors(surface, canvas, crew, project, openView, find, redraw,
   addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape' && active) {
+      if (active && stageEscape(e)) {
         e.preventDefault()
         e.stopImmediatePropagation()
         dismiss(true, true)

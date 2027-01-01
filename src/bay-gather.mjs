@@ -1,12 +1,15 @@
 import { SPACE, exitOf } from './plan.mjs'
 import { shorten, house } from './house.mjs'
 import { tr } from './language.mjs'
+import { sceneEscape } from './topbar.mjs'
 import * as T from '../assets/vendor/three.mjs'
 import {
   TALK_WINDOWS,
   WINDOWS,
+  buildEligibleRoster,
   describeInteraction,
   dialogue,
+  eligibleMember,
   shortPersonName,
 } from './bay-dialogue.mjs'
 import { smooth, clamp } from './bay-motion.mjs'
@@ -357,7 +360,7 @@ export function huddleSlots({plan, navigation}, members, holders) {
   }
 }
 
-export function gathering(scene, canvas, drive, layers = null, request = () => {}) {
+export function gathering(scene, canvas, drive, layers = null, request = () => {}, notify = () => {}) {
   const board = document.createElement('section')
   board.id = 'bay-board'
   board.hidden = true
@@ -367,6 +370,8 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
   const stamp = board.querySelector('span')
   const status = board.querySelector('strong')
   const forward = board.querySelector('.forward')
+  const dismiss = board.querySelector('.dismiss')
+  status.setAttribute('role', 'status')
 
   const liveDot = document.createElement('div')
   liveDot.id = 'bay-live'
@@ -460,8 +465,8 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
   let view = null
   let lastLiveText = ''
 
-  const online = (a) =>
-    a && !a.dead && !a.leaving && a.mesh && !a.p.paused && !a.p.offline && !a.p.unknown && !a.transfer
+  const present = a => a && !a.dead && !a.leaving && a.mesh && !a.transfer
+  const online = a => present(a) && !a.p.paused && !a.p.offline && !a.p.unknown
   const langOf = () => (document.documentElement.lang?.startsWith('en') ? 'en' : 'zh')
 
   function nameOf(id) {
@@ -624,18 +629,38 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     if (kind === 'note') demoLetter ??= createEnvelope(scene, layers, 'handoff')
   }
 
-  function goto(step, now) {
-    if (!example) return
+  // A conversation recalls an idle resident from town. Departing actors cannot return.
+  const onStage = a => present(a) && a.base && a.at && !a.demonstrating
+  const castChanged = () => example.members.some(a =>
+    !roster.includes(a) || !onStage(a) || a.p.kind !== 'bot' || !eligibleMember(a.p))
+
+  function cancelDemo() {
+    stop(true)
+    notify(tr('成员状态已变化，协作演示已结束。请重试。', 'The team changed. Demo stopped. Try again.'))
+    return false
+  }
+
+  function atTable(session) {
+    // Returning from town can put a guest back at their desk after the first send.
+    session.members.forEach((a, i) => {
+      const seat = session.assignment[i]
+      if ((a.next ?? a.to ?? a.at) !== seat) director.send(a, seat, view.still)
+    })
+    return session.members.every((a, i) => a.at === session.assignment[i] && a.phase === 'settled' && !a.next)
+  }
+
+  function goto(step, now, opening) {
+    if (castChanged()) return cancelDemo()
     const members = example.members
     example.step = step
     example.since = now
     if (step !== 'table') {
-      const cue = rehearsal(
+      const cue = opening ?? rehearsal(
         members.map((a) => a.p),
         step,
         Date.now(),
       )
-      if (cue.kind !== (step === 'walk' ? 'table' : step)) return stop(true)
+      if (cue.kind !== (step === 'walk' ? 'table' : step)) return cancelDemo()
       takeDemo(
         cue.kind,
         members.filter((a) => cue.ids.includes(a.p.id)),
@@ -652,7 +677,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       caption(3, tr('走向海图桌','On the way to the table'), tr('跳到围桌','Skip the walk'))
       drive('overview', members)
     } else if (step === 'table') {
-      if (!demoSession?.physical) return stop()
+      if (!demoSession?.physical) return cancelDemo()
       demoSession.members.forEach((a, i) => {
         if (a.at !== demoSession.assignment[i] || a.phase !== 'settled' || a.next) {
           director.settle(a, demoSession.assignment[i])
@@ -665,28 +690,45 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       drive('table', members)
     }
     canvas.dataset.conversation = step
+    return true
   }
 
-  function start(now, list, layout, d) {
-    if (example) stop(true)
-    clearAllLive(true)
-    view = layout
-    director = d
-    roster = list
-    lastT = now
-    const pool = list.filter((a) => online(a) && a.p.kind === 'bot')
+  function enough(count) {
+    if (count >= 3) return true
+    notify(tr(`协作演示需要三位可参与的 Bot（${count}/3），请稍后重试。`,
+      `Teamwork needs three available bots (${count}/3). Try again later.`))
+    return false
+  }
+
+  function start(now, list, layout, d, beforeStart) {
+    if (example) return true
+    const available = buildEligibleRoster(list.map(a => a.p))
+    // Consume each ID once, including when two entries share a fixed role.
+    const pool = list.filter(a => onStage(a) && a.p.kind === 'bot' && available.delete(a.p.id))
     const actors = []
     for (const key of house.fixedRoles ? ['coil', 'atlas', 'frame'] : []) {
       const a = pool.find((x) => x.p.roleKey === key)
       if (a) actors.push(a)
     }
     for (const a of pool) if (actors.length < 3 && !actors.includes(a)) actors.push(a)
-    if (actors.length < 3) return false
-    example = { members: actors.slice(0, 3) }
+    if (!enough(actors.length)) return false
+    // Don't disturb a live discussion or its camera until the first cue is valid.
+    const opening = rehearsal(actors.map(a => a.p), 'note', Date.now())
+    if (opening.kind !== 'note') {
+      notify(tr('协作演示未能启动，请重试。', 'Teamwork could not start. Try again.'))
+      return false
+    }
+    beforeStart?.()
+    clearAllLive(true)
+    view = layout
+    director = d
+    roster = list
+    lastT = now
+    example = { members: actors }
     drive('save')
+    dismiss.setAttribute('aria-label', tr('结束协作演示', 'End demo'))
     board.hidden = false
-    goto('note', now)
-    return true
+    return goto('note', now, opening)
   }
 
   function next() {
@@ -694,10 +736,12 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     goto({ note: 'pair', pair: 'walk', walk: 'table', table: 'note' }[example.step], lastT)
   }
   forward.onclick = next
-  board.querySelector('.dismiss').onclick = () => stop(true)
+  dismiss.onclick = () => stop(true)
   const escape = (e) => {
-    if (e.key === 'Escape' && example) stop(true)
-    else if (e.key === 'Escape' && tracks.size && !document.querySelector('dialog[open]')) dismissLive()
+    if ((!example && !tracks.size) || !sceneEscape(e)) return
+    e.preventDefault?.()
+    if (example) stop(true)
+    else dismissLive()
   }
   window.addEventListener('keydown', escape)
 
@@ -799,7 +843,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       if (item.kind === 'table' || item.kind === 'pair') {
         const minimum = item.kind === 'table' && !item.room ? 3 : 2
         if (visibleActors.length < minimum ||
-            visibleActors.some(a => a.p.asks || a.p.askUnknown || claimed.has(a.p.id))) continue
+            visibleActors.some(a => !eligibleMember(a.p) || claimed.has(a.p.id))) continue
         for (const a of visibleActors) claimed.add(a.p.id)
       }
       desired.set(item.id, item)
@@ -862,7 +906,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     // 3. Initialize tables first (highest priority on the meeting table).
     for (const track of tracks.values()) {
       if (track.stage !== 'table_init') continue
-      const members = track.item.ids.slice(0, 6).map((id) => byId.get(id)).filter(online)
+      const members = track.item.ids.map((id) => byId.get(id)).filter(online).slice(0, 6)
       if (members.length < (track.item.room ? 2 : 3)) continue
       if (members.some((a) => locks.has(a.p.id))) continue
       track.stage = 'table'
@@ -1131,7 +1175,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
           tracks.delete(id)
         }
       } else if (track.stage === 'table') {
-        const members = track.item.ids.slice(0, 6).map((mid) => byId.get(mid)).filter(online)
+        const members = track.item.ids.map((mid) => byId.get(mid)).filter(online).slice(0, 6)
         if (members.length < (track.item.room ? 2 : 3)) {
           teardownTrack(track, now, view.still)
           tracks.delete(id)
@@ -1143,16 +1187,7 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
         ) {
           seatTable(track, members, now)
         }
-        if (track.physical) {
-          track.members.forEach((a, i) => {
-            if ((a.next ?? a.to ?? a.at) !== track.assignment[i]) {
-              director.send(a, track.assignment[i], view.still)
-            }
-          })
-          track.opened = track.members.every(
-            (a, i) => a.at === track.assignment[i] && a.phase === 'settled' && !a.next,
-          )
-        }
+        if (track.physical) track.opened = atTable(track)
         settleDiscussion(track, track.opened || !track.physical, now)
         const cur = track.members.findIndex((a) => a.p.id === track.item.speaker)
         track.members.forEach((a, i) => {
@@ -1261,14 +1296,13 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     roster = list
     if (example) {
       hideOverlays()
-      if (example.members.some((a) => !online(a) || !list.includes(a))) return stop(true)
+      if (castChanged()) return cancelDemo()
       const elapsed = now - example.since
       if (example.step === 'note' && elapsed > 3.01) goto('pair', now)
       else if (example.step === 'pair' && elapsed > 4.57) goto('walk', now)
       else if (
         example.step === 'walk' &&
-        (demoSession.members.every((a, i) => a.at === demoSession.assignment[i] && a.phase === 'settled') ||
-          elapsed > 18)
+        (!demoSession.physical || atTable(demoSession) || elapsed > 18)
       ) {
         goto('table', now)
       } else if (example.step === 'table' && elapsed > 7.08) return stop(false)
@@ -1502,8 +1536,16 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
     return false
   }
 
+  function reset() {
+    if (example) stop(true)
+    else clearAllLive(true)
+  }
+
   return {
     start,
+    canStart(people) {
+      return enough([...buildEligibleRoster(people).values()].filter(p => p.kind === 'bot').length)
+    },
     stop,
     update,
     props,
@@ -1588,13 +1630,10 @@ export function gathering(scene, canvas, drive, layers = null, request = () => {
       stillTimer = 0
       for (const tr of tracks.values()) settleTrack(tr, lastT)
     },
-    reset() {
-      if (example) stop(true)
-      else clearAllLive(true)
-    },
+    reset,
     close() {
       window.removeEventListener('keydown', escape)
-      clearTimeout(stillTimer)
+      reset()
       demoLetter?.dispose()
       for (const slot of envelopePool) slot.fx.dispose()
       envelopePool.length = 0

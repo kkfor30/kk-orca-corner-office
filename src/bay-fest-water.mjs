@@ -99,7 +99,9 @@ export function paintChannel({ w, h, room, theme }) {
     const row = Math.floor((margin - 0.22) * h * density)
     const band = ctx.getImageData(0, row, sheet.width, Math.ceil(0.64 * h * density))
     const pixels = band.data
+    const stride = band.width * 4
     for (const [j, [red, green, blue]] of [[118,104,181],[88,200,237],[114,219,191]].entries()) {
+      const brightest = Math.max(red, green, blue)
       for (let i = 0; i < w * 2 * (1 + 2 * margin); i++) {
         const t = i / (2 * w) - margin
         const crest =
@@ -121,17 +123,26 @@ export function paintChannel({ w, h, room, theme }) {
           (daylight ? 0.31 : theme.dark ? 0.58 : 0.41)
         const top = (margin*h + y - r)*density - row
         const height = (r + 0.102*h)*density
+        const invHeight = 1 / height
         const left = i*0.5*density, right = left + 0.55*density
         for (let x = Math.floor(left); x < Math.min(right, band.width); x++) {
           const gain = opacity * (Math.min(right,x+1) - Math.max(left,x)) / 255
-          for (let v = Math.ceil(top-0.5); v+0.5 < top+height; v++) {
-            const u = (v+0.5-top)/height
-            const alpha = u < 0.48 ? 53*u/0.48 : u < 0.69 ? 53+115*(u-0.48)/0.21 : 168*(1-u)/0.31
-            const k = alpha*gain
-            const at = (v*band.width + x)*4
-            pixels[at] += red*k
-            pixels[at+1] += green*k
-            pixels[at+2] += blue*k
+          // Each addition rounds back to a byte. Invert the ramps to skip only
+          // tails below half a unit even in the brightest channel, keeping ties.
+          const threshold = 0.49 / (brightest * gain)
+          if (threshold > 168) continue
+          const start = threshold < 53 ? threshold * (0.48 / 53) : 0.48 + (threshold - 53) * (0.21 / 115)
+          const end = 1 - threshold * (0.31 / 168)
+          let v = Math.ceil(top + height * start - 0.5)
+          const stop = Math.ceil(top + height * end - 0.5) * stride + x * 4
+          for (let at = v * stride + x * 4; at < stop; at += stride, v++) {
+            const u = (v + 0.5 - top) * invHeight
+            const alpha = u < 0.48 ? u * (53 / 0.48)
+              : u < 0.69 ? 53 + (u - 0.48) * (115 / 0.21) : (1 - u) * (168 / 0.31)
+            const k = alpha * gain
+            pixels[at] += red * k
+            pixels[at + 1] += green * k
+            pixels[at + 2] += blue * k
           }
         }
       }

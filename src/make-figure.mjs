@@ -35,10 +35,9 @@ export function makeFigure({bot,source,el,notify}){
   }
   summary.append(examples)
   const form=el('form')
-  function field(name,hint){
+  function field(name){
     const label=el('label',name),input=el('input')
     input.type='text'
-    input.placeholder=hint
     input.maxLength=160
     input.required=true
     input.autocomplete='off'
@@ -46,8 +45,8 @@ export function makeFigure({bot,source,el,notify}){
     form.append(label)
     return input
   }
-  const look=field(tr('像什么','Appearance'),tr('比如，背着小邮筒的蜗牛','A snail carrying a mailbox'))
-  const mood=field(tr('什么脾气','Personality'),tr('慢悠悠，答应的事一定做到','Easygoing and reliable'))
+  const look=field(tr('外观','Appearance'))
+  const mood=field(tr('性格','Personality'))
   const copy=el('button',tr('复制给我的 AI','Copy for my AI'))
   copy.type='submit'
   copy.setAttribute('aria-live','polite')
@@ -62,7 +61,7 @@ export function makeFigure({bot,source,el,notify}){
     }
     const text=instructions(source,bot,look.value.trim(),mood.value.trim(),tr(false,true))
     const success=()=>{
-      copy.textContent=tr('已复制，粘贴给你的 AI 就好','Copied. Paste into your AI chat.')
+      copy.textContent=tr('已复制','Copied')
       setTimeout(()=>{copy.textContent=tr('复制给我的 AI','Copy for my AI')},2600)
     }
     try{

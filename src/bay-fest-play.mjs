@@ -12,9 +12,10 @@ const nights = {
   halloween: { holiday: (d) => d.getMonth() === 9 && d.getDate() === 31, enter: 5.2, exit: 3.8 },
 }
 const length = 30
+const localDay = date => date.getFullYear() * 10000 + 100 * (date.getMonth() + 1) + date.getDate()
 function firstOpen(state, fest, date) {
   const year = date.getFullYear(),
-    day = year * 10000 + 100 * (date.getMonth() + 1) + date.getDate()
+    day = localDay(date)
   const seen = (state.festivalDays ??= {})
   if (seen[fest] === day) return false
   seen[fest] = day
@@ -31,13 +32,14 @@ export const overview = (stage) => frame(stage, false)
 export async function program(festival) {
   const designer = await designers[festival]()
   return { overview, backdrop: festival === 'christmas' ? paintChannel : null,
-    performance: (...args) => play(designer, ...args) }
+    performance: (stage, ...args) => play(designer, dress(stage, designer), stage, ...args) }
 }
-function play(designer, stage, state, atDoor, redraw) {
+export function play(designer, harbor, stage, state, atDoor, redraw) {
   const { room, plan } = stage
   const fest = stage.theme.festival
   const { enter, exit } = nights[fest]
-  const harbor = dress(stage, designer)
+  // Keep an explicit stop local to this visit and date, outside the seen history.
+  const stoppedToday = now => state.stoppedOn && localDay(state.stoppedOn) === localDay(now)
   const crowd = audience(plan, atDoor, fest)
   let cue = {},
     show,
@@ -96,7 +98,7 @@ function play(designer, stage, state, atDoor, redraw) {
   }
   function restore(view, goal) {
     if (saved) {
-      Object.assign(view, saved)
+      if (view) Object.assign(view, saved)
       Object.assign(goal, saved)
     }
     stopCamera()
@@ -107,11 +109,7 @@ function play(designer, stage, state, atDoor, redraw) {
     },
     get presenting() { return !!request || !!show },
     cancel(view, goal, quiet) {
-      if (saved) {
-        Object.assign(goal, saved)
-        if (quiet) Object.assign(view, saved)
-      }
-      stopCamera()
+      restore(quiet ? view : null, goal)
       request = source = null
       release()
       still = false
@@ -147,22 +145,32 @@ function play(designer, stage, state, atDoor, redraw) {
     },
     holdStroll: (a) => a.p.waitingHelpers || !!show,
     carried: crowd.carried,
-    clockDue: () => false,
+    // The decorations can stay the same overnight. Let the existing minute
+    // heartbeat wake a parked room once, without consuming the show here.
+    clockDue() {
+      const now = new Date()
+      return !stoppedToday(now) && nights[fest].holiday(now) && state.festivalDays?.[fest] !== localDay(now)
+    },
     dismiss(director) {
       discard()
       request = null
       source = null
-      stopCamera()
+      // A replacement room keeps the camera. Give its goal back unless a
+      // gesture already took control and cleared the saved view.
+      restore(null, stage.goal)
       release()
       crowd.dismiss(director)
     },
-    before(t, quiet, view, goal, fit, w, h, blocked, perkActive) {
+    before(t, quiet, view, goal, fit, w, h, blocked, perkActive, changingTime) {
       const now = new Date()
-      const first = !perkActive && firstOpen(state, fest, now)
-      const replay = state.replay
-      state.replay = false
+      // Keep animating the old harbor, but let the incoming room start
+      // the next show and mark the holiday as seen.
+      const replay = !changingTime && state.replay
+      const stoppedHere = stoppedToday(now)
+      const first = !changingTime && !perkActive && !stoppedHere && firstOpen(state, fest, now)
+      if (replay) state.replay = false
       if (replay || !quiet) state.silenced = false
-      const pause = quiet && !quietLast && !state.silenced
+      const pause = quiet && !quietLast && !state.silenced && !stoppedHere
       quietLast = quiet
       if (!quiet && still) {
         restore(view, goal)

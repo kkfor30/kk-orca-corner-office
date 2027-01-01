@@ -41,7 +41,81 @@ export function protectedMember(p, roster, privateBot) {
   return !owner || owner.unknown || owner.offline || privateBot(owner)
 }
 
-export const memberKey = ({computer,id}) => JSON.stringify([computer,id])
+export const memberKey = ({computer,host,id}) => JSON.stringify([computer??host,id])
+// A second computer may arrive after a member already has an open editor.
+// Use the same address from the first frame. The fixed single-PC preview
+// keeps its original keys (including its local wardrobe and seating).
+export function memberRoutes(call) {
+  const routes = new Map(), first = new Map()
+  let single = false
+  function key(id, computer) {
+    if (!id || single) return id
+    if (!computer) return first.get(id) || id
+    return memberKey({ id, computer })
+  }
+  function roster(people, fixedSingle = false) {
+    single = fixedSingle
+    routes.clear()
+    return people.map(p => {
+      const computer = p.computer ?? p.host
+      const id = key(p.id, computer)
+      if (!first.has(p.id)) first.set(p.id, id)
+      else if (first.get(p.id) !== id) first.set(p.id, null)
+      routes.set(id, { id:p.id, computer })
+      return { ...p, id, sourceId:p.id, owner:key(p.owner, computer) }
+    })
+  }
+  // Headers from the local message reader belong to that device, even
+  // when another computer is the only one still showing a namesake.
+  function events(rows, devices) {
+    const local = devices?.find(d => d.local && d.enabled)?.name
+    return rows.filter(Boolean).map(e => {
+      const computer = local ?? e.computer
+      return { ...e, from:key(e.from, computer), to:key(e.to, computer) }
+    })
+  }
+  function resolve(id, computer) {
+    const route = routes.get(id) ?? routes.get(first.get(id))
+    if (!route || computer !== undefined && computer !== route.computer) throw Error('Recipient changed')
+    return route
+  }
+  async function request(name, input) {
+    if (name === 'open') input = { ...resolve(input.id, input.computer) }
+    if (['bottleContext','bottleSend','bottleOpen','assign'].includes(name)) {
+      const field = name === 'assign' ? 'computer' : 'host'
+      const route = resolve(input.id, input[field])
+      input = { ...input, id: route.id, [field]: route.computer }
+    }
+    if (input?.person && (name === 'questions' || name === 'privateAccess')) {
+      const source = resolve(input.person, input.computer)
+      input = { ...input, person:source.id, computer:source.computer }
+    }
+    if (name === 'schedule' && input.action === 'transfer' && input.to !== 'owner') {
+      const recipient = routes.get(input.to) ?? routes.get(first.get(input.to))
+      // Item IDs consist of the source name and the final colon + number.
+      if (!recipient || recipient.id === 'owner' || input.id.slice(0,input.id.lastIndexOf(':')) !== recipient.computer)
+        return { state:'invalid' }
+      input = { ...input, to:recipient.id }
+    }
+    const result = await call(name, input)
+    if (name === 'roll') return result.map(row => ({ ...row, id: key(row.id, row.computer) }))
+    if (name === 'bottles' && result) {
+      const map = rows => rows.map(row => ({ ...row, id: key(row.id, row.host) }))
+      if (Array.isArray(result)) return map(result)
+      if (result.rows) return { ...result, rows: map(result.rows) }
+    }
+    if (name === 'questions' || name === 'privateAccess' && result?.rows) {
+      const map = rows => rows?.map(row => ({ ...row, person:key(row.person, row.computer ?? (name === 'privateAccess' ? input.computer : undefined)) }))
+      const bots = result.bots?.map(p => ({ ...p, id:key(p.id, p.host) }))
+      const failed = result.failed?.flatMap(p => typeof p === 'string'
+        ? [...routes].filter(([,r]) => r.id === p).map(([id]) => id)
+        : [key(p.id, p.computer)])
+      return { ...result, rows:map(result.rows), recent:map(result.recent), bots, failed }
+    }
+    return result
+  }
+  return { roster, request, events }
+}
 export function combine(rows){
   // Namesakes get their computer added. Two on one computer are counted, in an order that stays.
   const same=new Map()
@@ -55,14 +129,17 @@ export function combine(rows){
     const at=same.get(p.name),here=at.get(h)
     if(at.size<2&&here.length<2)continue
     const n=here.length>1?' '+([...here].sort().indexOf(p.id)+1):''
-    residents.set(memberKey({computer:h.name,id:p.id}),p.name+(at.size>1?' '+h.name:'')+n)
+    residents.set(memberKey({computer:h.name,id:p.id}),{
+      name:p.name+(at.size>1?' '+h.name:'')+n,
+      ...(at.size>1 && {sourceAt:p.name.length}),
+    })
     tails.set(memberKey({computer:h.name,id:p.id}),(at.size>1?' '+(h.label||h.name):'')+n)
   }
   return {
     people:rows.flatMap(h=>h.people.map(p=>{
       const key=memberKey({computer:h.name,id:p.kind==='agent'?p.owner:p.id})
       p={...p,computer:h.name}
-      if(p.kind==='bot'&&residents.has(key))return {...p,name:residents.get(key)}
+      if(p.kind==='bot'&&residents.has(key))return {...p,...residents.get(key)}
       if(p.kind==='agent'&&tails.has(key)&&p.name.endsWith('派的活'))
         return {...p,name:p.name.replace(/派的活$/,'')+tails.get(key)+' 派的活'}
       return p

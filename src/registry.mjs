@@ -62,10 +62,6 @@ export const deskLabels = {
 export const slots = [
   ['主 Bot 形象', 'Main Bot'], ['子 Worker 形象', 'Worker'],
 ]
-export const slotNotes = [
-  ['设置主 Bot 在工位上的形象。', 'Choose the figure at the Bot’s desk.'],
-  ['子 Worker 优先入座，交接或满座时才显示立牌。', 'Standees appear at handoff or when desks are full.'],
-]
 export function deskGroup(m) {
   if (m.personal) return 'custom'
   if (m.collection === 'buddy') return 'pets'

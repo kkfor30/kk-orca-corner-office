@@ -18,7 +18,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
   const banner = el('div', '', 'roll-banner'),
     dialog = el('dialog'),
     list = el('div', '', 'roll-list')
-  const subtitle = el('small'),
+  const readOnly = desktop ? null : el('small'),
     head = el('div', '', 'roll-head'),
     titles = el('div')
   dialog.id = 'roll'
@@ -26,7 +26,8 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
   const bell = el('img')
   bell.alt = ''
   bell.src = '../assets/treats/treat-bell.svg'
-  titles.append(title, subtitle)
+  titles.append(title)
+  if (readOnly) titles.append(readOnly)
   const dismiss = button('散会', stop, 'roll-close')
   head.append(bell, titles, helperLink(stop), dismiss)
   dialog.append(head, list)
@@ -37,6 +38,9 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     button('跳过', () => stage().skipRoll()),
   )
   document.body.append(banner, dialog)
+  // Keep unsent text only while this gathering is open. A source may
+  // temporarily disappear altogether while its paired device reconnects.
+  const drafts = new Map()
   let generation = 0,
     details = new Map(),
     editor = null
@@ -59,6 +63,8 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       v.toString(16).padStart(8, '0'),
     ).join('')
     const draft = (editor = { node, id: memberKey(p), busy: false })
+    input.value = drafts.get(draft.id) ?? ''
+    drafts.delete(draft.id)
     input.rows = 2
     input.maxLength = 1000
     input.placeholder = tr('模拟派给' + p.name + '一句话', 'Give ' + p.name + ' a task')
@@ -68,7 +74,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       editor = null
     })
     const send = button(
-      tr('发出', 'Send'),
+      tr('发到主聊天', 'Send to main chat'),
       async () => {
         const text = input.value.trim(),
           matches = people().filter((m) => m.kind === 'bot' && memberKey(m) === memberKey(p))
@@ -81,6 +87,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
         receipt.textContent = tr(...(message[status] ?? message.unknown))
         if (status === 'invalid' || status === 'unavailable') {
           send.disabled = cancel.disabled = input.disabled = false
+          fill()
           return
         }
         const origin = send.getBoundingClientRect()
@@ -97,10 +104,12 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
       },
       'roll-send',
     )
-    send.disabled = true
-    input.oninput = () => {
-      send.disabled = !input.value.trim()
+    draft.update = current => {
+      input.readOnly = !canAssign(current)
+      send.disabled = input.readOnly || !input.value.trim()
     }
+    draft.update(p)
+    input.oninput = () => draft.update(people().find(m => memberKey(m) === draft.id) ?? {})
     receipt.setAttribute('role', 'status')
     node.append(input, receipt, cancel, send)
     row.append(node)
@@ -114,8 +123,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     const rank = (p) =>
       duty(p) === 'idle' && !restricted(p) ? (details.get(memberKey(p))?.planned ? 0 : 1) : canAssign(p) ? 2 : 3
     const rows = bots.sort((a, b) => rank(a) - rank(b) || (elapsed(b, now) ?? -1) - (elapsed(a, now) ?? -1))
-    const free = rows.filter((p) => duty(p) === 'idle').length
-    subtitle.textContent = tr(rows.length + ' 位模拟成员 · ' + free + ' 位空闲' + (desktop ? '' : ' · 网页只读'), rows.length + (rows.length===1?' member':' members') + ' · ' + free + ' idle' + (desktop ? '' : ' · Read only'))
+    if (readOnly) readOnly.textContent = tr('网页只读', 'Read only')
     const cache = new Map([...list.children].map((r) => [r.dataset.id, r]))
     for (const [i, p] of rows.entries()) {
       const data = details.get(memberKey(p))
@@ -124,13 +132,13 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
         row = el('div', '', 'roll-row')
         row.dataset.id = memberKey(p)
         row.append(portrait(p.model, 36), el('div', '', 'roll-words'))
-        if (desktop && !restricted(p)) {
-          row.append(button(tr('派一句话', 'Assign'), () => compose(p, row), 'roll-write'))
-          row.append(button(tr('去确认', 'Review'), () => {
-            if (editor?.busy) return
-            review(p.id)
-          }, 'roll-review'))
-        }
+      }
+      if (desktop && !restricted(p) && !row.querySelector('.roll-write')) {
+        row.append(button(tr('派一句话', 'Assign'), () => compose(p, row), 'roll-write'))
+        row.append(button(tr('去确认', 'Review'), () => {
+          if (editor?.busy) return
+          review(p.id)
+        }, 'roll-review'))
       }
       const words = row.children[1],
         name = el('strong', shorten(p.name))
@@ -152,19 +160,34 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
         }
       }
       const confirm = row.querySelector('.roll-review')
-      if (confirm) confirm.hidden = duty(p) !== 'review'
+      if (confirm) confirm.hidden = restricted(p) || duty(p) !== 'review'
       const write = row.querySelector('.roll-write')
-      if (write && !row.dataset.sent) write.disabled = !canAssign(p)
-      if (editor?.id === memberKey(p) && !canAssign(p) && !editor.busy) {
-        editor.node.remove()
-        editor = null
+      if (write) {
+        write.hidden = restricted(p)
+        if (!row.dataset.sent) write.disabled = !canAssign(p)
+      }
+      row.hidden = false
+      if (restricted(p)) drafts.delete(memberKey(p))
+      if (editor?.id === memberKey(p)) {
+        editor.node.hidden = restricted(p)
+        if (!editor.busy) {
+          if (restricted(p)) {
+            editor.node.remove()
+            editor = null
+          } else editor.update(p)
+        }
       }
       if (!editor && list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null)
       else if (!row.isConnected) list.append(row)
       cache.delete(memberKey(p))
     }
     for (const row of cache.values()) {
-      if (editor?.id === row.dataset.id && !editor.busy) editor = null
+      if (editor?.id === row.dataset.id) {
+        if (editor.busy) { row.hidden = true; continue }
+        const text = editor.node.querySelector('textarea').value
+        if (text) drafts.set(editor.id, text)
+        editor = null
+      }
       row.remove()
     }
   }
@@ -193,6 +216,7 @@ export function rollPanel({ el, button, tr, portrait, people, state, request, st
     if (dialog.open) dialog.close()
     generation++
     details.clear()
+    drafts.clear()
     editor = null
     list.replaceChildren()
     stage().dismissRoll()

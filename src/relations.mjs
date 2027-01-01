@@ -1,3 +1,5 @@
+import { called, house } from './house.mjs'
+
 // Derive relationships in the view. A busy child never changes its parent's activity flag.
 export function withHelpers(people){
   const online=p=>!p.unknown&&!p.offline&&!p.paused
@@ -14,6 +16,62 @@ export function related(people,id){
   const person=people.find(p=>p.id===id)
   if(!person)return []
   return people.filter(p=>p.host===person.host && (person.kind==='bot'?p.owner===id && p.kind==='agent':p.id===person.owner))
+}
+
+// Use the same device label on the menu and its return link. Configured
+// order keeps duplicate labels distinct even when the roster is reordered.
+function distinctLabel(computer) {
+  const label = called(computer)
+  const same = house.computers.filter(c => called(c.name) === label)
+  let source = label
+  if (same.length > 1) {
+    // A label such as "Studio 1" may already belong to a third device.
+    const reserved = new Set(house.computers.map(c => called(c.name)))
+    let n = 1
+    for (const c of same) {
+      while (reserved.has(label + ' ' + n)) n++
+      source = label + ' ' + n++
+      if (c.name === computer) break
+    }
+  }
+
+  return source
+}
+
+export function deviceLabel(computer, restricted = false) {
+  const label = called(computer)
+  if (!/[\\/]/.test(label) && !(restricted && label === computer)) return distinctLabel(computer)
+  const index = house.computers.findIndex(c => c.name === computer)
+  if (index < 0) return 'PC'
+  // Count in configured order, skipping both literal and disambiguated captions.
+  const used = new Set(house.computers.flatMap(c => [called(c.name), distinctLabel(c.name)]))
+  let n = 0
+  for (let i = 0; i <= index; i++) {
+    do n++
+    while (used.has('PC ' + n))
+  }
+  return 'PC ' + n
+}
+
+// Only combine knows whether the device was part of the original name.
+export function sourceParts(p, name) {
+  const at = p?.sourceAt
+  if (p?.kind !== 'bot' || !p.computer || !Number.isInteger(at) || at < 0 || name !== p.name) return
+  const suffix = ' ' + p.computer
+  if (!name.startsWith(suffix, at)) return
+  return { name: name.slice(0, at), number: name.slice(at + suffix.length) }
+}
+
+export function menuIdentity(p, _people, name = p.name) {
+  if (!p.computer) return { name }
+  const source = deviceLabel(p.computer, p.private)
+  const parts = sourceParts(p, name)
+  const display = parts ? parts.name + parts.number : name
+  return {
+    name: parts ? display + ' ' + source : name,
+    display,
+    source: house.showSource && (!p.private || parts) ? source : '',
+  }
 }
 
 // A single, pointer-transparent path follows visible figures, including camera movement.

@@ -1,8 +1,8 @@
 // One pending navigation per panel. A launch acknowledgement does not mean
 // the desktop selected the requested tab, so keep every draft and card alive.
 export function navigation({ request, tr, notify, button }) {
-  const messageLabel=()=>tr('发消息给它','Send a message')
-  const chatHint=()=>tr('要看完整聊天，在 Orca 左侧点它的头像。','For the full chat, click its avatar in the Orca sidebar.')
+  const messageLabel=()=>tr('发消息','Message')
+  const chatHint=()=>tr('在 Orca 侧栏查看完整聊天','Full chat in the Orca sidebar')
   let pending = false, trigger
 
   function say(origin, text) {

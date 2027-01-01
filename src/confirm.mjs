@@ -1,9 +1,11 @@
-import { called, shorten, house } from './house.mjs'
+import { house } from './house.mjs'
+import { pickerCaption, pickerName } from './bottles.mjs'
+import { escapeKey } from './topbar.mjs'
 import { bindPages } from './ask-swipe.mjs'
 import { reviewAnchor } from './ask-anchor.mjs'
 import { draft, groupReviews, handled, firstReview, nextReview, visibleOffice, optionParts } from './ask-card.mjs'
 // Private questions use a separate, on-demand desktop request. Never put a draft in settings or a snapshot.
-export function confirmPanel({tr, el, button, svg, portrait, person, event, request, scope, totals, syncNote, fallback, canLocate = true, member, compose, messageLabel, chatHint, project}) {
+export function confirmPanel({tr, el, button, svg, portrait, person, event, request, scope, totals, syncNote, fallback, canLocate = true, member, compose, closeEditor, messageLabel, project}) {
   const dialog = el('dialog')
   dialog.id = 'confirm'
   dialog.setAttribute('aria-labelledby','confirm-title')
@@ -14,6 +16,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   dialog.className='ask-list'
   const close = () => {
     if(!session)return
+    closeEditor?.(dialog)
     clearPrivate(session)
     session = null
     anchor.close()
@@ -22,14 +25,25 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     dialog.replaceChildren()
     event({type:'close'})
   }
-  dialog.oncancel = e => { e.preventDefault(); close() }
+  const zoomOpen = () => dialog.querySelector('.review-zoom[open]')
+  dialog.oncancel = e => {
+    if(e.target!==dialog||e.defaultPrevented)return
+    e.preventDefault()
+    if(!zoomOpen())close()
+  }
   // A modeless dialog leaves the scene draggable. Only a completed outside
   // click dismisses it. The stage consumes drag clicks, and show() claims a
   // click on another person or screen before it bubbles back up.
   document.addEventListener('click',e=>{outside=session&&!e.composedPath().includes(dialog)?e:null},true)
   document.addEventListener('click',e=>{if(e===outside)close();outside=null})
   document.addEventListener('keydown',e=>{
-    if(!session||e.key!=='Escape'||e.isComposing||dialog.querySelector('.review-zoom[open]'))return
+    if(!session||e.key!=='Escape'||e.defaultPrevented)return
+    if(zoomOpen()){
+      // Leave a fresh Escape to the modal's native cancel and focus restoration.
+      if(!escapeKey(e))e.preventDefault()
+      return
+    }
+    if(!escapeKey(e))return
     e.preventDefault()
     e.stopPropagation()
     close()
@@ -44,9 +58,11 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     return b
   }
   const address = row => ({id:row.id,eventId:row.eventId})
-  const label=p=>p?.display||p?.name||'Bot'
+  const label=pickerName
   const who=row=>label(person(row.person))
   const token=row=>JSON.stringify([row.person,row.id,row.eventId])
+  const restricted=row=>row.kind!=='private'&&!row.confidential&&person(row.person)?.private
+  const inScope=row=>scope(row.person)&&!restricted(row)
   const titleOf=row=>row.title||(row.kind==='tool'?tr('等待运行授权','Permission needed'):tr('待确认','Review'))
   const actionNames=()=>({
     cancel:tr('取消这件事','Cancel item'),plan:tr('先放回计划','Back to plan'),done:tr('已经完成了','Mark done'),
@@ -65,17 +81,17 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     return tr(Math.floor(min/1440)+' 天',Math.floor(min/1440)+'d')
   }
   const noteFor=row=>({
-    tool:tr('需要你在 Orca 里查看并决定是否允许运行。','Review the tool request in Orca.'),
+    tool:tr('在 Orca 中核对权限','Review permissions in Orca'),
     chat:({
-      paused:tr('成员已暂停，请到原聊天处理。','This member is paused. Please use the original chat.'),
-      address:tr('无法核对原聊天地址，请到原聊天处理。','The chat address could not be verified. Use the original chat.'),
-      event:tr('无法核对问题编号，请到原聊天处理。','The question ID could not be verified. Use the original chat.'),
-      empty:tr('没有可在这里回答的问题，请到原聊天处理。','There are no inline questions. Use the original chat.'),
-    })[row.reason]||tr('这件事需要在原聊天里处理。','Please handle this item in the original chat.'),
-    changed:tr('事项已变更，本次未发送。请到原聊天核对。','This question changed. Nothing sent. Check the original chat.'),
-    unknown:tr('不确定有没有送到。请去聊天里查看，避免重复发送。','Delivery is uncertain. Check the chat before taking further action.'),
-    sent:tr('已送到聊天，等待条目更新。','Sent to chat. Waiting for the item to update.'),
-    pending:tr('另一个窗口正在发送。请去聊天里查看。','Sending from another window. Check the chat.'),
+      paused:tr('成员已暂停','Member paused'),
+      address:tr('无法核对原聊天','Chat not verified'),
+      event:tr('无法核对问题编号','Question ID not verified'),
+      empty:tr('在原聊天回答','Reply in the original chat'),
+    })[row.reason]||tr('在原聊天处理','Review in the original chat'),
+    changed:tr('问题已变更，未发送。','Question changed. Not sent.'),
+    unknown:tr('结果不明，请核对原聊天。','Delivery uncertain. Check the original chat.'),
+    sent:tr('已送到聊天','Sent to chat'),
+    pending:tr('另一窗口正在发送','Sending in another window'),
   })[row.kind]
   // Replace the whole group, including its drafts, before drawing a folded
   // card. Only this open list can reuse permission. Every expansion refetches.
@@ -98,12 +114,12 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   }
   async function readPrivate(s,entry,click){
     if(session!==s||s.busy||!desktop||document.hidden||s.rows[s.current]!==entry)return
-    if(!s.privacy){
+    if(s.privacy?.placeholder!==entry){
       if(!click?.isTrusted||navigator.userActivation?.isActive===false)return
+      clearPrivate(s)
       s.privacy={instance:crypto.randomUUID(),placeholder:entry}
     }
     const g=s.privacy
-    if(g.placeholder!==entry)return
     const access=action=>request('privateAccess',{action,instance:g.instance,person:entry.row.person,english:tr(false,true)})
     s.busy=true
     s.message=''
@@ -194,6 +210,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     const entry=draft(row)
     if(!old || old.row.confidential)return entry
     if(JSON.stringify(old.row.decisions)===JSON.stringify(row.decisions)){
+      // A cached copy of the same question cannot resolve an uncertain submission.
+      if(row.kind==='question'&&['changed','unknown','pending'].includes(old.row.kind))row.kind=old.row.kind
       return {...entry,notes:old.notes,choices:old.choices,done:old.done,actionDraft:old.actionDraft}
     }
     const before=old.row.decisions?.map(d=>JSON.stringify(d))??[]
@@ -232,7 +250,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       if(s!==session||editingOtherView(s)||started!==revision(s))return
       const current=s.rows[s.current]
       const previous=new Map(s.rows.map(e=>[token(e.row),e]))
-      const next=rows.filter(row=>scope(row.person)).map(row=>merge(row,previous.get(token(row))))
+      const next=rows.filter(inScope).map(row=>merge(row,previous.get(token(row))))
       // Do not discard a draft because a source failed this one read.
       for(const old of s.rows){
         const id=old.row.person,p=person(id)
@@ -253,16 +271,23 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       }
       s.selected=new Set(next.filter(e=>s.selected.has(previous.get(token(e.row)))&&
         e.row.kind==='question'&&!e.row.job&&e.choices===previous.get(token(e.row)).choices))
+      // Refresh rebuilds entries, including the folded placeholder. A grant
+      // belongs only to that member and never carries over to another card.
+      if(s.privacy){
+        const placeholder=next.find(e=>e.row.kind==='private'&&token(e.row)===token(s.privacy.placeholder.row))
+        if(placeholder)s.privacy.placeholder=placeholder
+        else clearPrivate(s)
+      }
       s.rows=next
       s.current=retained>=0?retained:current||!previous.size?firstReview(next,s.who):-1
       if(!previous.size&&s.current>=0)s.view='card'
       if(s.current<0)s.view='list'
       s.bots=bots
-      s.recent=recent.filter(r=>scope(r.person))
+      s.recent=recent.filter(inScope)
       s.errors=failed.some(scope)
       // Removing the last row also removes its owner from the tracked set.
       s.loaded=started=revision(s)
-      if(replaced)s.message=tr('问题已更新，请重新核对变更的题目。','Questions changed. Review the updated items.')
+      if(replaced)s.message=tr('问题已更新，请核对。','Review updated questions.')
       for(const {row} of s.rows)if(row.job)watch(row,row.job)
       draw(false,undefined,false,caret)
     }catch{
@@ -278,6 +303,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     const s = session = {rows:[],current:-1,message:'',loading:desktop,errors:false,who,view:'list',selected:new Set(),recent:[],bots:[]}
     s.loaded=revision(s)
     if (!desktop) return draw()
+    closeEditor?.(dialog)
     dialog.replaceChildren(anchor.tip)
     // A warm reply paints the cards directly, without flashing a loading message.
     const loading=setTimeout(()=>{if(s===session&&s.loading)draw()},250)
@@ -285,8 +311,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       const {rows,failed=[],bots=[],recent=[]} = await questions(s.who)
       if(s!==session)return
       s.bots=bots
-      s.recent=recent.filter(r=>scope(r.person))
-      s.rows=rows.filter(row=>scope(row.person)).map(row=>merge(row,previous.get(token(row))))
+      s.recent=recent.filter(inScope)
+      s.rows=rows.filter(inScope).map(row=>merge(row,previous.get(token(row))))
       s.errors=failed.some(scope)
       s.current=firstReview(s.rows,s.who)
       if(s.current>=0)s.view='card'
@@ -299,10 +325,10 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     if(s.loaded!==revision(s))void refreshQuestions(s)
   }
   async function chat(row,status){
-    const ok=await request('chat',address(row)).catch(()=>false)
+    const ok=await request('chat',row.kind==='private'?{...address(row),computer:row.computer}:address(row)).catch(()=>false)
     if(!ok&&!await fallback(row.person))status.textContent=tr('暂时无法打开，请在 Orca 里查看','Could not open this chat. Check in Orca.')
   }
-  function contact(s,row,body,actions,status,primary=false){
+  function contact(s,row,actions,status,primary=false){
     const route=person(row.person)?.contact
     const style=primary?'primary':'review-back'
     if(!route||route==='direct'){
@@ -315,7 +341,6 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       draw(true)
       dialog.querySelector('.bottle-editor textarea')?.focus()
     },style))
-    body.append(el('small',chatHint(),'chat-hint'))
   }
   function advance(s,entry){
     if(s!==session || entry.done)return
@@ -353,7 +378,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       return advance(s,entry)
     }
     if(outcome==='invalid')entry.error=tr('请检查每一题的回答和长度。','Check each answer and its length.')
-    else if(outcome==='unavailable')entry.error=tr('未能核对问题，没有发出。请重试。','Not sent. The question could not be verified. Please retry.')
+    else if(outcome==='unavailable')entry.error=tr('核对失败，未发送。请重试。','Verification failed. Retry.')
     else {
       // A stale or uncertain answer must not be re-sent. Keep the original draft visible.
       row.kind=outcome==='pending'?'pending':outcome==='changed'?'changed':'unknown'
@@ -365,8 +390,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     close()
     member(p.id)
   }
-  function memberLabel(p) {
-    return tr('查看成员卡 · ','View member · ') + label(p)
+  function memberLabel(p, name = label(p)) {
+    return tr('查看成员卡 · ','View member · ') + name
   }
   function rowButton(p,title,preview,group,action) {
     const line=button('',e=>{
@@ -375,7 +400,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     },'review-line')
     if(p?.model)line.append(portrait(p.model,36))
     const words=el('span','','review-text'), meta=el('span','','review-meta')
-    meta.append(el('strong',label(p)),el('span',called(p?.computer??p?.host??'')))
+    meta.append(el('strong',label(p)))
     if (p && member) {
       meta.firstChild.title=memberLabel(p)
       if (p.model) line.firstChild.title=memberLabel(p)
@@ -406,14 +431,14 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       line.title=memberLabel(p)
       if(p.model)line.append(portrait(p.model,36))
       const name=el('span'),since=age(p.askSince)
-      name.append(el('strong',shorten(label(p))),el('small',[tr(p.asks+' 件待确认',p.asks+' pending'),since].filter(Boolean).join(' · ')))
+      name.append(el('strong',label(p)),el('small',[tr(p.asks+' 件待确认',p.asks+' pending'),since].filter(Boolean).join(' · ')))
       line.append(name)
       body.append(line)
     }
     if(waiting.length)body.append(el('p',tr('到电脑上的 Orca 处理','Use Orca on your computer to respond.'),'ask-hint'))
     else if(!s.problem)body.append(el('p',tr('没有待确认的事项','Nothing pending'),'confirm-empty'))
   }
-  function queue(s,body,foot,status,visible,otherCount) {
+  function queue(s,body,foot,status,visible,otherCount,title) {
     const live=visible.filter(e=>!e.row.until),later=visible.filter(e=>e.row.until)
     const batch=button('',()=>more(s,[...s.selected]),'primary')
     const updateBatch=()=>{
@@ -475,7 +500,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         const back=()=>{s.view=s.returnView;draw(true)}
         detail.append(button(tr('‹ 返回','‹ Back'),back,'review-back'),compose(row.person,()=>{
           if(session===s){s.message=tr('已模拟送达','Sent to chat');back()}
-        }))
+        },title.querySelector('.ask-name')||line.querySelector('.review-meta strong')))
         return
       }
       if(s.view==='more'){
@@ -486,15 +511,15 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       if(hidden){
         const p=person(row.person)
         if (!house.reviewComputer || house.reviewComputer !== (p?.computer??p?.host)) {
-          detail.append(el('p',tr('请在成员所在电脑的 Orca 中处理。','Review these items in Orca on the original computer.'),'ask-private'))
+          detail.append(el('p',tr('在成员所在电脑处理','Review on the member’s computer'),'ask-private'))
           return
         }
         if(window.cornerDemo?.browser){
-          detail.append(el('p',tr('网页里只看件数。要处理，请在 Orca 侧栏打开这张卡。','Only the count shows here. Open this card in the Orca sidebar to handle it.'),'ask-private'))
+          detail.append(el('p',tr('在 Orca 侧栏处理','Review in the Orca sidebar'),'ask-private'))
           return
         }
-        detail.append(el('p',tr('它的内容默认只留在 '+called(house.reviewComputer)+'。','Its content stays on '+called(house.reviewComputer)+' by default.'),'ask-private'))
-        const launch=button(s.busy?tr('请稍候…','Please wait…'):tr('在这里显示它的事项','Show its items here'),
+        detail.append(el('p',tr('私密事项','Private items'),'ask-private'))
+        const launch=button(s.busy?tr('请稍候…','Please wait…'):tr('在这里显示','Show here'),
           e=>readPrivate(s,current,e),'chat-only')
         launch.disabled=!!s.busy
         detail.append(launch)
@@ -507,7 +532,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       const position=items.indexOf(current)
       const heading=el('div','','ask-titlebar')
       const redacted=current.row.confidential&&handled(current)
-      heading.append(el('h3',redacted?who(current.row)+tr(' · 已处理',' · Handled'):titleOf(current.row),'ask-heading'))
+      heading.append(el('h3',redacted?tr('已处理','Handled'):titleOf(current.row),'ask-heading'))
       detail.append(heading)
       const viewport=el('div','','ask-viewport')
       const page=(pos,actions)=>{
@@ -519,9 +544,11 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
           question(s,entry,pane,actions)
         }else{
           if(row.decisions?.length)question(s,entry,pane,actions,true)
-          pane.append(el('p',row.job?jobText(row,row.job):noteFor(row),'confirm-info'))
-          if(row.confidential)pane.append(el('small',chatHint(),'chat-hint'))
-          else contact(s,row,pane,actions,status,true)
+          const route=person(row.person)?.contact
+          const canOpen=!row.confidential&&(!route||route==='direct')
+          const note=row.job?jobText(row,row.job):noteFor(row)
+          if(note&&!(canOpen&&row.kind==='tool'&&!row.job))pane.append(el('p',note,'confirm-info'))
+          if(!row.confidential)contact(s,row,actions,status,true)
         }
         return pane
       }
@@ -644,6 +671,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   function draw(move=false,targetIndex,keepHeight=false,caret) {
     const s=session
     if(!s)return
+    closeEditor?.(dialog)
     if(s.privacy?.allowed&&(s.multi||!s.rows[s.current]?.row.confidential)&&s.rows.some(e=>e.row.confidential)){
       clearPrivate(s,true)
       targetIndex=s.current
@@ -665,9 +693,14 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       const p=person(s.who)
       const link=button('',()=>showMember(p),'ask-profile')
       link.disabled=!p||!!s.busy
-      link.title=memberLabel(p)
       if(p?.model)link.append(portrait(p.model,29))
-      link.append(el('span',label(p),'ask-name'))
+      const deciding=s.view==='more'&&!s.multi&&['cancel','transfer'].includes(s.ops.action)
+      const {name,suffix}=pickerCaption(p)
+      const device=deciding ? suffix.trim() : ''
+      const full=name+suffix
+      link.title=memberLabel(p,full)
+      link.append(el('span',device?name:full,'ask-name'))
+      if(device)link.append(el('span',device,'ask-device'))
       title.append(link)
     }else title.textContent=tr('待确认','Review')
     title.append(el('span',countLabel(s,count),'ask-count'))
@@ -696,13 +729,13 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         toggle.disabled=!!s.busy
         head.append(toggle)
       }
-      queue(s,body,foot,status,visible,others)
+      queue(s,body,foot,status,visible,others,title)
     }
     head.append(closeButton)
     if(problem)body.append(el('p',problem,'confirm-warning'))
     if(desktop&&s.errors){
-      const retry=button(tr('重新读取','Retry'),()=>load(s.who))
-      retry.disabled=!!s.busy;foot.append(retry)
+      const retry=button(tr('重新读取','Retry'),()=>refreshQuestions(s,false))
+      retry.disabled=editingOtherView(s);foot.append(retry)
     }
     if(!foot.childElementCount)foot.hidden=true
     const note=caret&&body.querySelectorAll('.ask-page textarea')[caret.target]
@@ -856,8 +889,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         note.maxLength=1500
         note.autocomplete='off'
         note.spellcheck=false
-        note.placeholder=d.replies.length?tr('补一句话，或写下自己的回答','Add a note or your own answer'):tr('写下你的回答','Write your answer')
-        note.setAttribute('aria-label',note.placeholder)
+        if(d.replies.length)note.placeholder=tr('补充或回答','Note or answer')
+        note.setAttribute('aria-label',note.placeholder||tr('回答','Answer'))
         note.value=notes[i]
         note.oninput=e=>{notes[i]=e.currentTarget.value;update()}
         field.append(note)
@@ -914,11 +947,12 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       for(const k of keys)section.append(button(labels[k],()=>{op.action=k;s.message='';draw()}))
       body.append(section)
     }
-    body.append(el('p',batch?tr('已选 '+entries.length+' 件，逐件处理',entries.length+' selected'):who(first)+' · '+titleOf(first),'review-subject'))
+    const subject=action==='reopen'&&!s.who?who(first)+' · '+titleOf(first):titleOf(first)
+    body.append(el('p',batch?tr('已选 '+entries.length+' 件',entries.length+' selected'):subject,'review-subject'))
     if(!action){
       if(!batch){
         history(s,entries[0],body)
-        contact(s,first,body,body,dialog.querySelector('.confirm-note'))
+        contact(s,first,body,dialog.querySelector('.confirm-note'))
       }
       group(tr('处理','Status'),['cancel','plan','start','wait','done'])
       group(tr('看板提醒','Board reminders'),['later'])
@@ -926,8 +960,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       foot.hidden=true
       return
     }
-    body.append(el('h3',labels[action],'review-operation'))
-    const submit=button(tr('交代给 Bot','Ask Bot'),()=>execute(s),'primary')
+    body.append(el('h3',action==='later'?tr('看板提醒','Board reminder'):labels[action],'review-operation'))
+    const submit=button(action==='cancel'?tr('确认取消','Confirm cancellation'):tr('确认','Confirm'),()=>execute(s),'primary')
     const previous=button(tr('‹ 返回更多','‹ All actions'),()=>{op.action='';op.text='';s.message='';draw()},'later')
     if(action!=='reopen')foot.append(previous)
     const check=()=>{
@@ -935,7 +969,6 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         (action==='transfer'&&!op.to)||(action==='later'&&op.time!==-1&&!(op.time>Date.now()))
     }
     if(action==='later'){
-      body.append(el('p',tr('只在看板里收起，到时或问题变化时重新出现。Orca 原生提醒请在原事项里修改。','Hidden on this board until the chosen time or a new question. Edit Orca reminders on the original item.')))
       const presets=el('div','','review-times')
       const at=(days,hour)=>{const d=new Date();d.setDate(d.getDate()+days);d.setHours(hour,0,0,0);return +d}
       const options=[[tr('今天晚些','Later today'),Math.max(at(0,18),Date.now()+3600000)],
@@ -949,7 +982,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         op.time=time
         for(const n of presets.children)n.setAttribute('aria-pressed',String(n===b))
         if(b)custom.value=''
-        selected.textContent=time>0?dateLabel(time):''
+        selected.hidden=!b||time<=0
+        selected.textContent=selected.hidden?'':dateLabel(time)
         check()
       }
       for(const [label,time] of options){
@@ -957,12 +991,13 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         const b=button(label,()=>choose(time,b));presets.append(b)
       }
       custom.oninput=()=>choose(+new Date(custom.value))
-      body.append(presets,el('small',tr('自选时间','Custom time')),custom,selected)
-      body.append(el('p',tr('保存后有 5 秒可撤回，关闭面板不会撤回。','Undo within 5 seconds. Closing does not undo.'),'review-tip'))
+      selected.hidden=true
+      body.append(presets,custom,selected)
       submit.textContent=tr('保存','Save')
     }else{
       if(action==='wait'){
-        const wait=el('input');wait.placeholder=tr('在等什么？必填','What are you waiting for? Required')
+        const wait=el('input');wait.placeholder=tr('等待事项','Waiting for')
+        wait.required=true;wait.setAttribute('aria-label',wait.placeholder)
         wait.maxLength=200;wait.value=op.wait;wait.oninput=()=>{op.wait=wait.value;check()}
         body.append(wait)
       }
@@ -972,23 +1007,17 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
         select.add(new Option(tr(house.owner==='你'?'你自己':house.owner+' 自己',house.owner==='你'?'You':house.owner),'owner'))
         const source=person(first.person)
         for(const bot of s.bots)if(bot.id!==first.person&&bot.host===(source?.computer??source?.host))
-          select.add(new Option(bot.name,bot.id))
+          select.add(new Option(label(person(bot.id) ?? bot),bot.id))
         select.value=op.to
         select.onchange=()=>{op.to=select.value;check()}
         body.append(select)
       }
       const reason=el('textarea');reason.rows=2;reason.maxLength=1500;reason.value=op.text
-      reason.placeholder=action==='comment'?tr('只留评论，不作为回答','Comment only, not an answer'):tr('补一句原因（选填）','Optional reason')
-      reason.setAttribute('aria-label',reason.placeholder)
+      if(action!=='comment')reason.placeholder=tr('原因（选填）','Optional reason')
+      reason.setAttribute('aria-label',reason.placeholder||tr('评论','Comment'))
       reason.oninput=()=>{op.text=reason.value;check()}
       body.append(reason)
       if(action==='comment')submit.textContent=tr('发出评论','Send comment')
-      else{
-        const tip=action==='cancel'?tr('会请 Bot 停止相关助手和等待，保留已有成果。','Stop related work and preserve existing files. '):
-          action==='done'?tr('会请 Bot 核对后收尾，没做完的会回来说明。','Ask the Bot to check for unfinished work first. '):''
-        body.append(el('p',tip+tr('确认后有 5 秒可撤回。关闭面板不会撤回。','Undo within 5 seconds. Closing the panel does not undo it.'),'review-tip'))
-        submit.textContent=tr('确认','Confirm')
-      }
     }
     foot.append(submit);check()
   }
@@ -1035,16 +1064,19 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     return ({
       queued:action+' · '+tr('等待处理','Queued'),pending:tr('发送中…','Sending…'),
       withdrawn:tr('已撤回，没有发出','Undone. Nothing sent.'),
-      accepted:tr('已交代给'+who(row)+'，等它改好','Sent to '+who(row)+'. Waiting for the update.'),
-      sent:tr('已送到聊天，等待条目更新','Already sent to chat'),
+      accepted:tr('已交给'+who(row),'Sent to '+who(row)),
+      sent:tr('已送到聊天','Sent to chat'),
       saved:row.until?tr('稍后提醒 · ','Snoozed · ')+dateLabel(row.until):tr('已取消看板提醒','Snooze cleared'),
       updated:results()[j.action],commented:tr('已交代给'+who(row)+'留评论','Asked '+who(row)+' to comment'),
       changed:tr('这个问题刚刚变了','This question just changed'),
       sending:tr('另一个窗口正在发送','Sending in another window'),
-      unknown:tr('不确定有没有送到','Delivery uncertain'),
+      unknown:tr('结果不明，请核对原聊天。','Delivery uncertain. Check the original chat.'),
       invalid:tr('信息不完整，未发送','Missing information. Not sent.'),
       unavailable:tr('未能核对，没有发出','Could not verify. Nothing sent.'),
-    })[j.state]||tr('不确定有没有送到','Delivery uncertain')
+    })[j.state]||tr('结果不明，请核对原聊天。','Delivery uncertain. Check the original chat.')
+  }
+  function jobTitle(row){
+    return restricted(row)?tr('待确认','Review'):titleOf(row)
   }
   function showJobs(){
     if(!tracked.size){tray.remove();return}
@@ -1054,7 +1086,8 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       const {row,job}=record
       const line=el('div'),copy=el('span')
       const message=el('span',jobText(row,job))
-      copy.append(el('small',titleOf(row)),message)
+      record.subject=el('small',jobTitle(row))
+      copy.append(record.subject,message)
       line.append(copy)
       if(job.state==='queued'){
         const undo=button(tr('撤回','Undo'),async()=>{
@@ -1065,7 +1098,6 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
             undo.disabled=false
           }else watch(row,result)
         },'review-undo')
-        copy.append(el('small',tr('关闭面板不会撤回','Closing does not undo')))
         line.append(undo)
         const tick=()=>{
           const left=Math.max(0,Math.ceil((job.until-Date.now())/1000))
@@ -1076,8 +1108,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
       }else{
         if(['unknown','accepted','sent','sending'].includes(job.state)){
           const route=person(row.person)?.contact
-          if(route&&route!=='direct')copy.append(el('small',chatHint(),'chat-hint'))
-          else line.append(button(tr('看聊天','Chat'),()=>chat(row,message)))
+          if(!route||route==='direct')line.append(button(tr('看聊天','Chat'),()=>chat(row,message)))
         }
         if(job.state!=='pending')line.append(icon('close',tr('收起提示','Dismiss'),()=>{forget(key);showJobs()}))
       }
@@ -1128,7 +1159,7 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
     }else if(job.state==='updated'&&s){
       if(['done','cancel','reopen'].includes(job.action)){
         if(s.view==='list'&&!s.who)void load()
-        else questions(s.who,true).then(({recent})=>{if(s===session)s.recent=recent||[]}).catch(()=>{})
+        else questions(s.who,true).then(({recent})=>{if(s===session)s.recent=(recent||[]).filter(inScope)}).catch(()=>{})
       }
     }else if(job.state==='changed'&&s&&entry)entry.row.kind='changed'
     if(s&&entry&&s===session&&!s.busy&&s.view!=='more'&&(s.current<0||s.rows[s.current]===entry))draw()
@@ -1137,7 +1168,16 @@ export function confirmPanel({tr, el, button, svg, portrait, person, event, requ
   }
   return {close,receipt:(id,origin)=>received({person:id},origin),show,follow:anchor.follow,
     refreshQuestions:()=>refreshQuestions(session), get open(){return dialog.open},update(askRevision){
+    // Undo stays available after the list closes, but its title may now be private.
+    for(const {row,subject} of tracked.values()){
+      if(subject&&restricted(row))subject.textContent=jobTitle(row)
+    }
     if(!session)return
+    if(session.privacy){
+      const p=person(session.privacy.placeholder.row.person)
+      if(!p?.private||p.offline||p.unknown||p.paused||p.lost||(p.computer??p.host)!==house.reviewComputer)return close()
+    }
+    if(session.rows.some(e=>restricted(e.row))||session.recent.some(restricted))return load(session.who)
     anchor.refresh()
     const badge=dialog.querySelector('.ask-count')
     const stats=totals(),{laterCount}=stats
