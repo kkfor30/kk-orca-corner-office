@@ -1,5 +1,6 @@
 import { house } from './house.mjs'
 import { spokenBy, tr } from './language.mjs'
+import { escapeKey, panelOpen } from './topbar.mjs'
 
 // Only human input extends the window for spontaneous movement.
 export const REST = {
@@ -141,7 +142,12 @@ export function instrument(renderer, canvas, change, weigh=()=>{}){
   }
   function hide(){if(card.hidden)return;card.hidden=true;toggle.setAttribute('aria-expanded','false');if(asleep)clearTimeout(timerId)}
   function clickOutside(e){if(!shell.contains(e.target))hide()}
-  function escape(e){if(e.key==='Escape')hide()}
+  function escape(e){
+    if(card.hidden || !escapeKey(e) || panelOpen() || document.querySelector('dialog[open],#plinth:not([hidden])'))return
+    e.preventDefault()
+    hide()
+    toggle.focus({preventScroll:true})
+  }
   toggle.onclick=()=>{card.hidden=!card.hidden;toggle.setAttribute('aria-expanded',String(!card.hidden));paint();arm()}
   $('#hideMeter').onclick=hide
   document.addEventListener('pointerdown',clickOutside,true)

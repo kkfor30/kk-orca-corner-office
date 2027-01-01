@@ -118,7 +118,15 @@ function bake(p, cast = true) {
   })
   for (let { m, casts, list: found } of sets.values()) {
     let list = found.map((e) => {
-      let g = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry.clone()
+      // RoundedBoxGeometry.clone() builds a default rounded box before overwriting it.
+      // Only merged batches discard the subtype. Keep singletons and custom clones intact.
+      const source = e.geometry
+      const g = source.index
+        ? source.toNonIndexed()
+        : found.length > 1 && source.constructor === RoundedBoxGeometry &&
+            source.clone === T.BufferGeometry.prototype.clone
+          ? new T.BufferGeometry().copy(source)
+          : source.clone()
       g.applyMatrix4(new T.Matrix4().multiplyMatrices(base, e.matrixWorld))
       if (m.vertexColors && !g.getAttribute('color')) {
         let c = e.material.color,

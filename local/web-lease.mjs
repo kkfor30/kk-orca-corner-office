@@ -31,7 +31,7 @@ function validJournal(rows){
   return true
 }
 export const mirrored=(key,value)=>key===journalKey ? validJournal(value) :
-  preference(key) || receiptKey(key) && (value==='accepted'||value==='unknown')
+  preference(key) || receiptKey(key) && (value==='accepted'||value==='unknown'||value===false)
 
 // An expired versioned request is refused before delivery, even after restart.
 // Do not delete unknown marks or infer an age for unversioned events.

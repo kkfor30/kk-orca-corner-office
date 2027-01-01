@@ -81,7 +81,6 @@ const old = common + `
     gl_FragDepth=texture(depthMap,vUv).r;
     gl_FragColor=texture(picture,vUv);
     gl_FragColor.a*=keep;
-    #include <colorspace_fragment>
   }`
 
 const beam = common + `
@@ -103,6 +102,11 @@ const beam = common + `
 export function lanternTurn(layers, room, camera, canvas, width, height) {
   const from = lens(room.bayBeacon,camera,width,height)
   const snapshot = new T.WebGLRenderTarget(canvas.width,canvas.height,{colorSpace:T.SRGBColorSpace})
+  // Three routes display targets through its XR flag. This selects the
+  // same tone mapping and output shaders as the canvas. Store the encoded
+  // bytes directly and sample them as-is.
+  snapshot.isXRRenderTarget = true
+  snapshot.texture.internalFormat = 'RGBA8'
   snapshot.depthTexture = new T.DepthTexture(canvas.width,canvas.height)
   const geometry = new T.PlaneGeometry(2,2)
   const uniforms = {

@@ -1,4 +1,5 @@
-import { change as tokenChange } from '../src/tokens/preferences.mjs'
+import { memberKey } from '../src/presence.mjs'
+import { memberPreferences } from '../src/tokens/preferences.mjs'
 // Local desktop integration. No hooks, no terminal access or workspace writes.
 import {wardrobe} from './wardrobe.mjs'
 import {paired,seatingDesk} from './devices.mjs'
@@ -59,6 +60,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   const seating=seatingDesk(house,orca.storage,discover,check)
   const hosts=seating.sources()
   let seatView, seatQueue=Promise.resolve()
+  const profiles=memberPreferences()
   const settings={layouts:{},skins:{},lang:house.language,theme:'harbor',scene:tidy(null)}
   const handlers=new Map()
   const browser=browserService(orca.storage,(name,input)=>handlers.get(name)(input),launch,lifecycle)
@@ -138,6 +140,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
       p.snoozed=inbox.countLater(p,refs)
     }
     const key=JSON.stringify(data)
+    profiles.observe(data)
     live=data
     if(!data.pendingSources)inbox.prune()
     if(!closed&&(resuming&&visible()||previous&&previous!==key))changed()
@@ -165,10 +168,10 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
     seating:seatView,
     eventsAvailable:seating.headers()&&live.eventsAvailable===true,events:seating.headers()?live.events??[]:[],
     pendingSources:live.pendingSources,unknownHosts:live.unknownHosts,lastSync:live.lastSync,
-    people:live.people.map(p=>({...desktopPerson(p,settings.skins[p.id],hosts),pair:settings.pairs?.[p.id]})),
+    people:live.people.map(p=>({...desktopPerson(p,'',hosts),...profiles.look(p,settings)})),
     busy:live.people.filter(p=>p.busy).length,asks:live.people.reduce((n,p)=>n+p.asks,0),
     memory:settings.cast,why:live.why,...unpairedSettings(house,live),
-    layouts:settings.layouts,tokens:settings.tokens,theme:settings.theme,lang:settings.lang,scene:settings.scene,partial:!!live.pendingSources||live.lost.length>0,lost:live.lost
+    layouts:settings.layouts,tokens:profiles.tokens(settings.tokens,live.people),theme:settings.theme,lang:settings.lang,scene:settings.scene,partial:!!live.pendingSources||live.lost.length>0,lost:live.lost
   })
   // Orca refuses a whole reply that carries undefined, so every answer leaves as plain JSON.
   // The paired web page only ever sees what is in handlers. Private access
@@ -180,7 +183,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   }
   handle('browser',()=>browser.open())
   const deliver=createDelivery({cli:command,storage:orca.storage})
-  const people=()=>live?.people??[]
+  const people=()=>closed?[]:live?.people??[]
   const settledDesks=new Map()
   let reconciling
   function reconcileDeskActivity(){
@@ -318,7 +321,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   // Which figure and storey every bot got. Kept, so a restart changes nobody.
   handle('remember',async input=>{
     await ready
-    const cast=Object.fromEntries(Object.entries(input??{}).filter(([id,v])=>id.length<=100&&Array.isArray(v)&&/^[a-z0-9-]{0,80}$/.test(v[0])&&(v[1]===1||v[1]===2)).slice(-300).map(([id,v])=>[id,[v[0],v[1]]]))
+    const cast=Object.fromEntries(Object.entries(input??{}).filter(([id,v])=>(id.length<=100||id.length<=300&&live?.people.some(p=>memberKey(p)===id))&&Array.isArray(v)&&/^[a-z0-9-]{0,80}$/.test(v[0])&&(v[1]===1||v[1]===2)).slice(-300).map(([id,v])=>[id,[v[0],v[1]]]))
     const next=queue.then(async()=>{
       await orca.storage.set('preferences',{...settings,cast})
       settings.cast=cast
@@ -349,23 +352,26 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
   for(const kind of ['theme','skin','lang','scene','tokens','layout'])handle(kind,async input=>{
     await ready
     const next=queue.then(async()=>{
-      const draft={...settings,skins:{...settings.skins}}
+      const draft={...settings}
+      let edit
       if(kind==='theme'&&themeOf(input.theme).id===input.theme)draft.theme=input.theme
       else if(kind==='layout'&&SHAPES.slice(1).includes(input.shape)&&SHAPES.includes(input.mode))
         draft.layouts=input.seed&&Object.hasOwn(draft.layouts,input.shape)?draft.layouts:{...draft.layouts,[input.shape]:input.mode}
-      else if(kind==='tokens')draft.tokens=tokenChange(settings.tokens,input,live?.people)
+      else if(kind==='tokens')edit=profiles.edit(settings,kind,input,live?.people)
       else if(kind==='lang'&&LANGS.includes(input.lang))draft.lang=input.lang
-      else if(kind==='skin'&&live?.people.some(p=>p.id===input.id)&&typeof input.skin==='string'&&/^[a-z0-9_-]{0,55}$/.test(input.skin)){
-        if(input.skin)draft.skins[input.id]=input.skin;else delete draft.skins[input.id]
-        draft.pairs={...settings.pairs}
-        if(input.skin && typeof input.pair==='string' && /^[a-z0-9_-]{1,55}$/.test(input.pair))draft.pairs[input.id]=input.pair
-        else delete draft.pairs[input.id]
+      else if(kind==='skin'&&typeof input.skin==='string'&&/^[a-z0-9_-]{0,55}$/.test(input.skin)){
+        const pair=typeof input.pair==='string' && /^[a-z0-9_-]{1,55}$/.test(input.pair) ? input.pair : ''
+        edit=profiles.edit(settings,kind,{...input,pair},live?.people)
       }else if(kind==='scene'&&valid(input))draft.scene=tidy({...settings.scene,...input})
       else throw Error('无效的办公室选项')
+      if(edit)Object.assign(draft,edit.patch)
       await orca.storage.set('preferences',draft)
       Object.assign(settings,draft)
+      const undo=edit?.commit?.()
       changed()
-      return kind==='tokens'?draft.tokens:kind==='skin'?snapshot():true
+      if(!edit)return true
+      const result=kind==='tokens'?profiles.tokens(draft.tokens,live?.people??[]):snapshot()
+      return undo?{...result,undo}:result
     })
     queue=next.catch(()=>{})
     return next
@@ -375,6 +381,7 @@ export function start(orca,{permissions,read,gpu,command,openLink,launch,approve
 
 export function desktopPerson(p,skin='',sources){
   return {...publicFields(p,p.host,id=>id),computer:p.computer??p.host,idleSince:p.idleSince??null,asks:Math.max(0,p.asks-(p.snoozed||0)),
+    ...(Number.isInteger(p.sourceAt) && {sourceAt:p.sourceAt}),
     ...(p.askStale && {askStale:true}),
     ...(!p.private && p.askRevision && {askRevision:p.askRevision}),
     private:!!p.private,snoozed:p.snoozed||0,contact:sources?modeFor(p,sources):contactMode(p),canOpen:!!p.canOpen,offline:!!p.offline,unknown:!!p.unknown,skin}

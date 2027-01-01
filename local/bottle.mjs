@@ -13,7 +13,8 @@ const hash = text => createHash('sha256').update(text).digest('hex')
 export const journalLimit = 4096
 export const journalKey = 'bottle-' + hash('timed bottle receipts v1')
 const issuedAt = token => /^v2-(\d+)-[a-z0-9-]{16,64}$/i.exec(token)?.[1]
-const fingerprint = text => hash(text.trim().replaceAll('\r\n', '\n'))
+const normalized = text => text.trim().replaceAll('\r\n', '\n')
+const fingerprint = text => hash(normalized(text))
 const valid = id => typeof id === 'string' && /^[a-z0-9-]{16,80}$/i.test(id)
 const terminal = new Set(['done', 'chat', 'failed'])
 const belongs = (page, chat) => page?.orcaSessionId === chat && page.kind === 'chat' && Array.isArray(page.entries)
@@ -63,16 +64,39 @@ function verifiedReply(page, row, info) {
 export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, now = Date.now }) {
   const sending = new Set()
   const uncertain = new Map()
+  // Only the addressed desktop editor receives the live duplicate guards.
+  // Keep the same fingerprints and lifetime as the worker's send check.
+  function guards(env, id) {
+    return [...uncertain.values()].filter(row => row.env === env && row.id === id)
+      .map(({ digest, length, until, token }) => ({ digest, length, until, token }))
+  }
+  const signatureOf = (env, id, text) => JSON.stringify([env, id, fingerprint(text)])
+  let draftRevision = 0
+  function draftChanged() {
+    draftRevision++
+    changed()
+  }
   const runtime = new Map()
   const replies = new Map(), prompts = new Map()
   const drafts = new Map()
   const versions = new Map(), claiming = new Set()
   const draftOf = name => drafts.get(name) ?? { text: '', version: versions.get(name) ?? 0 }
-  function writeDraft(name, text) {
+  function deliveryOf(name, env, id) {
+    if (claiming.has(name)) return 'checking'
+    const draft = draftOf(name)
+    if (!uncertain.size || draft.reviewed) return ''
+    if (draft.text && uncertain.has(signatureOf(env, id, draft.text))) return 'unknown'
+    // The bounded text cache may evict a body before its receipt expires.
+    if (!draft.text) for (const row of uncertain.values()) {
+      if (row.name === name && row.version === draft.version) return 'unknown'
+    }
+    return ''
+  }
+  function writeDraft(name, text, reviewed = false) {
     const version = draftOf(name).version + 1
     versions.set(name, version)
     drafts.delete(name)
-    drafts.set(name, { text, version })
+    drafts.set(name, { text, version, ...(reviewed ? { reviewed } : {}) })
     if (drafts.size > 24) drafts.delete(drafts.keys().next().value)
     return version
   }
@@ -108,14 +132,15 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
           return journal.get(id)?.state
         },
         async set(id, state) {
-          await editJournal(entries => entries.set(id, { state, at: Math.max(issued, now()) }))
-          marked = id
+          await editJournal(entries => state === false ? entries.delete(id)
+            : entries.set(id, { state, at: Math.max(issued, now()) }))
+          marked = state === false ? undefined : id
         },
       }
       const send = assignmentDelivery(createDelivery({ cli, storage: store }))
       const state = await send(input)
-      // Only an explicit CLI refusal returns unavailable after a durable
-      // pre-send marker. A transport error must remain unknown.
+      // A changed route or an explicit refusal means nothing was sent.
+      // A transport error must remain unknown.
       if (marked && state === 'unavailable') await store.set(marked, 'refused').catch(() => {})
       return state
     }
@@ -151,7 +176,7 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
         return before !== entries.size
       }).catch(() => { nextExpiry = 0 })
     }
-    for (const [key, at] of uncertain) if (at + DAY <= now()) uncertain.delete(key)
+    for (const [key, row] of uncertain) if (row.until <= now()) uncertain.delete(key)
     const before = records.length
     records = records.filter(row => {
       if (row.at + DAY > now()) return true
@@ -182,11 +207,16 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     if (!env) return { state: 'unavailable' }
     if (sending.has(token)) return { state: 'pending' }
     sending.add(token)
-    const signature = JSON.stringify([env, id, fingerprint(text)])
-    const name = JSON.stringify([env, id, host])
+    const digest = fingerprint(text)
+    const signature = JSON.stringify([env, id, digest])
+    const name = JSON.stringify([env, id, host || bot(id, host)?.host])
     let claimed, session
+    const remember = () => uncertain.set(signature, {
+      env, id, token, digest, name, version: claimed, length: normalized(text).length, until: now() + DAY,
+    })
     const response = state => ({
       state, ...(claimed !== undefined ? { draftVersion: claimed } : {}),
+      ...(state === 'unknown' && address(id, host) === env ? { guards: guards(env, id) } : {}),
       ...(session ? { sessionVersion: session } : {}),
     })
     let attempted = false, queued = false
@@ -195,11 +225,15 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       prune()
       const existing = records.find(row => row.token === token)
       if (existing) return { state: existing.id === id && existing.env === env && (!existing.host || existing.host === host) ? 'sent' : 'invalid' }
-      if (uncertain.has(signature)) return { state: 'unknown' }
+      if (address(id, host) !== env) return { state: 'unavailable' }
+      const delivery = deliveryOf(name, env, id)
+      if (uncertain.has(signature)) return { ...response('unknown'), duplicate: true, delivery }
+      if (delivery) return { state: 'conflict', delivery }
       if (draftVersion !== undefined) {
-        if (claiming.has(name) || draftVersion !== draftOf(name).version) return { state: 'conflict' }
+        if (draftVersion !== draftOf(name).version) return { state: 'conflict' }
         claiming.add(name)
         claimed = writeDraft(name, text)
+        draftChanged()
       } else if (desk && versions.has(name)) return { state: 'conflict' }
       const chat = await homeChat(cli, env, id)
       if (!chat || address(id, host) !== env) return response('unavailable')
@@ -226,6 +260,7 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
       const dispatch = issued ? timedDelivery(+issued) : deliver
       const state = await dispatch({
         env, person: id, chat, text: text.trim(), requestId: token,
+        current: () => address(id, host) === env,
         async onReceipt(receipt) {
           const row = { token, id, env, chat, requestId: receipt.requestId, at: now(), read: false }
           if (host) row.host = host
@@ -242,14 +277,17 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
           changed()
         },
       })
-      if (state === 'unknown') uncertain.set(signature, now())
+      if (state === 'unknown') remember()
       if (claimed !== undefined && (state === 'accepted' || state === 'sent')) claimed = writeDraft(name, '')
       return state === 'accepted' ? { ...response(state), queued } : response(state)
     } catch {
-      if (attempted) uncertain.set(signature, now())
+      if (attempted) remember()
       return response(attempted ? 'unknown' : 'unavailable')
     } finally {
-      if (claimed !== undefined) claiming.delete(name)
+      if (claimed !== undefined) {
+        claiming.delete(name)
+        draftChanged()
+      }
       sending.delete(token)
     }
   }
@@ -342,13 +380,14 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
         (!info.checked || now() - info.checked >= 4500 || row.desk && info.signal !== signal(row))
     }).sort((a, b) => Number(b.token === watch) - Number(a.token === watch) || details(a).checked - details(b).checked)
     await Promise.all(queue.slice(0, 3).map(check))
-    const rows = records.filter(row => !row.read).filter(row => !row.host || bot(row.id, row.host)).map(row => ({
-      id: row.id, ...(row.host ? { host: row.host } : {}), token: row.token, at: row.at,
+    const rows = records.filter(row => !row.read && bot(row.id, row.host) &&
+      (row.host || address(row.id, undefined, true) === row.env)).map(row => ({
+      id: row.id, host: row.host ?? bot(row.id).host, token: row.token, at: row.at,
       ...(row.desk ? { desk: true } : {}),
       state: rowAddress(row) ? details(row).state : bot(row.id, row.host) && privateBot(bot(row.id, row.host))
         ? 'chat' : 'disconnected',
     }))
-    return snapshot ? { rows, revision } : rows
+    return snapshot ? { rows, revision, draftRevision } : rows
   }
   async function loadReply(row, info) {
     if (replies.has(row.token)) return replies.get(row.token)
@@ -404,13 +443,25 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     if (address(id, host) !== env) return null
     const name = JSON.stringify([env, id, host])
     const current = draftOf(name)
+    if (input.review !== undefined) {
+      if (input.review !== current.version || deliveryOf(name, env, id) !== 'unknown') return { conflict: true }
+      // Preserve the claimed text and journal. Only the next editor starts blank.
+      const version = writeDraft(name, current.text, true)
+      draftChanged()
+      return { version, guards: guards(env, id) }
+    }
     if (draft !== undefined) {
+      const delivery = deliveryOf(name, env, id)
       if (typeof draft !== 'string' || draft.length > messageLimit || draft.includes('\0') ||
-          !Number.isSafeInteger(version) || version !== current.version || claiming.has(name)) return { conflict: true }
+          !Number.isSafeInteger(version) || version !== current.version) return { conflict: true, delivery }
+      if (uncertain.size && uncertain.has(signatureOf(env, id, draft))) return { duplicate: true, guards: guards(env, id), delivery }
+      if (delivery) return { conflict: true, delivery }
       return { version: writeDraft(name, draft) }
     }
-    const verified = input.verify ? await homeChat(cli, env, id) : null
-    if (address(id, host) !== env || input.verify && !verified) return null
+    // A blocked draft can only show receipt review, never reset the chat.
+    const verify = input.verify && !deliveryOf(name, env, id)
+    const verified = verify ? await homeChat(cli, env, id) : null
+    if (address(id, host) !== env || verify && !verified) return null
     const rows = records.filter(row => belongsTo(row, id, env, host))
     const turns = rows
       .slice(-12).map(row => {
@@ -421,7 +472,9 @@ export function bottleDesk({ cli, storage, deliver, people, hosts, onDeskDone, n
     const last = rows.at(-1)
     const chat = verified || last?.chat
     const previous = last && last.chat === chat ? last.token : null
-    return { draft: draftOf(name), turns, previous, sessionVersion: chat ? sessionOf(name, chat) : null }
+    const latest = draftOf(name)
+    const delivery = deliveryOf(name, env, id)
+    return { draft: latest, delivery, guards: guards(env, id), turns, previous, sessionVersion: chat ? sessionOf(name, chat) : null }
   }
   async function open({ id, host, token } = {}, navigate) {
     await ready

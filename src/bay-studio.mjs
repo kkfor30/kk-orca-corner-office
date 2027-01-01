@@ -67,9 +67,9 @@ function paint(g, w, h, content) {
     g.font = weight + ' ' + size + 'px Arial,' + FONT
     g.fillText(s, x, y, max)
   }
-  if (w < 84 || h < 28) {
+  if (w < 84 || h < 28 || (count === 0 && !note && !rows.length)) {
     text(String(count), w * 0.045, h * 0.54, h * 0.91, tone, w * 0.31, 800)
-    text(title, w * 0.385, h * (note ? 0.3 : 0.41), Math.min(h * 0.42, w * 0.17), '#f6fffc', w * 0.58)
+    text(title, w * 0.385, h * (note ? 0.3 : count === 0 ? 0.5 : 0.41), Math.min(h * 0.42, w * 0.17), '#f6fffc', w * 0.58)
     if (note) text(note, w * 0.385, h * 0.76, h * 0.29, noteColor, w * 0.58)
     else
       for (let i = 0; i < Math.min(6, Number(count) || 0); i++) {

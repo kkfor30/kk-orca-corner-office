@@ -63,9 +63,10 @@ export function destinations({people, hosts, cli, openLink = launch, reminderRef
       return {state:'requested',target:item ? 'item' : 'bot',remote:env !== 'local'}
     } catch { return {state:'failed',reason:'launch'} }
   }
-  function member({id} = {}) {
-    const row = people().find(p => p.id === id && p.canOpen)
-    if (!row) return unavailable
+  function member({id, computer} = {}) {
+    const matches = people().filter(p => p.id === id && (computer === undefined || p.host === computer))
+    if (matches.length !== 1 || !matches[0].canOpen) return unavailable
+    const [row] = matches
     const number = row.kind === 'bot' && row.link?.match(/^orca:\/\/bot\/([a-z0-9_-]+)\?botItem=(\d+)$/i)
     return navigate({person:id, host:row.host, number:number?.[1] === id ? Number(number[2]) : undefined})
   }

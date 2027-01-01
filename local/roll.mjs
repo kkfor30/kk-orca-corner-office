@@ -14,12 +14,12 @@ function issued(requestId) {
 // The worker resolves the destination. Persist only a stable opaque receipt.
 // Changing the wording or reopening the same chat never changes a request ID.
 export function assignmentDelivery(deliver) {
-  return ({ env, person, chat, text, requestId, onReceipt }) => {
+  return ({ env, person, chat, text, requestId, onReceipt, current }) => {
     const digest = createHash('sha256').update(JSON.stringify([env, person, requestId])).digest('hex')
     const at = onReceipt ? 0 : issued(requestId)
     if (at === null) return 'invalid'
     const key = (onReceipt ? 'bottle-' : at ? 'roll-' + at + '-' : 'roll-') + digest
-    return deliver(key, async () => ({ env, chat, text, ...(onReceipt ? {onReceipt} : {}) }))
+    return deliver(key, async () => ({ env, chat, text, ...(onReceipt ? {onReceipt} : {}) }), current)
   }
 }
 
@@ -120,7 +120,7 @@ export function rollDesk({ people, hosts, cli, deliver }) {
       if (!chat || address(id, computer) !== env)
         return 'unavailable'
       attempted = true
-      return await deliver({ env, person: id, chat, text: text.trim(), requestId })
+      return await deliver({ env, person: id, chat, text: text.trim(), requestId, current: () => address(id, computer) === env })
     } catch {
       return attempted ? 'unknown' : 'unavailable'
     } finally {

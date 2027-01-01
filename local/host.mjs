@@ -1,6 +1,6 @@
 import {arrangeSeats,seats} from '../src/seat-plan.mjs'
 import { storageKey } from '../src/storage-key.mjs'
-import { change as tokenChange } from '../src/tokens/preferences.mjs'
+import { memberPreferences } from '../src/tokens/preferences.mjs'
 // 替原版插件里的 Orca 接口：名单来自本机小服务，选好的主题和换装存在浏览器里。
 import { observations } from '../src/whereabouts.mjs'
 import { withHelpers } from '../src/relations.mjs'
@@ -12,13 +12,14 @@ const setup=JSON.parse(document.getElementById('tide-house').textContent)
 const local=!setup.remote
 const KEY = setup.store,
   EVERY = 6_000
-const stored = (() => {
+function readSettings() {
   try {
     return JSON.parse(localStorage.getItem(KEY)) ?? {}
   } catch {
     return {}
   }
-})()
+}
+const stored = readSettings()
 const saved = {
   theme: themeOf(stored.theme).id,
   lang: LANGS.includes(stored.lang) ? stored.lang : setup.language,
@@ -28,6 +29,7 @@ const saved = {
   cast: stored.cast,
   tokens: stored.tokens,
 }
+const profiles=memberPreferences()
 const feeds=local?null:clientFeeds(setup.computers)
 const capture = new URLSearchParams(location.search).get('season')
 const observe=observations()
@@ -45,35 +47,59 @@ async function read() {
   }
   const next=JSON.parse(text)
   if(!Array.isArray(next.people)||!Array.isArray(next.lost))throw Error('缺少成员状态')
+  profiles.observe(next)
   team = next
   seen = text
   if(!team.unavailable && !team.lost.length && !team.unknownHosts?.length)lastSync=Date.now()
 }
 const first = read().catch(()=>{})
-const devices=setup.computers.map((d,i)=>({...d,id:'c'+i,defaultFloor:d.floor,enabled:true}))
+const devices=setup.computers.map((d,i)=>({...d,local:local&&d.local,id:'c'+i,defaultFloor:d.floor,enabled:true}))
+const tokens=()=>profiles.tokens(saved.tokens,team.people,local&&devices.length===1)
 function seating(){
-  const state=seats(devices,saved.seating,team.people,saved.cast)
+  const incomplete=team.pendingSources||team.unavailable||team.lost.length||team.unknownHosts?.length
+  const state=seats(devices,incomplete?structuredClone(saved.seating):saved.seating,team.people,saved.cast)
   return {...state,readOnly:true}
 }
 const snapshot = () => ({
   seating:seating(),
-  people: team.people.map(({ link, ...p }) => ({ ...p, ...(local && {canOpen:false}), pair:saved.pairs[p.id], skin: saved.skins[p.id] ?? '' })),
+  people: team.people.map(({ link, ...p }) => ({
+    ...p, ...(local && {canOpen:false}), ...profiles.look(p,saved)
+  })),
   busy: team.people.filter((p) => p.busy).length,
   asks: team.people.reduce((n, p) => n + p.asks, 0),
-  partial: team.lost.length > 0,
+  pendingSources:team.pendingSources,partial: team.lost.length > 0,
   why:team.why, unpaired:local?team.unpaired:undefined, memory:saved.cast,
   lost:team.lost,unavailable:!!team.unavailable,
   unknownHosts:team.unknownHosts,lastSync:team.lastSync||lastSync,
   eventsAvailable:team.eventsAvailable===true,events:team.events??[],
   theme: saved.theme,
-  tokens: saved.tokens,
+  tokens: tokens(),
   scene: { ...saved.scene, ...(SEASONS.includes(capture) ? { season:capture } : {}) },
   lang: saved.lang,
 })
 const listeners = {}
-function changed() {
-  localStorage.setItem(KEY, JSON.stringify(saved))
+function syncChoices() {
+  const current = readSettings()
+  profiles.sync(saved,{skins:{...current.skins},pairs:{...current.pairs},tokens:current.tokens})
+}
+addEventListener('storage', event => {
+  if (event.key !== KEY) return
+  syncChoices()
   for (const fn of listeners['office.changed'] ?? []) fn(null)
+})
+function changed(edit) {
+  if(!edit)syncChoices()
+  localStorage.setItem(KEY, JSON.stringify({...saved,...edit?.patch}))
+  if(edit)Object.assign(saved,edit.patch)
+  const undo=edit?.commit?.()
+  for (const fn of listeners['office.changed'] ?? []) fn(null)
+  return undo
+}
+function customize(kind,input) {
+  syncChoices()
+  const undo=changed(profiles.edit(saved,kind,input,team?.people))
+  const result=kind==='tokens'?tokens():snapshot()
+  return undo?{...result,undo}:result
 }
 const answers = {
   'office.house': () => setup,
@@ -84,7 +110,12 @@ const answers = {
     changed()
     return state
   },
-  'office.remember': (cast) => { saved.cast=cast; localStorage.setItem(KEY,JSON.stringify(saved)); return true },
+  'office.remember': (cast) => {
+    syncChoices()
+    localStorage.setItem(KEY,JSON.stringify({...saved,cast}))
+    saved.cast=cast
+    return true
+  },
   'office.get': async () => {
     if (!team) await first
     if (!team) await read()
@@ -106,8 +137,9 @@ const answers = {
     updatePolling()
     return 1
   },
-  'office.open': ({ id }) => {
-    const { link } = team.people.find((p) => p.id === id) ?? {}
+  'office.open': ({ id, computer }) => {
+    const matches = team.people.filter(p => p.id === id && (computer === undefined || (p.computer ?? p.host) === computer))
+    const link = matches.length === 1 && matches[0].link
     if (link) location.href = link
     return !!link
   },
@@ -116,12 +148,7 @@ const answers = {
     else await document.documentElement.requestFullscreen()
     return true
   },
-  'office.tokens': input => {
-    const before=saved.tokens
-    saved.tokens=tokenChange(before,input,team.people)
-    try { changed() } catch(e){ saved.tokens=before; throw e }
-    return saved.tokens
-  },
+  'office.tokens': input => customize('tokens',input),
   'office.theme': ({ theme }) => {
     saved.theme = themeOf(theme).id
     changed()
@@ -139,15 +166,7 @@ const answers = {
     changed()
     return true
   },
-  'office.skin': ({ id, skin, pair }) => {
-    if (!team?.people.some((p) => p.id === id)) throw Error('Unknown member')
-    if (skin) saved.skins[id] = skin
-    else delete saved.skins[id]
-    if (skin && pair) saved.pairs[id] = pair
-    else delete saved.pairs[id]
-    changed()
-    return snapshot()
-  },
+  'office.skin': input => customize('skin',input),
 }
 window.orca = {
   preview: local,

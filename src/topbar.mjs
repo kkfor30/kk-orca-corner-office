@@ -2,6 +2,98 @@
 import { decks } from './house.mjs'
 export const zone = key => 'at:' + key
 const zones = new Map()
+
+// The perks menu and its picker never coexist. Move the same small SVGs
+// between them, including when the first read is still in flight.
+export function treatPictures(treats) {
+  const images = new Map()
+  function picture(file) {
+    if (images.has(file)) return images.get(file)
+    const img = new Image(92, 92)
+    const src = '../assets/treats/' + file
+    img.alt = ''
+    let retried = false
+    img.onerror = () => {
+      if (!retried && img.closest('#menu[data-open=true]')) {
+        retried = true
+        img.src = src
+        return
+      }
+      img.style.visibility = 'hidden'
+      images.delete(file)
+    }
+    images.set(file, img)
+    img.src = src
+    // Never wait for decoding to enable the controls. Load errors use onerror.
+    img.decode?.().catch(() => {})
+    return img
+  }
+  for (const {file} of treats) picture(file)
+  return picture
+}
+
+// One physical Escape dismisses at most one layer. Some IMEs report only 229.
+export function escapeKey(e) {
+  return e.key === 'Escape' && !e.defaultPrevented && !e.repeat && !e.isComposing && e.keyCode !== 229
+}
+
+export function panelOpen() {
+  return document.querySelector('#quick[data-open=true],#card[data-open=true],#drawer[data-open=true],' +
+    '#slip[data-open=true],#menu[data-open=true],.desk-chat:not([hidden])')
+}
+
+// House cards and skill previews sit above the scene but below other controls.
+export function stageEscape(e) {
+  return escapeKey(e) && !panelOpen() &&
+    !document.querySelector('dialog[open],#plinth:not([hidden]),#loadcard:not([hidden]),.spyglass')
+}
+
+export function sceneEscape(e) {
+  return stageEscape(e) && !document.querySelector('.house-call:not([hidden]),#skill-preview:not([hidden])')
+}
+
+// A repaint can replace the opener, and a still-connected control may be hidden.
+export function restoreFocus(...targets) {
+  for (const target of targets) {
+    if (!target?.isConnected || target.disabled || target.closest('[hidden],[inert]')) continue
+    target.focus({preventScroll:true})
+    if (document.activeElement === target) return
+  }
+}
+
+// Refresh only the surface that owns focus. Several lists can show the same member.
+const rosterActions = new WeakMap()
+export function rosterFocus(active, surface) {
+  const prior = rosterActions.get(active)
+  const before = prior?.surface === surface && prior
+  let next
+  return {
+    track(button, action, id) {
+      rosterActions.set(button, { surface, action, id })
+      if (before && before.action === action && before.id === id) next = button
+    },
+    restore(fallback) {
+      if (before) (next ?? fallback).focus()
+    },
+  }
+}
+
+export function dialKey(event) {
+  const { key, currentTarget, target } = event
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(key)) return
+  const options = [...currentTarget.querySelectorAll('[role=radio]')]
+  const index = options.indexOf(target)
+  if (index < 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  const step = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
+  const next = key === 'Home' ? options[0] : key === 'End' ? options.at(-1)
+    : options[(index + step + options.length) % options.length]
+  next.focus()
+  if (next !== target) next.click()
+}
+
 export function updateDistricts({all,stats,district,focusState,tr,el,button,choose}) {
   const nav=document.querySelector('#districts')
   let status=document.querySelector('#task-states')

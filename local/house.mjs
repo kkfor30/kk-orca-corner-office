@@ -161,7 +161,7 @@ export function unpairedSettings(house, snapshot) {
 export function publicHouse(h) {
   return {
     owner: h.owner, title: h.title || h.plugin.name, place: h.place, wall: h.wall, language: h.language, icon: h.icon, store: h.store, desktop: h.plugin.desktop,
-    computers: h.computers.map(({ name, label, floor, deck }) => ({ name, label: label ?? '', floor: floor ?? 0, ...(deck && { deck }) })),
+    computers: h.computers.map(({ name, label, floor, deck, env }) => ({ name, ...(env==='local' && {local:true}), label: label ?? '', floor: floor ?? 0, ...(deck && { deck }) })),
     members: h.members.map(({ bot, id, computer, figure }) => ({ bot, id, computer, figure })),
     figureSource, welcome: !own, reviewComputer: h.computers.find(c=>c.env===h.reviewHost)?.name, fixedRoles: !!h.fixedRoles, opening: h.opening ?? '', ...(h.footprint && { footprint: h.footprint }),
     warnings: h.warnings.map(({ zh, en }) => ({ zh, en })),

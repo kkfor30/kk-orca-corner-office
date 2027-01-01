@@ -42,12 +42,19 @@ function none() {
   return { kind: 'none', ids: [], at: 0 }
 }
 
+export function eligibleMember(person) {
+  return (person.kind === 'bot' || person.kind === 'agent') &&
+    !(person.asks > 0 || person.askUnknown || person.private || person.offline ||
+      person.paused || person.unknown || person.lost ||
+      person.state === 'unknown' || person.status === 'unknown')
+}
+
 /**
  * Extract verifiable, active roster members.
  * Any member that is offline, paused, marked unknown/lost, not a bot/agent,
  * or duplicated with conflicting state/kind is excluded immediately.
  */
-function buildEligibleRoster(people) {
+export function buildEligibleRoster(people) {
   const eligible = new Map()
   const blocked = new Set()
   for (const person of people) {
@@ -55,16 +62,7 @@ function buildEligibleRoster(people) {
     const id = person.id
     if (typeof id !== 'string' || !id.trim() || id.trim() !== id) continue
     if (blocked.has(id)) continue
-    const validKind = person.kind === 'bot' || person.kind === 'agent'
-    const unavailable =
-      !validKind || person.asks > 0 || person.askUnknown || person.private ||
-      Boolean(person.offline) ||
-      Boolean(person.paused) ||
-      Boolean(person.unknown) ||
-      Boolean(person.lost) ||
-      person.state === 'unknown' ||
-      person.status === 'unknown'
-    if (unavailable) {
+    if (!eligibleMember(person)) {
       blocked.add(id)
       eligible.delete(id)
       continue

@@ -18,15 +18,17 @@ Choose **Perks → Gather** to call idle teammates to the lobby. The list shows 
 
 <p align="center"><img src="images/assign-en.webp" width="420" alt="A draft assignment for Copy in the Gather list"></p>
 
-Gathering sends nothing. Assignments, review replies and bottles go to real chats. To see a handoff and a meeting without sending anything, choose **Teamwork** at the bottom left.
+Gathering sends nothing. Assignments, review replies and bottles go to real chats. To see a handoff and a meeting without sending anything, choose **Teamwork** at the bottom left. The demo needs three eligible bots. If you see a lower count, try again when more teammates are available.
 
 ## Continue a conversation at a desk
 
 In the desktop plugin, click a bot that accepts messages. Click the arrow or press **Enter** to send your message. Press **Shift + Enter** for a new line. A wide panel previews replies. In a narrow panel, choose **Expand** to read the thread. An unread update at the bottom takes you back to the conversation. If a reply cannot be matched to your turn, open the original chat.
 
+The desk and bottle share a draft for the same recipient. If the draft or home chat changes, review it before sending. If delivery is uncertain, check the original chat. While you check, different text in another window is unsaved and will be lost if you close that window or switch views. Use “Checked chat, write a new message” when available to continue editing or start a different message. Do not resend the original. In Simple view, open the bottom notification to read a full desk reply. If the reply cannot be verified, retry or check the original chat before marking it read.
+
 ## Choose separate looks for bots and workers
 
-- **Main Bot**. Right-click the bot or use the **⋯** menu at its desk, then choose **Outfit**. Pick from 39 Bay originals, Job roles and AI heroines or [make your own](make-your-bot.md#english). Previewing a signature move sends nothing.
+- **Main Bot**. Right-click the bot, press **Shift + F10** while it has focus, or use the **⋯** menu at its desk, then choose **Outfit**. Pick from 39 Bay originals, Job roles and AI heroines or [make your own](make-your-bot.md#english). Previewing a signature move sends nothing.
 - **Worker**. Switch tabs in **Outfit** to match workers by engine or choose from 10 Model pets, 14 Bay pals and 10 Tokens. Workers take a nearby seat first. Their markers appear at handoff or when seats run out.
 - **Global default**. Set a default in **Theme → Worker**. A bot’s own override takes priority. Choose **Auto by engine** to match workers by engine, or **Use global default** to remove the override. Choose **Undo** to revert a change.
 

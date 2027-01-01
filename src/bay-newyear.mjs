@@ -38,7 +38,8 @@ export function performance(stage, state, atDoor) {
   const camera = cameraRide(),
     crowd = audience(plan, atDoor, 'newyear')
   let sky,
-    cue = {},
+    // The incoming room can receive Stop before its first clock tick.
+    cue = state.cue ?? {},
     minute = -1
   function release() {
     sky?.dispose()
@@ -61,7 +62,7 @@ export function performance(stage, state, atDoor) {
       state.play = null
       state.after = 0
       state.silenced = quiet
-      cue = {}
+      state.cue = cue = {}
     },
     get playing() {
       return !!sky
@@ -84,7 +85,7 @@ export function performance(stage, state, atDoor) {
     before(t, quiet, view, goal, fit, w, h, blocked) {
       const date = new Date()
       if (quiet && !cue.still) release()
-      cue = evening(state, date, quiet)
+      state.cue = cue = evening(state, date, quiet)
       cue.year = stage.theme.year
       cue.digit = countdown(cue.at)
       harbor(t, date, quiet, !!(cue.watch || cue.embers))

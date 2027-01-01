@@ -1,4 +1,5 @@
 import { floorY } from '../plan.mjs'
+import { escapeKey, panelOpen } from '../topbar.mjs'
 import { clamp, mix, present, ramp } from './kit.mjs'
 
 // One moving view of the real crew. Only the brass frame and the readout
@@ -60,7 +61,11 @@ export function periscope({cast,move,pins,reduced,stop,locate,notify}){
   shell.onwheel=e=>{e.stopPropagation();e.preventDefault()}
   shell.ondblclick=e=>e.stopPropagation()
   const outside=e=>{if(!shell.contains(e.target))stop()}
-  const escape=e=>{if(e.key==='Escape'){e.preventDefault();stop()}}
+  const escape=e=>{
+    if(!escapeKey(e)||panelOpen()||document.querySelector('dialog[open],#plinth:not([hidden])'))return
+    e.preventDefault()
+    stop()
+  }
   document.addEventListener('pointerdown',outside,true)
   document.addEventListener('keydown',escape)
   function draw(t,{view,project,scale,w,h}){

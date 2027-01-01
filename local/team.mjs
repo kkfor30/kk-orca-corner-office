@@ -286,6 +286,9 @@ export async function read({ env, name: where, label, only }, bindings, permissi
 }
 
 export function makeReader(sources=hosts,headers=recentEvents,permissions,cache=new Map(),load=read,budget){
+  // The missed-poll grace applies only to continuously enabled sources.
+  // A reconnected computer must supply its own fresh roster and permissions.
+  for(const [env,row] of cache)if(!sources.some(h=>h.env===env&&h.name===row.name))cache.delete(env)
   const last=sources.map(({name,env})=>cache.get(env)??{name,people:[],at:0,lost:false})
   let running,until=0
   return async function team(force=false,onFirst,recheck,priority){

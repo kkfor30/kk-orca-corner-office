@@ -1,5 +1,6 @@
 import { storageKey } from './storage-key.mjs'
 import { tr } from './language.mjs'
+import { stageEscape, sceneEscape } from './topbar.mjs'
 import { called, decks, house, lower, upper, shorten, zoned } from './house.mjs'
 import * as T from '../assets/vendor/three.mjs'
 import { observePanel } from './occlusion.mjs'
@@ -220,7 +221,7 @@ export function stage(
     if(span)hold(span)
     dirty=true;schedule()
   },id=>hover(id,true),beacon,remarks)
-  const assembly=gathering(scene,canvas,shootDiscussion,layers,()=>{dirty=true;schedule()})
+  const assembly=gathering(scene,canvas,shootDiscussion,layers,()=>{dirty=true;schedule()},notify)
   const newMail=watchMail()
   // Keep only opaque bot IDs locally, never names, activities or event data.
   // A restricted webview can still keep addresses for the current session.
@@ -257,14 +258,33 @@ export function stage(
     dirty=true;due=0;halt();schedule()
   },()=>{
     visit.dismiss();perks.stop();skills.clear();calls.cancel();assembly.stop(true);hover('')
-  },()=>startConversation(),quietSkills,standReady)
+  },startConversation,quietSkills,standReady)
+  function discussionCamera(){
+    return {goal:{...goal},touched,bayReturn,fit,w,h,plan}
+  }
   function shootDiscussion(which,members){
     if(which==='save'){
-      savedCamera={goal:{...goal},touched}
+      savedCamera=discussionCamera()
+      bayReturn=null
       return
     }
     if(which==='restore'){
-      if(savedCamera?.touched){Object.assign(goal,savedCamera.goal);touched=true}
+      if(scopedDemo){
+        // A cast change can end the demo inside a frame. Finish that frame
+        // before rebuilding the filtered room and restoring its camera.
+        const session=scopedDemo
+        queueMicrotask(()=>restoreScope(session))
+        return
+      }
+      if(savedCamera?.touched){
+        Object.assign(goal,savedCamera.goal)
+        touched=true
+        bayReturn=savedCamera.bayReturn
+        // Returning to the same deck rebuilds its plan, even without a resize.
+        const previous=savedCamera.plan
+        if(savedCamera.w===w&&savedCamera.h===h&&previous.width===plan.width&&previous.depth===plan.depth&&
+           previous.harbor===plan.harbor&&shapeOf(previous)===shapeOf(plan))fit=savedCamera.fit
+      }
       else overview()
       savedCamera=null
     }else if(which==='overview'){
@@ -339,8 +359,19 @@ export function stage(
     if (lasts) hold(lasts)
     schedule()
   }
+  // Keep the old materials' program references until the replacement has drawn.
+  // Never carry them across a second swap or a stopped frame loop.
+  let retiring, retirementTimer
+  function releaseMaterials() {
+    if (!retiring) return
+    clearTimeout(retirementTimer)
+    const materials = retiring
+    retiring = null
+    for (const m of materials) m.dispose()
+  }
   /** The room is being taken down around them. */
   function stow() {
+    releaseMaterials()
     clearTimeout(countdownTimer)
     stopTurn()
     perks.stop()
@@ -365,14 +396,41 @@ export function stage(
     }
   }
   const familyView=()=>({plan,navigation,compact:plan.narrow,still:manual})
-  function startConversation(){
-    if(!crewDirector||!plan)return
-    if(scope!=='all|')tourScope('all')
-    if(!assembly.start(t,[...crew.values()],familyView(),crewDirector)){
-      const b=document.querySelector('#bay-talk span')
-      b.textContent=tr('等待三位成员到岗','Needs three people here')
-      setTimeout(()=>{if(b.isConnected)b.textContent=tr('协作演示','Teamwork')},2400)
+  let scopedDemo
+  function restoreScope(session){
+    if(scopedDemo!==session)return
+    scopedDemo=null
+    savedCamera=null
+    if(closed||scope!=='all|')return
+    session.restore()
+    savedCamera=session.camera
+    shootDiscussion('restore')
+  }
+  listen(window,'keydown',e=>{
+    if(!scopedDemo||assembly.preview||!sceneEscape(e))return
+    e.preventDefault()
+    restoreScope(scopedDemo)
+  },true)
+  async function startConversation(beforeStart){
+    if(scopedDemo||assembly.preview)return false
+    if(!crewDirector||!plan||trips.active){
+      notify(tr('请等成员回到办公室后再试。','Try again when the team is back in the office.'))
+      return false
     }
+    if(scope!=='all|'){
+      if(!assembly.canStart(everyone))return false
+      const session=scopedDemo={camera:discussionCamera(),restore:tourScope('all')}
+      const incoming=[...crew.values()].filter(a=>a.p.kind==='bot'&&!a.mesh)
+      if(incoming.length)await Promise.allSettled(incoming.map(a=>a.load))
+      if(session!==scopedDemo)return false
+      if(closed||lost||scope!=='all|'||trips.active||displayStand.active){
+        restoreScope(session)
+        return false
+      }
+    }
+    const ok=assembly.start(t,[...crew.values()],familyView(),crewDirector,beforeStart)
+    if(!ok&&scopedDemo)restoreScope(scopedDemo)
+    return ok
   }
   let noticing = 0
   const crisp = clarity()
@@ -434,18 +492,26 @@ export function stage(
   }
   let bayReturn=null
   const holidayState = {}
-  function stopShowCamera() {
+  function stopShowCamera(userMove = true) {
+    // A replay can be queued before the arriving room has a camera ride.
+    const target = changing?.show ?? holidayState
+    if (userMove && target.replay) target.keepView = true
     if (room?.newyear?.riding) {
       room.newyear.stopCamera()
       touched = true
     }
   }
   const festivalShow = () => theme?.festival && theme.festival !== 'newyear'
-  const playingFestival = () => (holidayState.replay || room?.newyear?.presenting) ? theme.festival : ''
+  // Keep a request for the selected holiday out of the still-visible room.
+  const playingFestival = () => changing?.show?.replay ? changing.next.festival
+    : (holidayState.replay || room?.newyear?.presenting) ? theme.festival : ''
   let announced = ''
-  function stopFestival() {
-    holidayState.replay = false
-    const show = room?.newyear
+  function stopFestival(explicit = true) {
+    const target = changing?.show ?? holidayState
+    const show = changing?.show ? null : room?.newyear
+    // Midnight can make an opening due while the old show is still on stage.
+    if (explicit && (target.replay || (festivalShow() && show?.clockDue()))) target.stoppedOn = new Date()
+    target.replay = false
     if (show?.presenting) {
       const quiet = manual || reduced.matches
       show.cancel(view, goal, quiet)
@@ -456,7 +522,7 @@ export function stage(
     schedule()
   }
   function yieldFestival() {
-    if (playingFestival()) stopFestival()
+    if (playingFestival()) stopFestival(false)
   }
   function warmFestival() {
     const show = room?.newyear
@@ -642,7 +708,7 @@ export function stage(
     renderer.setDrawingBufferSize(w, h, ratio)
   }
   function layout() {
-    stopShowCamera()
+    stopShowCamera(false)
     layers.spoil()
     w = canvas.clientWidth
     h = canvas.clientHeight
@@ -874,6 +940,7 @@ export function stage(
   const stirred = (e) => !rested || Math.abs(e.clientX - rested.x) + Math.abs(e.clientY - rested.y) >= 1
   for (const type of ['pointermove', 'pointerdown', 'pointerup'])
     listen(window, type, (e) => (rested = { x: e.clientX, y: e.clientY }))
+  const menuTargets = new WeakMap()
   function paint(a, p) {
     a.p = p
     const key = JSON.stringify([
@@ -982,6 +1049,15 @@ export function stage(
       oldClick()
     }
     line.onclick=oldClick
+    for (const node of [face, line]) {
+      menuTargets.set(node, p.id)
+      node.onkeydown = e => {
+        if (e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
+            !(e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10')) return
+        e.preventDefault()
+        hover(p.id, true, node)
+      }
+    }
     line.onpointerenter=line.onpointermove=face.onpointermove
     line.onpointerleave=face.onpointerleave
     if(waiting)face.setAttribute('aria-haspopup','dialog')
@@ -1240,12 +1316,25 @@ export function stage(
     } finally { clearTimeout(timer) }
   }
   // Once the office has painted, add the distant village to its cached scenery.
-  function addTown(house) {
-    house.loadingTown = true
-    const lighting = house.lighting ?? holidayModule(theme.festival)
+  // Without a sweep to cover a missing town, keep the old room
+  // interactive through the asynchronous work and swap just before assembly.
+  function addTown(house, job) {
+    let pending = !!job
+    if (pending) job.waitingTown = true
+    else house.loadingTown = true
+    const current = () => !closed && !lost && (pending ? changing === job && plan === job.plan : room === house)
+    function attach() {
+      if (!pending) return
+      pending = false
+      house.loadingTown = true
+      commitDress(job, true)
+    }
+    const next = job?.next ?? theme
+    const lighting = house.lighting ?? holidayModule(next.festival)
     Promise.all([import('./bay-town.mjs'), lighting]).then(async ([{ buildTown, prepareHomes }, lights]) => {
-      if (closed || lost || room !== house) return
+      if (!current()) return
       if (lights?.fallback && !lights.dress) {
+        attach()
         // No harbor assets at all. Leave a usable everyday lighthouse.
         theme = { ...theme, festival: '' }
         rebuild()
@@ -1253,17 +1342,24 @@ export function stage(
         schedule()
         return
       }
-      const heads = await prepareHomes(everyone, crew)
-      if (closed || lost || room !== house) return
       // The aurora is a screen-sized painting. Prepare it separately from
       // both the houses and the frame that first uploads the sky texture.
-      const backdrop = house.switched && lights?.backdrop && { w, h, art: lights.backdrop({w,h,theme,room:house}) }
+      const backdrop = (job || house.switched) && lights?.backdrop && { w, h, art: lights.backdrop({w,h,theme:next,room:house}) }
       if (backdrop) {
         await afterPaint()
-        if (closed || lost || room !== house) return
+        if (!current()) return
       }
+      // Costumes can change while the sky is painted. Pair the sign and
+      // its lot with the same roster, even if a refresh overtook the load.
+      let residents, heads
+      do {
+        residents = everyone
+        heads = await prepareHomes(residents, crew)
+        if (!current()) return
+      } while (residents !== everyone)
+      attach()
       reserveHomes()
-      house.town = buildTown(house, plan, theme, everyone, addresses,(marks)=>{
+      house.town = buildTown(house, plan, theme, residents, addresses,(marks)=>{
         if (room !== house || closed) return
         if (marks) layers.sort(house.still)
         layers.spoil(true)
@@ -1275,7 +1371,7 @@ export function stage(
       trips.sync(everyone,crew,true)
       // The town and the festival sky both upload large batches. Give the
       // town a paint of its own before adding reflections and moving lights.
-      if (house.switched && lights?.performance) {
+      if (!manual && !job?.time && house.switched && lights?.performance) {
         layers.sort(house.still)
         dirty = true
         schedule()
@@ -1307,7 +1403,8 @@ export function stage(
       dirty = true
       schedule()
     }).catch(error => {
-      if (!closed && !lost && room === house) {
+      if (current()) {
+        if (pending) cancelDress()
         stopTurn()
         console.error(error)
         failed?.()
@@ -1556,7 +1653,12 @@ export function stage(
   /** The same plan and the same people, in a house put up anew around them. */
   function rebuild(prepared) {
     stow()
-    room.dispose()
+    if (prepared && shown() && !lost && !closed) {
+      retiring = []
+      // Bound the handoff even if assembly fails before the next draw.
+      retirementTimer = setTimeout(releaseMaterials, 1000)
+    }
+    room.dispose(retiring)
     room = prepared ?? build(scene, plan, theme)
     if (prepared) {
       room.switched = true
@@ -1576,10 +1678,14 @@ export function stage(
     attempt++
     if (closed) return
     lost = true
+    cancelGesture()
     clearTimeout(countdownTimer)
     stats.sleep(true)
     stopTurn()
+    const pending = changing
     cancelDress()
+    // Drop the partial meshes, but retain the latest requested finish.
+    if (pending) changing = { plan, next: pending.next, key: pending.key, show: pending.show, steps: [] }
     halt()
     interrupted(true)
   })
@@ -1594,7 +1700,8 @@ export function stage(
     layers.renew()
     stats.renew()
     if (room) {
-      rebuild()
+      if (changing) nextDress(true)
+      else rebuild()
       shine(light)
     }
     lost = false
@@ -1635,22 +1742,31 @@ export function stage(
     if (plan !== job.plan) {
       // A resize may have replaced the entire layout in the meantime.
       cancelDress()
-      applyDress(job.next, job.key)
+      applyDress(job)
       return
     }
     if (!job.house) job.house = build(new T.Group(), plan, job.next, job.steps)
     else job.steps.shift()?.()
     if (immediate) while (job.steps.length) job.steps.shift()()
     if (job.steps.length) {
-      dirty = true
+      if (!manual) dirty = true
       return
     }
+    if (!immediate && job.waitingTown) return
     if (job.waiting && !immediate && allowTurn(job.next)) return
+    commitDress(job, immediate)
+  }
+  function commitDress(job, immediate) {
     job.house.lighting = job.lighting
-    changing = null
     const effect = !immediate && job.loaded && allowTurn(job.next)
       ? lanternTurn(layers, room, camera, canvas, w, h) : null
-    applyDress(job.next, job.key, job.house, !!effect)
+    // An active show can veto the sweep, and a capture can fail.
+    if (!immediate && !effect && job.house.station) {
+      addTown(job.house, job)
+      return
+    }
+    changing = null
+    applyDress(job, job.house, !!effect)
     if (effect) turn = Object.assign(effect, { posture, deadline:performance.now()+5000 })
   }
   function dress(id, now, shape = 'auto', saved) {
@@ -1663,11 +1779,16 @@ export function stage(
       changing.next = next
       return
     }
+    const show = changing && changing.next.festival === next.festival ? changing.show : null
     cancelDress()
-    if (turn && key !== finish) stopTurn()
+    // A rapid second change must not uncover the first town mid-build.
+    if (turn && room.lit && key !== finish) stopTurn()
     // Keep the old room interactive while the next one is being furnished.
-    if (room?.town && theme.festival !== next.festival && !lost && shown() && !displayStand.active && !manual) {
-      const job = changing = { plan, next, key, steps: [] }
+    const holiday = theme?.festival !== next.festival
+    const time = !holiday && theme?.phase !== next.phase
+    if (key !== finish && (room?.town || room?.switched) && (holiday || time) &&
+        !lost && shown() && !displayStand.active) {
+      const job = changing = { plan, next, key, time, show, steps: [] }
       if (allowTurn(next)) {
         job.waiting = true
         job.lighting = holidayModule(next.festival)
@@ -1679,18 +1800,18 @@ export function stage(
           schedule()
         })
       }
-      dirty = true
+      if (!manual) dirty = true
       schedule()
       return
     }
-    applyDress(next, key)
+    applyDress({ next, key, show })
   }
-  function applyDress(next, key, prepared, immediateLight = false) {
+  function applyDress({ next, key, show }, prepared, immediateLight = false) {
     if (key !== finish) {
       if (next.festival !== theme?.festival) {
         // Changing holidays can tear down the old room before its last tick.
         if (room?.newyear?.riding) room.newyear.cancel(view, goal, quietSkills())
-        Object.assign(holidayState, { play: null, replay: false, after: null, silenced: false })
+        Object.assign(holidayState, { play: null, cue: null, replay: false, after: null, silenced: false, stoppedOn: null }, show)
       }
       finish = key
       theme = next
@@ -1728,8 +1849,9 @@ export function stage(
     if (dirty) return true
     if (displayStand.active) return !displayStand.paused
     if (manual) return motionUntil > t || calls.previewing || assembly.preview
-    // Let the last live frame settle at full resolution before parking.
-    return !expired(performance.now()) || mode === 'live' || finishing()
+    // The RAF timestamp can precede the deadline even when this check is
+    // already past it. Keep Auto awake until draw restores full resolution.
+    return !expired(performance.now()) || mode === 'live' || finishing() || (chosen === 'auto' && crisp.step > 0)
   }
   function activity(now = performance.now()) {
     activeUntil = Math.max(activeUntil, now + 1450)
@@ -1741,6 +1863,7 @@ export function stage(
     const next = renderGear(chosen, shown(), engaged(), performance.now() - lastInput)
     if (next === mode) return
     if(next==='hidden'){
+      cancelGesture()
       // Keep short tab switches warm. Reclaim only reproducible frame and
       // shadow targets, never the camera, cast or their network resources.
       releaseTimer = setTimeout(() => {
@@ -1754,7 +1877,9 @@ export function stage(
         dirty = true
       }, 20_000)
       stopTurn()
-      if (changing) nextDress(true)
+      // Resume a holiday change with the old town still visible, even if
+      // the panel was hidden before we could start preparing the new one.
+      if (changing && ((!manual && changing.time) || !room?.town)) nextDress(true)
       clearTimeout(visitTimer)
       clearTimeout(countdownTimer)
       pins.classList.add('quiet')
@@ -1775,6 +1900,7 @@ export function stage(
     attend(mode)
   }
   function halt() {
+    releaseMaterials()
     cancelAnimationFrame(frame)
     clearTimeout(timer)
     frame = timer = 0
@@ -1808,9 +1934,13 @@ export function stage(
     dirty = true
     schedule()
   })
+  // A still room only needs preparation callbacks until the town takes over.
+  function preparingStill() {
+    return manual && changing && !changing.waitingTown && !displayStand.active
+  }
   function schedule() {
     if (closed || lost || !plan || !shown()) return
-    if (!needsFrame()) {
+    if (!needsFrame() && !preparingStill()) {
       parked = true
       planWakeups()
       due = 0
@@ -1854,6 +1984,10 @@ export function stage(
     frame = 0
     if (closed || lost || !shown()) return
     gear()
+    if (preparingStill() && !needsFrame()) {
+      nextDress()
+      return schedule()
+    }
     const quiet = manual || now - lastInput >= REST[chosen].quiet
     const slow = !manual && mode === 'ambient' && quiet
     // A single hover or reply shouldn't launch a long, unrelated coffee trip.
@@ -1895,9 +2029,10 @@ export function stage(
     t += dt
     room.harbor?.(t,new Date(),quietSkills(),false)
     room.newyear?.before(t,manual || reduced.matches,view,goal,fit,w,h,
-      (touched && !holidayState.replay && !room?.newyear?.riding) || !!reviewCamera || calls.previewing || assembly.preview || scan.active || trips.active ||
+      (holidayState.replay ? holidayState.keepView : touched && !room?.newyear?.riding) ||
+      !!reviewCamera || calls.previewing || assembly.preview || scan.active || trips.active ||
       !!document.querySelector('#confirm[open],#card[data-open="true"],#slip[data-open="true"]'),
-      perks.active || trips.active || coast()?.mailing())
+      perks.active || trips.active || coast()?.mailing(), changing?.time)
     if (announced !== playingFestival()) {
       announced = playingFestival()
       showChanged()
@@ -2071,7 +2206,10 @@ export function stage(
       const singleFrame = !needsFrame()
       if (turn) layers.turn(room.world,turn,()=>layers.draw(calm,renderer.shadowMap.needsUpdate,now,area,false,singleFrame))
       else layers.draw(calm, renderer.shadowMap.needsUpdate, now, area, zooming && !moving && !showRunning(), singleFrame)
-    } finally {stats.end()}
+    } finally {
+      if (retiring) releaseMaterials()
+      stats.end()
+    }
     measureFrame()
     if (opened && room.station && !room.loadingTown) addTown(room)
     if (changing) nextDress()
@@ -2234,13 +2372,28 @@ export function stage(
   // Fingertips are never quite still, so they get more slack than a mouse.
   let moved = 0,
     slack = 5
+  // A release outside the window may never deliver pointerup to this page.
+  function cancelGesture() {
+    pointers.clear()
+    surface.classList.remove('dragging')
+    goBack = null
+  }
+  listen(window, 'blur', cancelGesture)
   listen(surface, 'contextmenu', (e) => e.preventDefault())
   listen(surface, 'pointerdown', (e) => {
     // The first finger down means no other is, even if one was never seen leaving.
     if (e.isPrimary) pointers.clear()
     if (!pointers.size) moved = 0
     slack = e.pointerType === 'touch' ? 12 : 5
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey })
+    // A repaint can replace both buttons between press and release. Keep the
+    // scoped member ID and commit only on release, never on contextmenu.
+    const touch = e.pointerType === 'touch'
+    const context = e.button === 2 || (!touch && e.button === 0 && e.ctrlKey && /mac/i.test(window.navigator.platform))
+    const member = (context || touch) && menuTargets.get(e.target.closest('button'))
+    if (member && context) hover('')
+    if (pointers.size) moved = Math.max(moved, slack)
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey,
+      member, touch, since: e.timeStamp })
   })
   listen(window, 'pointermove', (e) => {
     const p = pointers.get(e.pointerId)
@@ -2276,13 +2429,24 @@ export function stage(
   })
   for (const type of ['pointerup', 'pointercancel'])
     listen(window, type, (e) => {
+      const p = pointers.get(e.pointerId)
       pointers.delete(e.pointerId)
       if (!pointers.size) surface.classList.remove('dragging')
+      if (type !== 'pointerup' || !p?.member || moved >= slack) return
+      const distance = Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y)
+      if (distance < slack && p.touch && e.timeStamp - p.since < 500) return
+      moved = slack // Consume the click synthesized after a long press or Control-click.
+      if (distance >= slack) return
+      // Touch implicitly captures the original target even if it has moved.
+      const hit = p.touch ? document.elementFromPoint(e.clientX, e.clientY) : e.target
+      const origin = hit?.closest?.('button')
+      if (origin?.isConnected && menuTargets.get(origin) === p.member) hover(p.member, true, origin)
     })
   listen(surface,
     'click',
     (e) => {
-      if (moved < slack) return
+      // Keyboard activation has no pointerdown to reset an earlier orbit.
+      if ((e.detail === 0 && !e.pointerType) || moved < slack) return
       e.stopPropagation()
       e.preventDefault()
       moved = 0
@@ -2406,7 +2570,11 @@ export function stage(
     assembly.stop(true)
     const saved={...goal},wasTouched=touched
     const oldScope=scope
-    const cancel=event=>{if(event.key==='Escape')calls.cancel()}
+    const cancel=event=>{
+      if(!stageEscape(event))return
+      event.preventDefault()
+      calls.cancel()
+    }
     const ok=await calls.preview(a,spec,()=>{
       demoTag.hidden=true
       delete canvas.dataset.demo
@@ -2457,10 +2625,10 @@ export function stage(
     clearTimeout(highlightTimer)
     resize.disconnect()
     events.abort()
-    stopTurn()
+    cancelGesture()
+    stow()
     cancelDress()
     skills.clear()
-    perks.stop()
     fx.close()
     sky.dispose()
     displayStand.destroy()
@@ -2472,7 +2640,15 @@ export function stage(
     calls.close();clearTimeout(fading);clearTimeout(noticing)
     demoTag.remove()
     stopObserving()
-    for (const actor of crew.values()) actor.dispose()
+    clearTags()
+    for (const { pin } of spots) {
+      clearTimeout(pin.rung)
+      pin.remove()
+    }
+    for (const actor of crew.values()) {
+      actor.pin.remove()
+      actor.dispose()
+    }
     crew.clear()
     room?.dispose()
     stats.close()
@@ -2571,18 +2747,21 @@ export function stage(
     get playingFestival(){return playingFestival()},
     stopFestival,
     replayNewYear(){
-      nextDress(true)
-      if (room?.harbor) return
+      const arriving = changing && changing.next.festival !== theme?.festival
+      if (room?.harbor && !arriving) return
       visit.dismiss()
       scan.stop()
       perks.stop()
       coast()?.cancelBottle()
       activity()
-      holidayState.replay = true
+      const request = { replay: true, keepView: false, stoppedOn: null }
+      if (arriving) changing.show = request
+      else Object.assign(holidayState, request)
       dirty=true
       schedule()
     },
     magnify,
+    memberButton(id){return crew.get(id)?.face},
     seeBay,
     focus,
     leaveReview,

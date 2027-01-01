@@ -48,6 +48,19 @@ test('replay holds each numeral a full second and welcomes the calendar year acr
   assert.equal(countdown(evening(state, edge, true).at), 0)
 })
 
+test('stopping a queued New Year replay leaves the first visit unseen until play', () => {
+  const day = new Date(2027, 0, 1, 12), state = { stoppedOn: day }
+  const seen = []
+  const storage = { getItem: () => null, setItem: (_, year) => seen.push(year) }
+  assert.equal(evening(state, day, false, storage).start, undefined)
+  assert.deepEqual(seen, [])
+  state.replay = true
+  assert.equal(evening(state, day, false, storage).at, -5)
+  assert.deepEqual(seen, ['2027'])
+  const previous = { stoppedOn: new Date(2026, 11, 31, 21) }
+  assert.equal(evening(previous, day, false, storage).at, -1.8)
+})
+
 test('sky accepts four simultaneous salutes, frees slots, and releases its only draw batch', () => {
   const room = {
     world: new T.Group(), townMaterials: [],

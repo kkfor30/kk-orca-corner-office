@@ -46,7 +46,6 @@ body.plain[data-night=true] {
 .pb-toolbar{margin:24px 0;gap:10px;flex-wrap:wrap}
 .pb-tabs{gap:4px}
 .pb-tabs button{color:var(--text);padding:8px 14px;gap:8px;font-size:14px}
-.pb-tabs button span{font-size:12px;font-variant-numeric:tabular-nums}
 .pb-tabs button[aria-pressed=true],.pb-primary{background:var(--accent);color:var(--base)}
 .pb-search{width:192px;gap:8px;padding:0 12px;height:37px;border-radius:11px;color:var(--text);background:var(--card);border:1px solid var(--edge)}
 .pb-search svg,.pb-floor svg{width:17px;height:17px}
@@ -86,6 +85,7 @@ body.plain[data-night=true] {
 .plain #menu.pick{position:static;inset:auto;margin:0;border:0;box-shadow:none;width:auto;max-height:85dvh;padding:19px;overflow:auto;backdrop-filter:none}
 .pb-who{gap:11px}
 .pb-who div{flex:1;min-width:0}
+.pb-who h2{white-space:normal;overflow-wrap:anywhere}
 .pb-who small{color:var(--text)}
 .pb-acts{margin-top:18px;gap:9px;flex-wrap:wrap}
 .pb-acts button{flex:1}

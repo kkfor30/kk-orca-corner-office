@@ -12,7 +12,7 @@ const item = () => ({ number:7, uid:'item-key', status:'needs_you', owner:{botId
   chat:{kind:'home',id:'home'}, title:'Desk decision', revision:1,
   question:{eventId:'event-key',decisions:[{question:'Keep this'}, {question:'Replace this'}]} })
 
-function worker(t, paired=false) {
+function worker(t, paired=false, member=pilot) {
   const state = { item:item(), sent:[], waits:0, pages:[], errors:[], requests:[] }
   const storage = new Map([['render-mode','still']])
   if (paired) storage.set('seating.1',{seen:true,enabled:['local','west'].map(env=>
@@ -20,7 +20,7 @@ function worker(t, paired=false) {
   const handlers = {}, permissions=[]
   const command = async (env, kind, verb, target, ...args) => {
     if (kind==='worktree') return {worktrees:[]}
-    if (verb==='list') return {bots:[pilot]}
+    if (verb==='list') return {bots:[member]}
     if (verb==='item') {
       const items=paired||args.includes('planned,done')?[]:[state.item]
       return {items,counts:{needs_you:items.length}}
@@ -85,7 +85,7 @@ async function openView(t,f,view) {
     if(!/^\/(src|assets|casts)\//.test(path))return route.abort()
     const file=new URL('..'+path,import.meta.url)
     if(path==='/src/panel.mjs')return route.fulfill({contentType:'text/javascript',
-      body:readFileSync(file,'utf8')+'\nwindow.reviewPilot=()=>review("pilot"); window.gather=()=>roll.start()'})
+      body:readFileSync(file,'utf8')+'\nwindow.reviewPilot=()=>review(rosterPeople.find(p=>p.sourceId==="pilot"&&p.computer==="local").id); window.gather=()=>roll.start()'})
     return route.fulfill({path:fileURLToPath(file)})
   })
   await page.exposeFunction('ipc',(name,input)=>{
@@ -158,7 +158,12 @@ test('P1-05: closed desk completion and read state reach both views, hidden view
   await send('first-desk-request')
   for(const page of f.pages)await dock(page).waitFor()
   assert.equal(f.waits,1)
-  await dock(plain).evaluate(node=>node.click())
+  await dock(plain).click()
+  // An empty history cannot verify the reply. Both reminders must survive
+  // until the reader explicitly marks this receipt read.
+  await plain.getByText(/Reply unavailable/).waitFor()
+  for(const page of f.pages)assert.equal(await dock(page).count(),1)
+  await plain.getByRole('button',{name:'Mark read'}).click()
   for(const page of f.pages)await dock(page).waitFor({state:'hidden'})
   await send('second-desk-request')
   for(const page of f.pages)await page.evaluate(()=>window.hide(true))
@@ -173,6 +178,70 @@ test('P1-05: closed desk completion and read state reach both views, hidden view
   assert.equal(f.waits,2)
 })
 
+test('a context click pins the chosen namesake, while a right drag or Escape leaves no menu',edge,async t=>{
+  const f=worker(t,true)
+  const page=await openView(t,f,'3d')
+  const face=page.locator('.face[data-name="Pilot West"]')
+  const menu=page.locator('#quick[data-open=true]')
+  await face.click({button:'right'})
+  await page.mouse.move(1,1)
+  await page.waitForTimeout(450)
+  assert.match(await menu.innerText({timeout:5000}),/Pilot West/)
+  await page.keyboard.press('Escape')
+  assert.equal(await face.evaluate(b=>b===document.activeElement),true)
+  await page.keyboard.press('Shift+F10')
+  assert.equal(await menu.locator('button:focus').count(),1)
+  await page.keyboard.press('Escape')
+  const {x,y,width,height}=await face.boundingBox()
+  await page.mouse.move(x+width/2,y+height/2)
+  await page.mouse.down({button:'right'})
+  await page.mouse.move(x+width/2+80,y+height/2,{steps:4})
+  await page.mouse.up({button:'right'})
+  assert.equal(await menu.count(),0)
+  assert.deepEqual(f.sent,[])
+
+  await t.test('the lower edge of Send stays clear of sync and the bottom controls',async()=>{
+    await page.setViewportSize({width:320,height:240})
+    await face.focus()
+    await page.keyboard.press('Shift+F10')
+    await menu.locator('button[name=message]').click()
+    await page.locator('#menu textarea').fill('Check the schedule')
+    await page.keyboard.press('Tab')
+    const send=page.locator('#menu .send:focus')
+    await send.click({trial:true,timeout:5000})
+    assert.ok(await send.evaluate(button=>{
+      button.scrollIntoView({block:'end'})
+      const box=button.getBoundingClientRect()
+      return button.contains(document.elementFromPoint(box.x+box.width/2,box.bottom-7))
+    }))
+    for(const selector of ['#bay-open','#bay-talk','#readout']){
+      await page.locator(selector).click({trial:true,timeout:5000})
+    }
+    assert.deepEqual(f.sent,[])
+  })
+})
+
+test('the keyboard menu reveals the action for a long namesake on the selected computer',edge,async t=>{
+  const name='North Harbor Studio weekly scheduling and customer research team meeting minutes and document review assistant'
+  const f=worker(t,true,{...pilot,name})
+  await f.call('seating',{mode:'mix'})
+  const page=await openView(t,f,'3d')
+  await page.setViewportSize({width:320,height:240})
+  const west=page.locator('.face[data-name$=" West"]')
+  await west.focus()
+  await page.keyboard.press('Shift+F10')
+  const action=page.locator('#quick button:focus')
+  assert.equal(await action.getAttribute('name',{timeout:5000}),'message')
+  assert.ok(await action.evaluate(button=>{
+    const box=button.getBoundingClientRect()
+    return [box.top+2,box.bottom-2].every(y=>button.contains(document.elementFromPoint(box.x+box.width/2,y)))
+  }))
+  await page.keyboard.press('Enter')
+  await page.locator('#menu textarea').waitFor({timeout:5000})
+  assert.match(await page.locator('#menu .bottle-scope').innerText(),/West/)
+  assert.deepEqual(f.sent,[])
+})
+
 test('P1-02: 3D gathering sends a dated request to the chosen computer through the worker',edge,async t=>{
   const f=worker(t,true)
   const page=await openView(t,f,'3d')
@@ -180,6 +249,7 @@ test('P1-02: 3D gathering sends a dated request to the chosen computer through t
   const west=page.locator('.roll-row').filter({hasText:'West'})
   await west.locator('.roll-write').click()
   await west.locator('textarea').fill('review')
+  assert.match(await west.locator('.roll-send').innerText(),/main chat/i)
   await west.locator('.roll-send').click()
   await page.locator('.roll-row[data-sent=accepted]').waitFor()
   const {input}=f.requests.find(r=>r.name==='office.assign')

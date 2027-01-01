@@ -50,7 +50,7 @@ export function bare(p) {
 export function named(p) {
   if (p.kind !== 'bot') return ''
   const name = plain(bare(p)), full = plain(p.name), at = p.computer ?? p.host
-  const hit = house.members.filter((m) => m.id ? m.id === p.id : plain(m.bot) === name || plain(m.bot) === full)
+  const hit = house.members.filter((m) => m.id ? m.id === (p.sourceId ?? p.id) : plain(m.bot) === name || plain(m.bot) === full)
   return (hit.find((m) => m.computer === at) ?? hit.find((m) => !m.computer))?.figure ?? ''
 }
 /** A computer's short name for a sentence. */

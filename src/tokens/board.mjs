@@ -7,20 +7,25 @@ export function handoffRows(rows, who, tr, ago) {
   }
   return rows
     .filter((r) => !who || r.owner === who)
-    .map((r) => ({
-      id: r.tone === 'done' || !r.model ? r.owner : r.id,
-      owner: r.owner,
-      ownerName: r.ownerName,
-      badge: r.badge,
-      color: r.color,
-      model: r.model,
-      name: r.name,
-      tone: r.tone,
-      text: [labels[r.tone], r.ownerName, r.activity, r.at && ago(r.at)].filter(Boolean).join(' · '),
-    }))
+    .map((r) => {
+      const id = r.tone === 'done' || !r.model ? r.owner : r.id
+      return {
+        id,
+        // Returned helpers share a destination. Preserve both the row and its action.
+        key: JSON.stringify([r.owner, r.id, id]),
+        owner: r.owner,
+        ownerName: r.ownerName,
+        badge: r.badge,
+        color: r.color,
+        model: r.model,
+        name: r.name,
+        tone: r.tone,
+        text: [labels[r.tone], r.ownerName, r.at && ago(r.at)].filter(Boolean).join(' · '),
+      }
+    })
 }
 
-export function groupRows(rows, head, reading, refresh, tr, button, el) {
+export function groupRows(rows, head, reading, refresh, tr, button, el, focus) {
   const toggle = button(
     tr('按主人', 'Group'),
     () => {
@@ -30,6 +35,7 @@ export function groupRows(rows, head, reading, refresh, tr, button, el) {
     'group-helpers',
   )
   toggle.setAttribute('aria-pressed', String(!!reading.grouped))
+  focus.track(toggle, 'group')
   head.insertBefore(toggle, head.lastChild)
   if (!reading.grouped) return rows
   const groups = new Map()

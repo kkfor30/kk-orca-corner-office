@@ -9,6 +9,10 @@ export const helperFigure = id => pets.has(id) || partners.has(id)
 let skills = {}, keyOf = new Map(), pool = []
 /** bot id → [figure, storey]. The host keeps a copy, so a restart changes nobody. */
 export const memory = new Map()
+// A connecting or offline roster needs figures for display only. Start each
+// such pass from the last complete allocation, never from another preview.
+let displayed = memory
+const restored = new Set()
 export function learn(manifest, kept = {}) {
   house.figureNotes = figureWarnings(house.members, manifest)
   skills = manifest.skills
@@ -16,24 +20,47 @@ export function learn(manifest, kept = {}) {
   // Figures come in tiers, pack by pack: the first pack is used up before the second.
   const tier = new Map((manifest.packs ?? []).map((p, i) => [p.id, i]))
   pool = manifest.models.filter((m) => m.auto && m.collection !== 'buddy' && keyOf.has(m.id)).map((m) => ({ id: m.id, tier: tier.get(m.pack) ?? 0 }))
+  displayed = memory
   memory.clear()
-  for (const [id, v] of Object.entries(kept ?? {})) if (Array.isArray(v)) memory.set(id, [String(v[0] ?? ''), v[1] === 2 ? 2 : 1])
+  restored.clear()
+  restoreCast(kept)
+}
+// The catalogue can finish before the first successful host read.
+export function restoreCast(kept) {
+  if (!kept || memory.size) return
+  for (const [id, v] of Object.entries(kept)) if (Array.isArray(v)) memory.set(id, [String(v[0] ?? ''), v[1] === 2 ? 2 : 1])
+  for (const id of memory.keys()) restored.add(id)
 }
 /** The part of a skin or a setting that names a whole figure with a skill of its own. */
 const lead = (id) => (keyOf.has(id) ? id : '')
 
 /** Give every new bot a figure and a storey nobody else has. True when something changed. */
-export function allot(people) {
+export function allot(people, temporary = false) {
+  displayed = temporary ? new Map(memory) : memory
   const bots = people.filter((p) => p.kind === 'bot').sort((a, b) => (a.id < b.id ? -1 : 1))
   const taken = new Map(), load = [0, 0]
   const use = (id) => id && taken.set(id, (taken.get(id) ?? 0) + 1)
-  const before = JSON.stringify([...memory])
+  let changed = false
+  // A partial roster may have issued a temporary figure. Only a confirmed
+  // legacy owner can reclaim it, and an explicit scoped choice always wins.
+  for (const p of bots) {
+    if (p.legacy && p.sourceId !== p.id && restored.has(p.sourceId) && !restored.has(p.id)) {
+      displayed.set(p.id, memory.get(p.sourceId))
+      if (!temporary) {
+        restored.delete(p.sourceId)
+        restored.add(p.id)
+        changed = true
+      }
+    }
+  }
   const open = [], most = Math.max(1, Math.ceil(bots.length / Math.max(1, pool.length)))
   for (const p of bots) use(lead(named(p)))
   // A figure from the settings is not shared. One picked by hand may be, so a change of
   // outfit across the room leaves the others as they were.
-  for (const p of bots) {
-    const [figure] = memory.get(p.id) ?? []
+  // A returning computer keeps its saved figure ahead of a newer allocation.
+  const priority = bots.toSorted((a, b) => Number(restored.has(b.id)) - Number(restored.has(a.id)))
+  for (const p of priority) {
+    const [figure] = displayed.get(p.id) ?? []
     if (lead(named(p))) continue
     if (pool.some((f) => f.id === figure) && (taken.get(figure) ?? 0) < most) use(figure)
     else open.push(p)
@@ -50,27 +77,30 @@ export function allot(people) {
   }
   // Storeys fill evenly, and a bot that has one keeps it.
   const storey = (p) => house.mixedSeats?.get(p.id) || house.computers.find((c) => c.name === p.computer)?.floor || 0
-  for (const p of bots) if (storey(p) || memory.has(p.id)) load[(storey(p) || memory.get(p.id)[1]) - 1]++
+  for (const p of bots) if (storey(p) || displayed.has(p.id)) load[(storey(p) || displayed.get(p.id)[1]) - 1]++
   for (const p of bots) {
-    const old = memory.get(p.id)
+    const old = displayed.get(p.id)
     let floor = storey(p) || old?.[1]
     if (!floor) load[(floor = load[1] < load[0] ? 2 : 1) - 1]++
     const figure = chosen.get(p.id) ?? old?.[0] ?? ''
     if (!figure && storey(p)) continue
-    if (old && helperFigure(old[0]) && old[0] !== figure && !p.skin && !named(p)) {
+    if (!temporary && old && helperFigure(old[0]) && old[0] !== figure && !p.skin && !named(p)) {
       house.figureNotes.push({
         zh: `旧分配的助手形象「${old[0]}」已换成主角。可在换装的「子 Worker 形象」中选择该助手。`,
         en: `The old automatic helper ${old[0]} was replaced by a main figure. Choose it in the Worker tab.`,
       })
     }
-    if (!old || old[0] !== figure || old[1] !== floor) memory.set(p.id, [figure, floor])
+    if (!old || old[0] !== figure || old[1] !== floor) {
+      displayed.set(p.id, [figure, floor])
+      changed = true
+    }
   }
-  return JSON.stringify([...memory]) !== before
+  return !temporary && changed
 }
 /** The deck somebody works on. Helpers sit with whoever sent them. */
 export function deckOf(p) {
   const own = house.computers.find((c) => c.name === p.computer)?.floor
-  const floor = own || house.mixedSeats?.get(p.kind === "agent" ? p.owner : p.id) || memory.get(p.kind === 'agent' ? p.owner : p.id)?.[1] || (hash(p.id) % 2) + 1
+  const floor = own || house.mixedSeats?.get(p.kind === "agent" ? p.owner : p.id) || displayed.get(p.kind === 'agent' ? p.owner : p.id)?.[1] || (hash(p.id) % 2) + 1
   return decks[floor - 1].id
 }
 
@@ -80,7 +110,7 @@ export function identity(p) {
   if (p.kind !== 'bot') return ''
   const said = keyOf.get(named(p))
   if (house.fixedRoles) return said ?? ''
-  return keyOf.get(p.skin) ?? (p.skin ? keyOf.get(p.pair) : undefined) ?? said ?? keyOf.get(memory.get(p.id)?.[0]) ?? ''
+  return keyOf.get(p.skin) ?? (p.skin ? keyOf.get(p.pair) : undefined) ?? said ?? keyOf.get(displayed.get(p.id)?.[0]) ?? ''
 }
 // Ownership is the Orca parent id. A display name or an engine name is never enough.
 export function familyOf(p, people, models) {

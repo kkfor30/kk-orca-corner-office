@@ -73,7 +73,9 @@ export function seatingDesk(house,storage,discover,check=probe) {
     for(const d of rows)if(d.enabled&&d.state!=='old'){
       d.state=data.unknownHosts?.includes(d.name)?'joining':data.lost.includes(d.name)?'offline':'online'
     }
-    const state=seats(rows,data.pendingSources?structuredClone(prefs):prefs,data.people,cast)
+    // Missing members on a cold, disconnected source have not left the office.
+    const incomplete=data.pendingSources||data.lost.length||data.unknownHosts?.length
+    const state=seats(rows,incomplete?structuredClone(prefs):prefs,data.people,cast)
     for(const d of state.devices)if(d.state==='joining'||d.state==='offline'&&d.count===0)d.count=null
     return {...state,headers:headers(),error,offer:!house.fixedRoles&&!headers()&&!prefs.seen&&
       data.people.filter(p=>p.kind==='bot'&&!p.private).length>=2}

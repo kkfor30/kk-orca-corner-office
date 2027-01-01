@@ -309,15 +309,18 @@ test('Edge: desk chat keyboard shortcuts', { skip: process.platform !== 'win32' 
     const who = { id: 'pilot', host: 'bay' }
     const draft = { text: '', state: '' }
     window.sentDrafts = []
+    window.reviews = []
     const mailbox = {
       target: () => who, thread: () => [], draftFor: () => draft, keepDraft: async () => {},
       hydrate: async () => {}, chatButton: () => ui.button('Open chat'),
       attachDesk() {}, viewChanged() {}, watchCurrent() {},
       send: () => window.sentDrafts.push(draft.text),
+      newMessage: async () => window.reviews.push(draft.version),
     }
     const chat = deskChat({ ...ui, mailbox, person: () => ({ ...who, kind: 'bot' }),
       stage: () => null, readOnly: () => false })
     chat.open(who.id)
+    window.updateDraft = changes => { Object.assign(draft, changes); chat.changed() }
   })
   const area = page.locator('.desk-chat textarea')
   const sent = () => page.evaluate(() => window.sentDrafts)
@@ -354,6 +357,24 @@ test('Edge: desk chat keyboard shortcuts', { skip: process.platform !== 'win32' 
     await area.press('Control+Enter')
     await area.fill('meta')
     await area.press('Meta+Enter')
+    assert.deepEqual(await sent(), ['plain', 'control', 'meta'])
+  })
+
+  await t.test('a focused conflict action cannot approve a later receipt', async () => {
+    await page.evaluate(() => updateDraft({ conflict: true, version: 1 }))
+    const action = page.locator('.desk-chat-action')
+    await action.focus()
+    const conflict = await action.elementHandle()
+    await page.evaluate(() => updateDraft({ conflict: false, state: 'unknown', canStartNew: true, version: 2, synced: 'another message' }))
+    await page.keyboard.press('Enter')
+    await conflict.evaluate(node => node.click())
+    assert.match(await page.locator('.desk-chat-error').innerText(), /结果不明.*核对.*未保存/)
+    const prior = await action.elementHandle()
+    await page.evaluate(() => updateDraft({ version: 3 }))
+    await prior.evaluate(node => node.click())
+    assert.deepEqual(await page.evaluate(() => reviews), [])
+    await action.click()
+    assert.deepEqual(await page.evaluate(() => reviews), [3])
     assert.deepEqual(await sent(), ['plain', 'control', 'meta'])
   })
 })

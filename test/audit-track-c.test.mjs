@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { publicHouse, settle as settings } from '../local/house.mjs'
 import { house, settle } from '../src/house.mjs'
 import { learn, allot, memory, outfit } from '../src/identity.mjs'
+import { memberKey } from '../src/presence.mjs'
 import { assignModels } from '../src/registry.mjs'
 import { partners, pets } from '../src/tokens/catalog.mjs'
 import { countdownAt } from '../src/bay-eve.mjs'
@@ -65,6 +66,19 @@ async function panel(t, view, festival = 'off', locale = 'en', legacy = false) {
       '\nwindow.bay = () => office; window.openLook = wardrobe')
     if (path === '/src/stage.mjs') return script(readFileSync(file, 'utf8').replace(
       'house.lit = true', 'house.lit = true; window.show = house.newyear; window.parked = () => parked')
+      .replace('const crisp = clarity()', `
+        const crisp = clarity()
+        window.lowerResolution = () => {
+          for (let i = 0; i < 6; i++) crisp.weigh(26, 30, 'ambient', performance.now(), j => grain(j) ** 2)
+          stats.clarity(crisp.step)
+          sharpen()
+        }
+        window.lateFrame = early => {
+          halt()
+          lastInput = performance.now() - 30002
+          due = lastInput + (early ? 30008 : 30002)
+          draw(lastInput + (early ? 29991 : 29998))
+        }`)
       .replace('return renderer.compileAsync(root, camera, scene)', `
         if (!window.breakCompile) return renderer.compileAsync(root, camera, scene)
         root.traverse(o => o.geometry?.addEventListener('dispose', () => { window.freed = true }))
@@ -165,6 +179,36 @@ async function parked(page) {
   return n
 }
 
+test('Auto finishes at full resolution when the frame timestamp precedes the idle deadline', edge, async t => {
+  const page = await panel(t, '3d')
+  await advanceUntil(page, () => window.parked?.())
+  const size = () => page.evaluate(() => {
+    const a = document.querySelector('#art')
+    return [a.width, a.height]
+  })
+  const full = await size()
+  await page.evaluate(() => document.querySelector('[data-power=auto]').click())
+  for (const [early, reduced] of [[true, true], [false, true], [true, false]]) {
+    await page.keyboard.press('Shift')
+    await page.clock.fastForward(10000)
+    await advanceUntil(page, () => !window.parked() && document.querySelector('#art').dataset.mode === 'ambient')
+    if (reduced) await page.evaluate(() => window.lowerResolution())
+    const active = await frame(page)
+    await page.clock.fastForward(300)
+    await page.clock.fastForward(300)
+    assert.ok(await frame(page) > active)
+    assert.equal((await size())[0] < full[0], reduced)
+    const before = await frame(page)
+    // Both callbacks start after 30 s. Only the second passes the cadence check.
+    await page.evaluate(early => window.lateFrame(early), early)
+    assert.equal(await frame(page), before + (early ? 0 : 1))
+    await advanceUntil(page, () => window.parked())
+    assert.deepEqual(await size(), full)
+    await page.clock.fastForward(3000)
+    assert.equal(await frame(page), before + (early ? 0 : 1) + (reduced ? 1 : 0))
+  }
+})
+
 test('P2-05: idle Edge eco stage wakes at local 23:59, paints 5–1 and the full midnight show', edge, async t => {
   const page = await panel(t, '3d', 'newyear')
   const until = async offset => page.clock.fastForward(start + offset - await page.evaluate(() => Date.now()))
@@ -243,8 +287,9 @@ test('P2-05: an obscured Auto stage resumes directly in the countdown; quiet set
 test('P2-10: the wardrobe explains legacy Reset, keeps helpers off the shelf and allows Undo', edge, async t => {
   const page = await panel(t, '3d', 'newyear', 'en', true)
   await parked(page)
-  await page.evaluate(() => window.openLook('b'))
-  assert.match(await page.locator('#content > .slot-note').textContent(), /Reset uses Cloud.*Worker/)
+  await page.evaluate(id => window.openLook(id), memberKey(bot))
+  assert.equal(await page.locator('#content > .slot-note').textContent(), 'Default · Cloud')
+  assert.equal(await page.locator('#content .look-tabs:not(.filters) button').last().textContent(), 'Worker')
   const ids = await page.evaluate(() => {
     const visible = () => [...document.querySelectorAll('.racks .skin')].map(b => b.dataset.skin)
     if (!visible().length) return []

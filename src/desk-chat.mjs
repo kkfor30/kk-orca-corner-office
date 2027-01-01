@@ -1,5 +1,7 @@
+import { checkText, deliveryHint, messageCount, pickerName, repeatsUnknown, reviewHint } from './bottles.mjs'
 import { renderMarkdown } from './markdown.mjs'
-import { fitsMessage, replyPreview } from './message-size.mjs'
+import { escapeKey, restoreFocus } from './topbar.mjs'
+import { fitsMessage, messageLimit, replyPreview } from './message-size.mjs'
 
 const same = (a, b) => a?.id === b?.id && a?.host === b?.host
 const bound = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max))
@@ -19,7 +21,7 @@ function copyMessage(event, body, source) {
 
 export function deskChat({ tr, el, button, portrait, person, mailbox, stage, member, readOnly }) {
   let selected, origin, ui, lastPaint, lastText, lastPreview, receipt, composing = false, expanded = false
-  let size, viewport, lastPosition, lastBounds, lastStyle, occupied, checked
+  let size, viewport, lastPosition, lastBounds, lastStyle, occupied, checked, pendingFocus
   const wide = matchMedia('(min-width: 761px)')
   const node = (tag, className = '') => el(tag, '', className)
   const targets = new Map()
@@ -32,7 +34,9 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
           !isIntersecting || !intersectionRect.height || !intersectionRect.width ||
           !target.checkVisibility({ visibilityProperty: true })) continue
       visible.unobserve(target)
-      void mailbox.acknowledge(turn).catch(() => {})
+      void mailbox.acknowledge(turn).then(() => {
+        if (turn.read && selected && !expanded && !wide.matches && mailbox.thread(selected).includes(turn)) paint()
+      }).catch(() => {})
     }
   })
 
@@ -47,8 +51,12 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     const css = document.createElement('link')
     css.rel = 'stylesheet'
     css.href = new URL('./desk-chat.css', import.meta.url)
-    css.onload = () => { root.style.removeProperty('visibility'); changed() }
-    css.onerror = () => root.style.removeProperty('visibility')
+    css.onload = css.onerror = () => {
+      root.style.removeProperty('visibility')
+      changed()
+      if (pendingFocus && document.activeElement === pendingFocus.from) pendingFocus.control.focus({ preventScroll: true })
+      pendingFocus = null
+    }
     document.head.append(css)
     root.setAttribute('role', 'dialog')
     root.setAttribute('aria-labelledby', 'desk-chat-name')
@@ -74,15 +82,27 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     status.setAttribute('role', 'status')
     const error = node('p', 'desk-chat-error')
     error.setAttribute('aria-live', 'polite')
-    const restart = button('', async () => {
+    const restart = button('', async event => {
+      const action = event.currentTarget
       const who = selected
-      restart.disabled = true
+      if (!who || action !== ui.restart || action.hidden) return
+      const draft = mailbox.draftFor(who)
+      if (ui.action !== actionKey(who, draft)) return
+      if (['unknown', 'checking'].includes(draft.state)) {
+        if (!draft.canStartNew) return mailbox.reload(who).catch(() => {})
+        if (await mailbox.newMessage(who) && who === selected) {
+          paint()
+          area.focus()
+        }
+        return
+      }
+      action.disabled = true
       const ok = await mailbox.hydrate(who, true).catch(() => false)
-      restart.disabled = false
-      if (!same(who, selected)) return
+      action.disabled = false
+      if (who !== selected) return
       paint()
       if (ok) area.focus()
-      else error.textContent = tr('暂时无法核对，请稍后重试。', 'Cannot verify yet. Try again later.')
+      else if (action === ui.restart && !['unknown', 'checking'].includes(draft.state)) error.textContent = tr('核对失败，请重试。', 'Could not verify. Retry.')
     }, 'desk-chat-action')
     const form = node('form', 'desk-chat-form')
     const area = node('textarea'), send = button('↑', null, 'desk-chat-send')
@@ -110,7 +130,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     form.append(area, send)
     root.append(heading, summary, history, status, error, restart, original, form)
     root.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !composing && !event.isComposing) {
+      if (!composing && escapeKey(event)) {
+        event.preventDefault()
         event.stopPropagation()
         close(true)
       }
@@ -122,37 +143,52 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
   function saveDraft() {
     if (!selected) return
     const draft = mailbox.draftFor(selected)
+    draft.edits = (draft.edits || 0) + 1
     draft.text = ui.area.value
+    checkText(draft, changed)
     if (['unavailable', 'invalid'].includes(draft.state)) draft.state = ''
     paintForm()
+  }
+  function actionKey(who, draft) {
+    return JSON.stringify([who.id, who.host, draft.version, draft.state, draft.canStartNew, draft.conflict, draft.reviewSession])
   }
   function paintForm() {
     const draft = mailbox.draftFor(selected)
     if (ui.area.value !== draft.text && !composing) ui.area.value = draft.text
     const availableNow = same(selected, mailbox.target(selected.id)) && available(person(selected.id))
     const review = draft.conflict || ['expired', 'changed'].includes(draft.state)
-    ui.area.readOnly = !availableNow || ['pending', 'unknown'].includes(draft.state)
-    ui.restart.hidden = !review || ui.area.readOnly
-    ui.send.disabled = review || ui.area.readOnly || !fitsMessage(draft.text)
-    const copy = ({
+    const uncertain = ['unknown', 'checking'].includes(draft.state)
+    ui.area.readOnly = !availableNow || draft.state === 'pending' || uncertain
+    const hidden = uncertain ? !availableNow : !review || ui.area.readOnly
+    const action = hidden ? '' : actionKey(selected, draft)
+    // A focused conflict button must never become consent for a new receipt.
+    if (action && action !== ui.action) {
+      const next = button('', ui.restart.onclick, 'desk-chat-action')
+      ui.restart.replaceWith(next)
+      ui.restart = next
+    }
+    ui.action = action
+    ui.restart.hidden = hidden
+    ui.restart.textContent = !uncertain ? tr('核对后重新开始', 'Review and restart')
+      : draft.canStartNew ? tr('已核对，写新消息', 'Checked chat, write a new message') : tr('重新核对回执', 'Check receipt again')
+    const duplicate = repeatsUnknown(draft)
+    const valid = fitsMessage(draft.text), length = draft.text.trim().length
+    ui.send.disabled = review || ui.area.readOnly || !!draft.check || duplicate || !valid
+    const copy = duplicate ? tr('此消息结果不明，已拦截重发。', 'Delivery uncertain. Resend blocked.') : deliveryHint(draft, tr) || ({
       pending: tr('正在投递…', 'Sending…'),
-      unknown: tr('未能确认送达，请在原聊天核对。', 'Delivery uncertain. Check the original chat.'),
       unavailable: tr('未发出，草稿已保留。', 'Not sent. Draft kept.'),
-      changed: tr('主聊天已变化，请在 Orca 核对。', 'The home chat changed. Check in Orca.'),
-      expired: tr('回执已过期，草稿已保留。', 'Receipt expired. Draft kept.'),
       invalid: tr('这条消息无法投递。', 'This message could not be sent.'),
-    })[draft.state] || (!availableNow ? tr('当前无法发送，草稿已保留。', 'Sending unavailable. Draft kept.')
-      : draft.text.trim() && !fitsMessage(draft.text) ? tr('超出投递长度或含不支持的字符。', 'Message too long for delivery or contains unsupported characters.') : '')
-    const message = draft.conflict ? tr('草稿已变更，请核对后再发。', 'Draft changed. Review before sending.') : copy
+    })[draft.state] || (!availableNow ? tr('当前无法发送。', 'Sending unavailable.')
+      : length > messageLimit ? tr('消息过长', 'Message too long') + ' · ' + messageCount(length)
+      : length && !valid ? tr('超出投递长度或含不支持的字符。', 'Message too long for delivery or contains unsupported characters.')
+      : messageCount(length))
+    const message = review && !uncertain ? reviewHint(draft, tr, length > 0 && !valid) : copy
     if (ui.error.textContent !== message) ui.error.textContent = message
     ui.error.hidden = !message
   }
-  function originalButton(turn) {
-    return mailbox.chatButton(selected.id, ['expired', 'changed'].includes(mailbox.draftFor(selected).state) ? undefined : turn?.token, selected)
-  }
   function resultCopy(turn) {
     if (turn.lookupFailed) return tr('暂时无法读回信', 'Reply unavailable')
-    if (turn.chat || turn.state === 'chat') return tr('无法核对这轮回信，请看原聊天。', 'This reply could not be matched. Check the original chat.')
+    if (turn.chat || turn.state === 'chat') return tr('无法匹配回信，请核对原聊天。', 'Reply unmatched. Check the original chat.')
     return mailbox.label(turn.state)
   }
   function message(text, fromUser = false) {
@@ -195,17 +231,19 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     if (!same(selected, mailbox.target(selected.id)) || p?.private) return close(false)
     const turns = mailbox.thread(selected)
     const latest = turns.find(turn => turn.token === receipt) ?? turns.at(-1)
-    const title = p?.display || p?.name || 'Bot'
+    const title = pickerName(p)
     const lookup = selected
     const words = tr('zh', 'en')
     const draftState = mailbox.draftFor(selected).state
+    const checkDraft = ['expired', 'changed', 'unknown', 'checking'].includes(draftState)
     const heading = [title, p?.model?.id, p?.contact, latest?.token, words, draftState].join('/')
     if (lastText !== heading) {
       lastText = heading
       ui.name.textContent = title
       const image = portrait(p)
       ui.avatar.replaceChildren(...(image ? [image] : []))
-      ui.original.replaceChildren(originalButton(latest))
+      const chat = mailbox.chatButton(selected.id, checkDraft ? undefined : latest?.token, selected)
+      ui.original.replaceChildren(...(chat ? [chat] : []))
       for (const [control, label] of [
         [ui.menu, tr('成员菜单', 'Member menu')],
         [ui.dismiss, tr('关闭对话', 'Close conversation')],
@@ -213,15 +251,12 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
         [ui.area, tr('发消息给 ', 'Message ') + title],
         [ui.history, tr('对话记录', 'Conversation')],
       ]) control.setAttribute('aria-label', label)
-      ui.send.title = tr('发送（Enter，Shift + Enter 换行）', 'Send (Enter; Shift + Enter for new line)')
-      ui.restart.textContent = tr('核对后重新开始', 'Review and restart')
     }
     const showReply = expanded || wide.matches
     const unread = !showReply && turns.some(turn => !turn.read && ['done', 'failed', 'chat'].includes(turn.state))
     ui.toggle.textContent = expanded ? tr('收起', 'Collapse')
       : unread ? tr('对话有更新', 'Unread update') : tr('展开对话', 'Expand')
     ui.toggle.setAttribute('aria-expanded', String(expanded))
-    ui.area.placeholder = latest ? tr('接着问…', 'Ask a follow-up…') : tr('写一句话…', 'Write a message…')
     paintForm()
     if (!expanded && showReply) {
       const copy = (latest?.preview || '') + (latest?.truncated ? '…' : '')
@@ -232,7 +267,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
       }
     }
     const view = [words, expanded, showReply, draftState, latest?.token, ...turns.flatMap(turn => [
-      turn.token, turn.state, turn.preview, turn.full, turn.truncated, turn.chat, turn.reading, turn.lookupFailed,
+      turn.token, turn.state, turn.prompt, turn.preview, turn.full, turn.truncated, turn.chat, turn.reading, turn.lookupFailed,
     ])]
     if (!lastPaint || view.length !== lastPaint.length || view.some((part, i) => part !== lastPaint[i])) {
       lastPaint = view
@@ -398,15 +433,20 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     setExpanded(item ? true : expanded)
     mailbox.viewChanged()
     mailbox.watchCurrent()
-    if (!item && matchMedia('(hover: hover)').matches) ui.area.focus({ preventScroll: true })
-    else ui.toggle.focus({ preventScroll: true })
+    const control = !item && matchMedia('(hover: hover)').matches ? ui.area : ui.toggle
+    // The first open waits for the sheet stylesheet. Respect focus moved elsewhere meanwhile.
+    if (ui.root.style.visibility === 'hidden') pendingFocus = { from: document.activeElement, control }
+    else control.focus({ preventScroll: true })
     return true
   }
   function close(restore) {
     if (!selected) return
+    const id = selected.id
     if (composing) saveDraft()
     void mailbox.keepDraft(selected)
     selected = null
+    ui.action = ''
+    pendingFocus = null
     occupied = checked = undefined
     receipt = undefined
     composing = false
@@ -423,7 +463,7 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
     resize.disconnect()
     stage()?.selectDesk(null)
     mailbox.viewChanged()
-    if (restore && origin?.isConnected && !origin.hidden) origin.focus({ preventScroll: true })
+    if (restore) restoreFocus(origin, stage()?.memberButton?.(id), document.querySelector('#roster'))
     origin = null
   }
   addEventListener('resize', position)
@@ -439,7 +479,8 @@ export function deskChat({ tr, el, button, portrait, person, mailbox, stage, mem
   const controller = {
     open, place, changed, close,
     get active() { return !!selected },
-    flushDraft: () => selected ? mailbox.keepDraft(selected) : undefined,
+    get recipient() { return selected },
+    flushDraft: () => selected ? mailbox.keepDraft(selected, true) : undefined,
     showing: item => !!selected && selected.id === item.id && (!item.host || selected.host === item.host),
   }
   mailbox.attachDesk(controller)

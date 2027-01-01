@@ -50,5 +50,3 @@ export const tokenLabels = {
   auto: ['智能匹配', 'Smart match'], pets: ['模型宠物', 'Model pets'],
   partners: ['海湾小搭档', 'Bay pals'], tokens: ['通用信物', 'Tokens'],
 }
-export const autoNote = ['按子 Worker 的引擎匹配宠物立牌，无法识别时用漂流瓶。',
-  'Each worker gets a pet based on its engine, or a bottle if the engine is unknown.']
